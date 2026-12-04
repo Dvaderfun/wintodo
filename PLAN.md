@@ -636,8 +636,8 @@ Selected first production route: [ADR-019](docs/adr/ADR-019-store-first-source-a
 uses Store MSIX under Univera LLC and Microsoft-managed Store signing;
 [ADR-027](docs/adr/ADR-027-mpl-2-0-open-source-license.md) switches first-party
 source to [MPL-2.0](LICENSE) with brand and visual assets reserved separately
-in [TRADEMARKS.md](TRADEMARKS.md) (pending external contributor consent before
-public release / `main`).
+in [TRADEMARKS.md](TRADEMARKS.md) (external contributor consent recorded in
+[#14](https://github.com/Dvaderfun/wintodo/issues/14#issuecomment-7416582569)).
 Development test signatures remain groundwork; direct production signing and
 downloads are a separate later route. The Store identity and `1.0.0.0` are in
 the manifest. Rights, Store certification and customer/runtime gates remain pending.

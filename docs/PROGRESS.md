@@ -46,9 +46,9 @@ have project homes. Windows is the only shipping client.
 | M10: clean install, data-preserving update and uninstall still need customer-path evidence on x64 and native ARM64. Release-ref protection and native dependency provenance also remain open. | [Deployment gate matrix](plans/dep19-deployment-gate-matrix.md#requirement-to-evidence-matrix) · [Release plan](plans/deployment-readiness.md) |
 
 **Source release:** Rights for the original Store backgrounds remain unverified.
-All eight replacements on `dev` have documented CC0 provenance. Merging the
-MPL-2.0 change to `main` or publishing that source awaits [written contributor consent in #14](https://github.com/Dvaderfun/wintodo/issues/14);
-[ADR-027](adr/ADR-027-mpl-2-0-open-source-license.md) records the scope.
+All eight replacements on `dev` have documented CC0 provenance. [Written contributor consent in #14](https://github.com/Dvaderfun/wintodo/issues/14#issuecomment-7416582569)
+is recorded; [ADR-027](adr/ADR-027-mpl-2-0-open-source-license.md) is accepted and
+the MPL-2.0 change on `dev` is cleared to merge to `main`.
 
 ## History
 

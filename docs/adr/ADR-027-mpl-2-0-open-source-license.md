@@ -1,6 +1,6 @@
 # ADR-027 — Relicence first-party source code under MPL-2.0, reserve brand assets, and replace list backgrounds with verified CC0 photographs
 
-- **Status:** accepted (pending recorded external contributor consent in [#14](https://github.com/Dvaderfun/wintodo/issues/14) before public release / merging to `main`)
+- **Status:** accepted (external contributor consent recorded 2026-12-04 in [#14](https://github.com/Dvaderfun/wintodo/issues/14#issuecomment-7416582569))
 - **Date:** 2026-11-28
 - **Supersedes:** the first-party source-available licence selection in [ADR-019](ADR-019-store-first-source-available-release.md) §3, and both the source-licence terms and the unverified-background-retention clause in [ADR-023](ADR-023-first-party-rights-and-draft-artwork.md). Store-first distribution under Univera LLC, individual author ownership of first-party rights, and reserved brand/visuals remain unchanged.
 - **Owner acknowledgement:** the owner selected **Mozilla Public License 2.0 (`MPL-2.0`)** for Wintodo's first-party source code and documentation, with separate brand and visual asset reservation in [TRADEMARKS.md](../../TRADEMARKS.md), to support open-source adoption alongside a planned paid **Wintodo Cloud Sync** freemium service, and authorized replacing the eight unverified list backgrounds with verified-licence photographs and requesting contributor consent on GitHub.
@@ -23,7 +23,7 @@ In practice, Wintodo's planned monetization is a **freemium hosted Cloud Sync se
 3. **Replace all eight list backgrounds with verified `CC0 1.0` photographs.** Replace `Coast.jpg`, `Field.jpg`, `Forest.jpg`, `Graphite.jpg`, `Indigo.jpg`, `Mist.jpg`, `Petals.jpg`, and `Sunrise.jpg` under `src/Wintodo.App/Assets/ListBackgrounds/` with verified **CC0 1.0 Universal** photographs from Wikimedia Commons, normalized to metadata-free `2560x1600 (16:10)` JPEGs (JFIF `0xFFE0` only, zero EXIF/IPTC/XMP), and record exact source links, credits, and SHA-256 hashes in [PROVENANCE.md](../../src/Wintodo.App/Assets/ListBackgrounds/PROVENANCE.md).
 4. **Establish inbound = outbound `MPL-2.0` contributions.** Add [CONTRIBUTING.md](../../CONTRIBUTING.md) stating that contributions are licensed under `MPL-2.0` with no CLA required.
 5. **Keep future paid Cloud Sync server code separate.** The planned hosted Wintodo Cloud Sync backend will live in a separate private repository; client-side sync integration may live in `Wintodo.Sync` alongside free local storage and BYO CalDAV.
-6. **Blocking prerequisite before public release / merging to `main`:** record explicit written consent to relicense under `MPL-2.0` from external contributor `Chintalapati Venkata Rama Rahul` (`@ramarahul`, commits `6a67c4a`, `bfe05eb`, `9fb7711`, `a301e1c`). Consent has been requested in [GitHub issue #14](https://github.com/Dvaderfun/wintodo/issues/14).
+6. **External contributor consent (complete):** explicit written consent to relicense commits `6a67c4a`, `bfe05eb`, `9fb7711`, and `a301e1c` under `MPL-2.0` was provided by `Chintalapati Venkata Rama Rahul` (`@ramarahul`) on 2026-12-04 in [GitHub issue #14](https://github.com/Dvaderfun/wintodo/issues/14#issuecomment-7416582569).
 
 ## Consequences
 
@@ -31,7 +31,7 @@ In practice, Wintodo's planned monetization is a **freemium hosted Cloud Sync se
 - All eight list background assets now have verified `CC0 1.0` provenance and stripped metadata, closing the open background-artwork provenance item from [ADR-023](ADR-023-first-party-rights-and-draft-artwork.md) and DEP-13/17.
 - Anyone modifying Wintodo's `MPL-2.0` source files and distributing binaries must publish their modifications to those files under `MPL-2.0`, while being barred from reusing the Wintodo name or Glide visuals.
 - Unlike the previous source-available licence, compliant third parties may legally redistribute unbranded commercial forks built from the `MPL-2.0` code. Wintodo differentiates through official Store distribution, brand trust, and the managed Cloud Sync service.
-- Do not push the relicensed tree to `main` or announce the `MPL-2.0` switch publicly until external contributor consent in [#14](https://github.com/Dvaderfun/wintodo/issues/14) is confirmed.
+- External contributor consent in [#14](https://github.com/Dvaderfun/wintodo/issues/14#issuecomment-7416582569) is recorded; the `MPL-2.0` licence and verified `CC0 1.0` list backgrounds are cleared to merge to `main`.
 
 ## Alternatives considered
 

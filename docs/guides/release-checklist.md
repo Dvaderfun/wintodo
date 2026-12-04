@@ -14,7 +14,7 @@ M9 performance remains owner-deferred.
 | Distribution | Store-first selected (ADR-019); public source after review selected; actual protection/visibility/submission pending | Store certification and release CI |
 | Release version | Manifest `1.0.0.0` on the reserved family; first tag is `v1.0.0` when authorized | Keep the test family separate and verify a staged higher-version update |
 | Production overrides | DEP-12 A selected: retain/document established local database/clock controls | Default-storage/time, precedence and final installed-package gates |
-| Source licence / contact | [MPL-2.0](../../LICENSE) for code + [TRADEMARKS.md](../../TRADEMARKS.md) for reserved brand/visuals ([ADR-027](../adr/ADR-027-mpl-2-0-open-source-license.md)); official publisher Univera LLC; support@univera.app | Record external contributor consent in #14 before merging to `main`; preserve third-party rights and Store terms |
+| Source licence / contact | [MPL-2.0](../../LICENSE) for code + [TRADEMARKS.md](../../TRADEMARKS.md) for reserved brand/visuals ([ADR-027](../adr/ADR-027-mpl-2-0-open-source-license.md)); official publisher Univera LLC; support@univera.app | External contributor consent recorded in #14; preserve third-party rights and Store terms |
 
 For Store distribution, use the exact reserved Partner Center identity and
 publisher. For direct distribution, the signing certificate subject must match
