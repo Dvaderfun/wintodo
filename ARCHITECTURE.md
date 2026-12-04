@@ -1,9 +1,23 @@
 # Architecture
 
+Windows is the shipping client. This repository also has an
+[offline-first mobile organizer with optional Android CalDAV (shared Kotlin, Compose and SwiftUI)](mobile/README.md) and project
+homes for [Linux (GTK 4)](desktop/linux/README.md) and
+[macOS (SwiftUI)](desktop/macos/README.md). Their common
+boundary is the [task and sync contract](contracts/README.md). [ADR-028](docs/adr/ADR-028-client-repository-topology.md)
+describes client ownership. Windows and Android each offer a custom CalDAV server or
+[Wintodo Cloud Sync](docs/guides/cloud-sync-pilot.md). A publisher registration enables
+browser sign-in to Cloud. Wintodo's account service handles Microsoft and Google
+sign-in; native clients use code with PKCE to obtain its short-lived account
+session. The private API checks access and issues a CalDAV password for each
+device; both choices then use that client's CalDAV engine.
+The implementation below is the Windows app.
+
 Packaged WinUI 3 desktop app (Windows App SDK 2.7.0, .NET 10 LTS, C# 14), shipped
 as Native AOT, self-contained MSIX for x64 and ARM64. Plain MVVM with
 `CommunityToolkit.Mvvm`, a hand-written SQLite store, and iCalendar `VTODO` as
-the canonical task format. No server, no account system of our own.
+the canonical task format. Offline use requires no account; connecting a
+user's own CalDAV server does not require a Wintodo Cloud account.
 
 The original design rationale is `PLAN.md` §3 and §6; this file describes the
 code **as it is**. Where they disagree, this file wins and the gap is listed
@@ -49,7 +63,8 @@ src/
     Mapping/           SqliteMapper (row <-> model)
     SqliteTaskStore*.cs  one partial per area: Tasks, Lists, Groups, Alarms, Ical, Import, Sync, Settings, Maintenance
   Wintodo.Sync/        net10.0, Core only, AOT-compatible
-                       CalDavClient (HTTP/XML), CalDavSyncService (push/pull/conflicts)
+                       CalDavClient (HTTP/XML), CalDavSyncService (push/pull/conflicts),
+                       CloudAccountClient (trial, account status and device credentials)
   Wintodo.Import/      net10.0, Core only, AOT-compatible (ADR-016)
                        MicrosoftTodo/: GraphTodoClient (read-only Graph, paging, retry),
                        MicrosoftTodoReader, GraphTodoMapper (Graph -> ImportSnapshot),
@@ -74,7 +89,7 @@ src/
     Strings/en-US/Resources.resw   every user-visible string
 tests/
   Wintodo.Core.Tests/  Wintodo.Data.Tests/  Wintodo.Sync.Tests/   xunit v3 (MTP executables)
-  fixtures/ical/       real exports (Nextcloud, Tasks.org, Thunderbird, Apple)
+  fixtures/ical/       examples based on public exports and client documentation
   fixtures/perf/       seeded perf databases
   ui/                  winapp ui gate scripts (run-*-gate.ps1) and per-area suites
 scripts/               Measure-Perf.ps1, Publish-Aot.ps1, Update-AgentSkills.ps1

@@ -83,6 +83,9 @@ public interface ISyncStore
         string? syncToken,
         CancellationToken cancellationToken = default);
 
+    Task<TodoList> UpsertRemoteListAsync(long accountId, string remoteUrl, string displayName, string? remoteCTag,
+        string? syncToken, bool usePristineDeviceDefault, CancellationToken cancellationToken = default);
+
     Task SetListSyncMetadataAsync(
         long listId,
         long? accountId,
@@ -95,6 +98,13 @@ public interface ISyncStore
     Task SetListSyncEnabledAsync(
         long listId,
         bool isEnabled,
+        CancellationToken cancellationToken = default);
+
+    Task<CalendarPublication> ReserveCalendarPublicationAsync(long listId, long accountId, string suggestedUrl,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Bind an explicitly chosen local list to its confirmed newly created, empty calendar.</summary>
+    Task PublishLocalListAsync(long listId, long accountId, string remoteUrl,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<SyncChange>> GetPendingSyncChangesAsync(
@@ -111,6 +121,10 @@ public interface ISyncStore
 
     Task<IReadOnlyList<TodoTask>> GetTaskFamilyForSyncAsync(string uid,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Recheck the tombstone and any outstanding direct steps before a conditional DELETE.</summary>
+    Task<bool> CanPushTaskDeletionAsync(TodoTask expected, CancellationToken cancellationToken = default);
+    Task<bool> IsRestoringAcknowledgedDeletionAsync(string uid, string href, CancellationToken cancellationToken = default);
 
     Task<bool> ResolveRemoteConflictAsync(SyncConflict conflict, SyncConflictChoice choice,
         CancellationToken cancellationToken = default);

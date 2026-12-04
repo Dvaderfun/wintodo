@@ -15,10 +15,12 @@ public sealed class SchemaCompatibilityTests
         "Wintodo.Data.Migrations.005_task_move_outbox.sql",
         "Wintodo.Data.Migrations.006_my_day_exclusion.sql",
         "Wintodo.Data.Migrations.007_my_day_due_index.sql",
+        "Wintodo.Data.Migrations.008_task_delete_steps.sql",
+        "Wintodo.Data.Migrations.009_disconnected_calendars.sql",
     ];
 
     [Theory]
-    [InlineData(8L)]
+    [InlineData(10L)]
     [InlineData(2147483648L)]
     [InlineData(long.MaxValue)]
     public async Task NewerSchema_RejectsBeforeChangingDatabase(long version)
@@ -41,7 +43,7 @@ public sealed class SchemaCompatibilityTests
                         await Assert.ThrowsAsync<UnsupportedDatabaseSchemaException>(
                             () => store.InitializeAsync(TestContext.Current.CancellationToken));
                     Assert.Equal(version, exception.DatabaseVersion);
-                    Assert.Equal(7, exception.SupportedVersion);
+                    Assert.Equal(9, exception.SupportedVersion);
                 }
 
                 await Assert.ThrowsAsync<InvalidOperationException>(
@@ -74,7 +76,7 @@ public sealed class SchemaCompatibilityTests
             await SeedDatabaseAsync(path, 4);
             string supportedCopy = Path.Combine(directory, "supported.db");
             File.Copy(path, supportedCopy);
-            await AddNewerSchemaAsync(path, 8);
+            await AddNewerSchemaAsync(path, 10);
 
             await using var store = new SqliteTaskStore(path, new FakeClock());
             await Assert.ThrowsAsync<UnsupportedDatabaseSchemaException>(
@@ -99,6 +101,8 @@ public sealed class SchemaCompatibilityTests
     [InlineData(5)]
     [InlineData(6)]
     [InlineData(7)]
+    [InlineData(8)]
+    [InlineData(9)]
     public async Task SupportedSchema_UpgradesPreserveRowsAndBackupsCanBeRestored(int version)
     {
         string directory = CreateDirectory();
@@ -109,7 +113,7 @@ public sealed class SchemaCompatibilityTests
             await AssertStoreRowsAsync(path);
 
             var backupBytes = new Dictionary<string, byte[]>();
-            for (int nextVersion = version + 1; nextVersion <= 7; nextVersion++)
+            for (int nextVersion = version + 1; nextVersion <= 9; nextVersion++)
             {
                 string backupPath = path + ".bak-" + nextVersion;
                 backupBytes.Add(backupPath, await File.ReadAllBytesAsync(backupPath, TestContext.Current.CancellationToken));
@@ -124,7 +128,7 @@ public sealed class SchemaCompatibilityTests
                 Assert.Equal(bytes, await File.ReadAllBytesAsync(backupPath, TestContext.Current.CancellationToken));
             }
 
-            if (version < 7)
+            if (version < 9)
             {
                 string restoredPath = Path.Combine(directory, "restored.db");
                 File.Copy(path + ".bak-" + (version + 1), restoredPath);
@@ -158,14 +162,14 @@ public sealed class SchemaCompatibilityTests
             {
                 await store.InitializeAsync(TestContext.Current.CancellationToken);
                 await store.InitializeAsync(TestContext.Current.CancellationToken);
-                Assert.Equal(7, (await store.GetStatsAsync(TestContext.Current.CancellationToken)).SchemaVersion);
+                Assert.Equal(9, (await store.GetStatsAsync(TestContext.Current.CancellationToken)).SchemaVersion);
                 await store.SetSettingAsync("kept", "value", TestContext.Current.CancellationToken);
             }
 
             await using var reopened = new SqliteTaskStore(path, new FakeClock());
             await reopened.InitializeAsync(TestContext.Current.CancellationToken);
             Assert.Equal("value", await reopened.GetSettingAsync("kept", TestContext.Current.CancellationToken));
-            Assert.Equal(7, (await reopened.GetStatsAsync(TestContext.Current.CancellationToken)).SchemaVersion);
+            Assert.Equal(9, (await reopened.GetStatsAsync(TestContext.Current.CancellationToken)).SchemaVersion);
             Assert.Empty(Directory.EnumerateFiles(directory, "*.bak-*"));
         }
         finally
@@ -178,7 +182,7 @@ public sealed class SchemaCompatibilityTests
     {
         await using var store = new SqliteTaskStore(path, new FakeClock());
         await store.InitializeAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(7, (await store.GetStatsAsync(TestContext.Current.CancellationToken)).SchemaVersion);
+        Assert.Equal(9, (await store.GetStatsAsync(TestContext.Current.CancellationToken)).SchemaVersion);
         Assert.Equal("Legacy", Assert.Single(await store.GetListsAsync(TestContext.Current.CancellationToken)).DisplayName);
         TodoTask task = Assert.IsType<TodoTask>(await store.GetTaskAsync("legacy-task", TestContext.Current.CancellationToken));
         Assert.Equal("Preserved task", task.Summary);

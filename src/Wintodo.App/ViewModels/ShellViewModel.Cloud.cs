@@ -1,0 +1,292 @@
+using System.Globalization;
+using System.Net;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Wintodo.Core.Models;
+using Wintodo.Core.Services;
+using Wintodo.Services;
+using Wintodo.Sync.Cloud;
+
+namespace Wintodo.ViewModels;
+
+public sealed partial class ShellViewModel
+{
+    private readonly IClock _cloudClock;
+    private readonly CancellationTokenSource _cloudLifetime = new();
+    private readonly Lazy<CloudRegistration?> _cloud = new(CloudRegistration.Load);
+    private CancellationTokenSource? _cloudBrowser;
+    private string? _cloudDevice;
+    private DateTimeOffset? _cloudUntil;
+    private bool _cloudCheckRequired;
+    internal event Func<Task<bool>>? StartCloudTrialRequested;
+    internal event Func<IReadOnlyList<string>, Task<int?>>? ChooseCloudDeviceToRevoke;
+
+    internal bool IsManagedCloud => _syncAccount is { } a && (_cloudDevice is not null || CloudDavBinding.IsManaged(a));
+    public bool ShowCloudAccount => !IsSyncConnected || (IsManagedCloud && CloudConfigurationProblem() is null);
+    public bool HasCloudRegistration => _cloud.Value is not null;
+    public bool IsCloudBrowserOpen => _cloudBrowser is not null;
+    public string SyncAccountHeading => _resources.GetString(IsManagedCloud ? "Cloud_Title" : "Sync_ConnectedTitle");
+    public string SyncAccountGlyph => IsManagedCloud ? "\uE753" : "\uE774";
+    public bool ShowSyncAccountDetails => !IsManagedCloud;
+    public string CloudCardHeading => _resources.GetString(IsManagedCloud ? "Cloud_AccessTitle" : "Cloud_Title");
+    public string CloudCardGlyph => IsManagedCloud ? "\uE72E" : "\uE753";
+    public string CloudAccountHint => _resources.GetString(IsCloudBrowserOpen ? "Cloud_BrowserHint" :
+        IsManagedCloud ? (_cloudCheckRequired ? "Cloud_RecoveryHint" : "Cloud_ConnectedHint") :
+        HasCloudRegistration ? "Cloud_SignInHint" : "Cloud_SignInUnavailable");
+
+    [ObservableProperty]
+    public partial string CloudAccessText { get; set; } = string.Empty;
+
+    public string CloudActionText => _resources.GetString(IsManagedCloud ? "Cloud_CheckAccess" : "Cloud_Connect");
+
+    private void CloudIdentityChanged()
+    {
+        OnPropertyChanged(nameof(ShowCloudAccount));
+        OnPropertyChanged(nameof(CloudAccountHint));
+        OnPropertyChanged(nameof(SyncAccountHeading));
+        OnPropertyChanged(nameof(SyncAccountGlyph));
+        OnPropertyChanged(nameof(ShowSyncAccountDetails));
+        OnPropertyChanged(nameof(CloudCardHeading));
+        OnPropertyChanged(nameof(CloudCardGlyph));
+        OnPropertyChanged(nameof(CloudActionText));
+        ConnectCloudCommand.NotifyCanExecuteChanged();
+    }
+
+    private void ResetCloudDisplay()
+    {
+        _cloudDevice = null;
+        _cloudUntil = null;
+        SetCloudCheckRequired(false);
+        CloudAccessText = string.Empty;
+        CloudIdentityChanged();
+    }
+
+    private static string CloudSetting(Account account, string key) => $"cloud.{account.CredentialKey}.{key}";
+
+    private string CloudAccountLabel(string id, Uri server) => string.Format(DisplayCulture.Current,
+        _resources.GetString("Cloud_AccountLabel"), id, server.Authority);
+
+    private string? CloudConfigurationProblem()
+    {
+        if (_syncAccount is not { } account) return null;
+        if (!CloudDavBinding.MatchesRegistration(account, _cloud.Value?.ApiOrigin)) return "Cloud_RegistrationUnavailable";
+        return CloudDavBinding.HasExpectedHome(account) ? null : "Cloud_WrongHome";
+    }
+
+    private string CloudPauseMessage => _resources.GetString(CloudConfigurationProblem() ?? "Cloud_AccessCheckNeeded");
+    private string CloudPausedStatus => _resources.GetString(CloudConfigurationProblem() ?? "Cloud_Paused");
+
+    private async Task RestoreCloudAccessAsync(CancellationToken ct)
+    {
+        if (_syncAccount is not { } account) return;
+        // Older pilots stored only a separate device setting. New bindings carry their initial ID in
+        // the same SQLite row as the account and keep a separate ID only after replacing the password.
+        _cloudDevice = await _taskStore.GetSettingAsync(CloudSetting(account, "device"), ct) ?? CloudDavBinding.InitialDeviceId(account);
+        if (!IsManagedCloud) return;
+        SyncAccountDisplayName = CloudAccountLabel(account.Username, new Uri(account.ServerUrl));
+        CloudIdentityChanged();
+        if (CloudConfigurationProblem() is not null) { CloudNeedsAccessCheck(); return; }
+        string? raw = await _taskStore.GetSettingAsync(CloudSetting(account, "until"), ct);
+        _cloudUntil = DateTimeOffset.TryParseExact(raw, "O", CultureInfo.InvariantCulture, DateTimeStyles.None,
+            out DateTimeOffset until) ? until : null;
+        if (!CloudWritesPaused()) ShowAccessEnd("Cloud_VerifiedUntil");
+    }
+
+    private void ShowAccessEnd(string key) => CloudAccessText = string.Format(DisplayCulture.Current,
+        _resources.GetString(key), TimeZoneInfo.ConvertTime(_cloudUntil!.Value, _cloudClock.LocalTimeZone).ToString("g", DisplayCulture.Current));
+
+    private bool CloudWritesPaused()
+    {
+        // A background tick must not replace the sign-in result (e.g. expired) with a generic reminder.
+        if (_cloudCheckRequired) return true;
+        if (_cloudDevice is null || CloudConfigurationProblem() is not null ||
+            _cloudUntil is null || _cloudUntil <= _cloudClock.UtcNow)
+        {
+            CloudNeedsAccessCheck();
+            return true;
+        }
+        return false;
+    }
+
+    private void SetCloudCheckRequired(bool required)
+    {
+        if (_cloudCheckRequired == required) return;
+        _cloudCheckRequired = required;
+        foreach (SyncListOptionViewModel option in ServerSyncLists.Concat(DeviceSyncLists))
+            option.CanEnableSync = !required;
+        OnPropertyChanged(nameof(SyncListSummary));
+        OnPropertyChanged(nameof(CloudAccountHint));
+        SyncNowCommand.NotifyCanExecuteChanged();
+    }
+
+    private void CloudNeedsAccessCheck()
+    {
+        SetCloudCheckRequired(true);
+        CloudAccessText = CloudPauseMessage;
+        SyncStatusText = CloudPausedStatus;
+        SyncStatusGlyph = "\uE769";
+    }
+
+    private bool CanConnectCloud() => HasCloudRegistration && ShowCloudAccount && !IsSyncBusy;
+
+    [RelayCommand]
+    private void CancelCloudSignIn() => _cloudBrowser?.Cancel();
+
+    private void SetCloudBrowser(CancellationTokenSource? browser)
+    {
+        _cloudBrowser = browser;
+        OnPropertyChanged(nameof(IsCloudBrowserOpen));
+        OnPropertyChanged(nameof(CloudAccountHint));
+    }
+
+    private async Task<string?> GetCloudSignInAsync(CloudRegistration cfg, CancellationToken ct)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        using var browser = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
+        SetCloudBrowser(browser);
+        try
+        {
+            string token = await MicrosoftSignInService.SignInAsync(cfg.ClientId!, cfg.AuthorizationEndpoint!,
+                cfg.TokenEndpoint!, cfg.Scope!, _resources.GetString("Cloud_SignInCompletePage"),
+                _resources.GetString("Cloud_SignInFailedPage"), _resources.GetString("Cloud_Title"), browser.Token);
+            browser.Token.ThrowIfCancellationRequested();
+            return token;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested && browser.IsCancellationRequested)
+        {
+            // Preserve the access or recovery message of an already-connected account.
+            if (!IsManagedCloud) CloudAccessText = _resources.GetString(timeout.IsCancellationRequested ? "Cloud_SignInTimedOut" : "Cloud_SignInCancelled");
+            return null;
+        }
+        finally { SetCloudBrowser(null); }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanConnectCloud))]
+    private async Task ConnectCloudAsync()
+    {
+        if (!CanConnectCloud() || _cloud.Value is not { } cfg) return;
+        var ct = _cloudLifetime.Token;
+        IsSyncBusy = true;
+        IsSyncErrorOpen = false;
+        try
+        {
+            if (!IsManagedCloud) CloudAccessText = string.Empty;
+            string? token = await GetCloudSignInAsync(cfg, ct);
+            if (token is null) return;
+            if (!IsManagedCloud) CloudAccessText = _resources.GetString("Cloud_CheckingAccess");
+            using var api = new CloudAccountClient(cfg.ApiOrigin!);
+            Account? current = _syncAccount;
+            string id = current?.Username ?? await api.RegisterAsync(token, ct);
+            CloudAccess access = await api.GetStatusAsync(id, token, ct);
+            if (current is null && access.State == CloudAccessState.TrialAvailable)
+            {
+                if (StartCloudTrialRequested is null || !await StartCloudTrialRequested.Invoke())
+                {
+                    CloudAccessText = _resources.GetString("Cloud_TrialDeclined");
+                    return;
+                }
+                access = await api.ActivateTrialAsync(id, token, ct);
+            }
+            if (access.State is not (CloudAccessState.TrialActive or CloudAccessState.PaidActive))
+            {
+                if (current is not null)
+                {
+                    _cloudUntil = null;
+                    CloudNeedsAccessCheck();
+                    await _taskStore.SetSettingAsync(CloudSetting(current, "until"), string.Empty, ct);
+                }
+                CloudAccessText = _resources.GetString("Cloud_Expired");
+                return;
+            }
+
+            if (current is not null)
+            {
+                try
+                {
+                    if (_cloudDevice is null || !await _syncService.HasValidDevicePasswordAsync(current, ct))
+                        await IssueCloudDeviceAsync(api, token, id, current, cfg.ApiOrigin!, ct);
+                }
+                catch (InvalidDataException)
+                {
+                    CloudNeedsAccessCheck();
+                    await _taskStore.SetSettingAsync(CloudSetting(current, "until"), string.Empty, ct);
+                    throw;
+                }
+            }
+            else
+            {
+                CloudAccessText = _resources.GetString("Cloud_ConnectingDevice");
+                await IssueCloudDeviceAsync(api, token, id, null, cfg.ApiOrigin!, ct);
+            }
+
+            await _taskStore.SetSettingAsync(CloudSetting(_syncAccount!, "until"),
+                access.AccessUntil!.Value.ToString("O", CultureInfo.InvariantCulture), ct);
+            _cloudUntil = access.AccessUntil;
+            SetCloudCheckRequired(false);
+            ShowAccessEnd(access.State == CloudAccessState.TrialActive ? "Cloud_TrialUntil" : "Cloud_VerifiedUntil");
+            await RefreshNavigationAsync(ct);
+            await ExecuteSyncAndRefreshAsync(true, ct);
+        }
+        catch (MicrosoftSignInException ex) when (ex.Failure == MicrosoftSignInFailure.Cancelled)
+        {
+            if (!IsManagedCloud) CloudAccessText = _resources.GetString("Cloud_SignInCancelled");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            CloudAccessText = _resources.GetString(ex switch
+            {
+                HttpRequestException { StatusCode: HttpStatusCode.Conflict } => "Cloud_DeviceLimit",
+                HttpRequestException { StatusCode: HttpStatusCode.Forbidden } => "Cloud_AccessDenied",
+                HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.NotFound }
+                    or InvalidDataException => "Cloud_SignInAgain",
+                _ => "Cloud_Unavailable",
+            });
+        }
+        finally { IsSyncBusy = false; }
+    }
+
+    private async Task IssueCloudDeviceAsync(CloudAccountClient api, string token, string id,
+        Account? current, Uri origin, CancellationToken ct)
+    {
+        CloudDevice device;
+        try { device = await api.IssueDeviceAsync(id, token, ct); }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Conflict && ChooseCloudDeviceToRevoke is not null)
+        {
+            // Never select a device on the user's behalf, even when this installation reaches the limit.
+            var devices = await api.GetDevicesAsync(token, ct);
+            if (devices.Count == 0) throw;
+            string[] labels = devices.Select(d => string.Format(DisplayCulture.Current,
+                _resources.GetString(d.Id == _cloudDevice ? "Cloud_CurrentDeviceLabel" : "Cloud_DeviceLabel"), TimeZoneInfo.ConvertTime(d.CreatedAt, _cloudClock.LocalTimeZone)
+                    .ToString("g", DisplayCulture.Current), d.Id[^6..])).ToArray();
+            int? choice = await ChooseCloudDeviceToRevoke.Invoke(labels);
+            if (choice is not int index || (uint)index >= (uint)devices.Count) throw;
+            await api.RevokeDeviceAsync(devices[index].Id, token, ct);
+            device = await api.IssueDeviceAsync(id, token, ct);
+        }
+        try
+        {
+            if (current is null)
+                _syncAccount = await _syncService.ConnectCloudAsync(CloudAccountLabel(id, origin),
+                    origin, id, device.Id, device.Password, ct);
+            else
+            {
+                // The previous password is missing/rejected. Record the new device before making its
+                // password usable, so a restart cannot label a different active credential as this PC.
+                await _taskStore.SetSettingAsync(CloudSetting(current, "device"), device.Id, ct);
+                await _syncService.RenewDevicePasswordAsync(current, device.Password, ct);
+            }
+        }
+        catch
+        {
+            // Compensate only the credential issued by this attempt; never revoke other devices.
+            try { await api.RevokeDeviceAsync(device.Id, token, CancellationToken.None); }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { }
+            throw;
+        }
+        _cloudDevice = device.Id;
+        IsSyncConnected = true;
+        SyncAccountDisplayName = CloudAccountLabel(id, origin);
+        CloudIdentityChanged();
+    }
+}

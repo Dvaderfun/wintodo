@@ -16,6 +16,8 @@ namespace Wintodo.Pages;
 
 public sealed partial class ShellPage
 {
+    private HashSet<string> _mixedOriginListNames = new(StringComparer.CurrentCultureIgnoreCase);
+
     private async Task SelectNavigationAsync(
         object selectedItem,
         CancellationToken cancellationToken)
@@ -132,6 +134,10 @@ public sealed partial class ShellPage
 
     private void PopulateUserListNavigationItems()
     {
+        _mixedOriginListNames = ViewModel.UserLists
+            .GroupBy(list => list.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+            .Where(group => group.Any(list => list.IsServerList) && group.Any(list => !list.IsServerList))
+            .Select(group => group.Key).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
         _navigationItems.Clear();
         ConfigureDefaultListNavigationItem();
 
@@ -245,7 +251,7 @@ public sealed partial class ShellPage
         AutomationProperties.SetAutomationId(icon, $"Todo.Nav.Icon.{list.Uid}");
         var label = new TextBlock
         {
-            Text = list.DisplayName,
+            Text = GetListNavigationLabel(list),
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -269,7 +275,7 @@ public sealed partial class ShellPage
     {
         var label = new TextBlock
         {
-            Text = list.DisplayName,
+            Text = GetListNavigationLabel(list),
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -313,14 +319,21 @@ public sealed partial class ShellPage
 
     private string GetListAccessibleName(ShellListItemViewModel list)
     {
+        string label = GetListNavigationLabel(list);
         return list.IncompleteTaskCount == 0
-            ? list.DisplayName
+            ? label
             : string.Format(
                 DisplayCulture.Current,
                 _resources.GetString("List_AccessibleNameWithCount"),
-                list.DisplayName,
+                label,
                 list.IncompleteTaskCount);
     }
+
+    private string GetListNavigationLabel(ShellListItemViewModel list) =>
+        _mixedOriginListNames.Contains(list.DisplayName)
+            ? string.Format(DisplayCulture.Current, _resources.GetString(
+                list.IsServerList ? "List_NavServerNamesake" : "List_NavDeviceNamesake"), list.DisplayName)
+            : list.DisplayName;
 
     private MenuFlyout CreateListContextFlyout(ShellListItemViewModel list)
     {

@@ -950,35 +950,102 @@
   <data name="ShareProgress.Text" xml:space="preserve"><value>Saving the shared item…</value></data>
   <data name="ShareClose.Content" xml:space="preserve"><value>Close</value></data>
   <data name="SettingsSyncHeader.Text" xml:space="preserve"><value>Synchronization</value></data>
-  <data name="SettingsSyncConnectCard.Header" xml:space="preserve"><value>CalDAV account</value></data>
-  <data name="SettingsSyncConnectCard.Description" xml:space="preserve"><value>Connect a task-compatible CalDAV server.</value></data>
+  <data name="SettingsSyncConnectCard.Header" xml:space="preserve"><value>Custom CalDAV server</value></data>
+  <data name="SettingsSyncConnectCard.Description" xml:space="preserve"><value>Already have a CalDAV server? Connect with its address and your account details.</value></data>
   <data name="SettingsSyncServer.Header" xml:space="preserve"><value>Server URL</value></data>
   <data name="SettingsSyncServer.PlaceholderText" xml:space="preserve"><value>https://example.com/dav/</value></data>
   <data name="SettingsSyncUsername.Header" xml:space="preserve"><value>Username</value></data>
   <data name="SettingsSyncPassword.Header" xml:space="preserve"><value>Password or app password</value></data>
   <data name="SettingsSyncConnectLabel.Text" xml:space="preserve"><value>Connect</value></data>
-  <data name="SettingsSyncConfigureLabel.Text" xml:space="preserve"><value>Configure</value></data>
-  <data name="SettingsSyncConfigureButton.AutomationProperties.Name" xml:space="preserve"><value>Configure CalDAV account</value></data>
-  <data name="CalDavDialog.Title" xml:space="preserve"><value>Connect a CalDAV account</value></data>
+  <data name="SettingsSyncConfigureButton.Content" xml:space="preserve"><value>Sign in to server</value></data>
+  <data name="CalDavDialog.Title" xml:space="preserve"><value>Sign in to your CalDAV server</value></data>
   <data name="CalDavDialog.PrimaryButtonText" xml:space="preserve"><value>Connect</value></data>
   <data name="CalDavDialog.CloseButtonText" xml:space="preserve"><value>Cancel</value></data>
-  <data name="CalDavDialogIntro.Text" xml:space="preserve"><value>Enter the address of a task-compatible CalDAV server and the credentials for your account.</value></data>
+  <data name="CalDavDialogIntro.Text" xml:space="preserve"><value>Connect to download your server’s task lists. You can choose which lists to upload from this device after connecting.</value></data>
   <data name="CalDavDialogError.Title" xml:space="preserve"><value>Could not connect</value></data>
   <data name="CalDavDialogBusyLabel.Text" xml:space="preserve"><value>Connecting…</value></data>
-  <data name="SettingsSyncAccountCard.Header" xml:space="preserve"><value>Connected account</value></data>
-  <data name="SettingsSyncAccountHint.Text" xml:space="preserve"><value>Changes synchronize automatically and when the app resumes.</value></data>
-  <data name="SettingsSyncNowLabel.Text" xml:space="preserve"><value>Sync now</value></data>
-  <data name="SettingsSyncDisconnectLabel.Text" xml:space="preserve"><value>Disconnect</value></data>
-  <data name="SettingsSyncListsCard.Header" xml:space="preserve"><value>Synced lists</value></data>
-  <data name="SettingsSyncListsCard.Description" xml:space="preserve"><value>Choose which lists synchronize with this account.</value></data>
+  <data name="Sync_ConnectedTitle" xml:space="preserve"><value>Custom CalDAV sync on this PC</value></data>
+  <data name="Cloud_AccessTitle" xml:space="preserve"><value>Cloud access</value></data>
+  <data name="Sync_ChooseLists" xml:space="preserve"><value>Choose a list below to start syncing.</value></data>
+  <data name="Sync_NoSelectedLists" xml:space="preserve"><value>No lists selected on this PC.</value></data>
+  <data name="Sync_OneSelectedList" xml:space="preserve"><value>1 list is set to sync automatically.</value></data>
+  <data name="Sync_SelectedLists" xml:space="preserve"><value>{0} lists are set to sync automatically.</value></data>
+  <data name="Sync_DisconnectTitle" xml:space="preserve"><value>Disconnect this PC?</value></data>
+  <data name="Sync_DisconnectBody" xml:space="preserve"><value>This PC will stop syncing with {0}. Disconnecting doesn’t delete tasks from this PC or the server. Changes saved only on this PC won’t reach other devices until you reconnect.</value></data>
+  <data name="Sync_DisconnectConfirm" xml:space="preserve"><value>Disconnect this PC</value></data>
+  <data name="Sync_KeepConnected" xml:space="preserve"><value>Keep syncing</value></data>
+  <data name="SettingsSyncNowButton.Content" xml:space="preserve"><value>Sync now</value></data>
+  <data name="SettingsSyncDisconnectButton.Content" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="SettingsSyncListToggle.OnContent" xml:space="preserve"><value>Sync On</value></data>
+  <data name="SettingsSyncListToggle.OffContent" xml:space="preserve"><value>Sync Off</value></data>
+  <data name="SettingsSyncListsCard.Header" xml:space="preserve"><value>Lists on your server</value></data>
+  <data name="SettingsSyncListsCard.Description" xml:space="preserve"><value>Turn a list off to pause syncing it on this device.</value></data>
+  <data name="SettingsSyncDeviceLists.Header" xml:space="preserve"><value>Lists not linked to this account</value></data>
+  <data name="SettingsSyncDeviceLists.Description" xml:space="preserve"><value>Turn on a list to review what will be uploaded. Other lists stay on this PC.</value></data>
+  <data name="PublishListDialog.Title" xml:space="preserve"><value>Upload this list?</value></data>
+  <data name="PublishListDialog.PrimaryButtonText" xml:space="preserve"><value>Upload and sync</value></data>
+  <data name="PublishListDialog.CloseButtonText" xml:space="preserve"><value>Keep on this device</value></data>
+  <data name="Sync_PublishMessage" xml:space="preserve"><value>Upload “{0}” to {1} on {2}? {3}. Completed tasks and steps are included. Future changes will sync between devices.</value></data>
+  <data name="Sync_OpenTaskCount" xml:space="preserve"><value>Open tasks: {0}</value></data>
+  <data name="Sync_ServerListLabel" xml:space="preserve"><value>Sync server list: {0}</value></data>
+  <data name="Sync_DeviceListLabel" xml:space="preserve"><value>Upload device list: {0}</value></data>
+  <data name="Sync_StatusNoLists" xml:space="preserve"><value>No lists are syncing</value></data>
+  <data name="Sync_StatusWaiting" xml:space="preserve"><value>Waiting for first sync</value></data>
+  <data name="Sync_CheckCredentials" xml:space="preserve"><value>Check your username and password. Some servers require an app password.</value></data>
+  <data name="Sync_CheckPermission" xml:space="preserve"><value>Your account does not have permission for this action. Check the calendar permissions on your server.</value></data>
+  <data name="Sync_CheckCapacity" xml:space="preserve"><value>Your CalDAV server reported a storage limit. Some changes may not have synced. Your local tasks are safe.</value></data>
+  <data name="Sync_CloudCapacity" xml:space="preserve"><value>Wintodo Cloud Sync reached a storage limit. Some changes may not have synced. Your local tasks are safe.</value></data>
+  <data name="Sync_CheckAddress" xml:space="preserve"><value>Enter the full HTTPS address of your CalDAV server.</value></data>
+  <data name="Sync_CheckNetwork" xml:space="preserve"><value>Couldn’t reach the server. Check the address and your connection, then try again.</value></data>
+  <data name="Sync_ReviewPublication" xml:space="preserve"><value>Wintodo couldn’t confirm that it created this calendar: {0}. No tasks from this list were uploaded. Check that calendar on your server before retrying.</value></data>
+  <data name="Sync_IncompatibleCalendars" xml:space="preserve"><value>Check these calendars on your server: {0}. An item there can’t be updated as a task. Its server copy and your local edits have been kept.</value></data>
+  <data name="Cloud_SignInHint" xml:space="preserve"><value>Sign in to check your access or review a free trial. You choose which lists on this PC to upload.</value></data>
+  <data name="Cloud_BrowserHint" xml:space="preserve"><value>Continue in your browser, then return to Wintodo. If you closed the tab, cancel here and try again.</value></data>
+  <data name="Cloud_CheckingAccess" xml:space="preserve"><value>Checking your Cloud access…</value></data>
+  <data name="Cloud_ConnectingDevice" xml:space="preserve"><value>Connecting this PC to your Cloud account…</value></data>
+  <data name="Cloud_TrialDeclined" xml:space="preserve"><value>Your trial hasn’t started. You can keep using Wintodo on this PC.</value></data>
+  <data name="Cloud_Paused" xml:space="preserve"><value>Cloud sync is paused</value></data>
+  <data name="SettingsCloudCancelButton.Content" xml:space="preserve"><value>Cancel sign-in</value></data>
+  <data name="Cloud_SignInTimedOut" xml:space="preserve"><value>Cloud sign-in timed out. You can try again.</value></data>
+  <data name="Cloud_SignInCancelled" xml:space="preserve"><value>Cloud sign-in was cancelled.</value></data>
+  <data name="Cloud_ConnectedHint" xml:space="preserve"><value>Use the same sign-in on another device to see your synced lists.</value></data>
+  <data name="Cloud_RecoveryHint" xml:space="preserve"><value>Use the same account you used to connect this PC.</value></data>
+  <data name="Cloud_SignInUnavailable" xml:space="preserve"><value>Not available in this version.</value></data>
+  <data name="Cloud_SignInCompletePage" xml:space="preserve"><value>You can close this tab. Return to Wintodo to review your Cloud access.</value></data>
+  <data name="Cloud_SignInFailedPage" xml:space="preserve"><value>Wintodo Cloud sign-in didn’t finish. Return to Wintodo to try again.</value></data>
+  <data name="Cloud_Title" xml:space="preserve"><value>Wintodo Cloud Sync</value></data>
+  <data name="Cloud_AccountLabel" xml:space="preserve"><value>Cloud account {0} on {1}</value></data>
+  <data name="Cloud_RegistrationUnavailable" xml:space="preserve"><value>Cloud sync is paused. Open a version of Wintodo configured for this Cloud service to resume. Your tasks stay on this device.</value></data>
+  <data name="Cloud_WrongHome" xml:space="preserve"><value>Cloud sync is paused because the saved calendars do not match this account. Disconnect and reconnect to verify the account. Your tasks stay on this device.</value></data>
+  <data name="Cloud_Connect" xml:space="preserve"><value>Sign in to Cloud</value></data>
+  <data name="Cloud_TrialTitle" xml:space="preserve"><value>Start your free trial?</value></data>
+  <data name="Cloud_TrialTerms" xml:space="preserve"><value>Sync across your devices for seven days. No payment method is needed. If you don’t subscribe, Cloud sync pauses and your tasks stay on your devices.</value></data>
+  <data name="Cloud_StartTrial" xml:space="preserve"><value>Start 7-day free trial</value></data>
+  <data name="Cloud_Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="Cloud_RevokeTitle" xml:space="preserve"><value>Make room for this device</value></data>
+  <data name="Cloud_ChooseDevice" xml:space="preserve"><value>Device to disconnect</value></data>
+  <data name="Cloud_RevokeHint" xml:space="preserve"><value>Only disconnect a device you recognize. Its local tasks stay on it, but it will need to sign in again to sync.</value></data>
+  <data name="Cloud_Revoke" xml:space="preserve"><value>Disconnect and continue</value></data>
+  <data name="Cloud_DeviceLabel" xml:space="preserve"><value>Added {0} · ID ending {1}</value></data>
+  <data name="Cloud_CurrentDeviceLabel" xml:space="preserve"><value>Saved on this PC · added {0} · ID ending {1}</value></data>
+  <data name="Cloud_CheckAccess" xml:space="preserve"><value>Check Cloud access</value></data>
+  <data name="Cloud_TrialUntil" xml:space="preserve"><value>Your free trial ends {0}.</value></data>
+  <data name="Cloud_VerifiedUntil" xml:space="preserve"><value>Access verified until {0}.</value></data>
+  <data name="Cloud_AccessCheckNeeded" xml:space="preserve"><value>Cloud sync is paused. Sign in to check access. Your edits are saved on this device.</value></data>
+  <data name="Cloud_Expired" xml:space="preserve"><value>Your Cloud access has ended. Tasks and edits on this device are still available.</value></data>
+  <data name="Cloud_SignInAgain" xml:space="preserve"><value>Sign in with the Cloud account that owns these calendars.</value></data>
+  <data name="Cloud_DeviceLimit" xml:space="preserve"><value>This account has reached its device limit. Revoke an unused device before connecting another.</value></data>
+  <data name="Cloud_AccessDenied" xml:space="preserve"><value>Wintodo Cloud denied access. If you’re testing the private pilot, connect to an approved network and try again.</value></data>
+  <data name="Cloud_Unavailable" xml:space="preserve"><value>Couldn’t connect to Wintodo Cloud. Check your connection and try again.</value></data>
   <data name="SettingsSyncErrorBar.Title" xml:space="preserve"><value>Sync problem</value></data>
   <data name="Sync_StatusNotConnected" xml:space="preserve"><value>Not connected</value></data>
   <data name="Sync_StatusSyncing" xml:space="preserve"><value>Syncing</value></data>
   <data name="Sync_StatusUpToDate" xml:space="preserve"><value>Up to date</value></data>
   <data name="Sync_StatusOffline" xml:space="preserve"><value>Offline; changes queued</value></data>
-  <data name="Sync_StatusAttention" xml:space="preserve"><value>Conflict needs attention</value></data>
+  <data name="Sync_StatusAttention" xml:space="preserve"><value>Sync needs attention</value></data>
   <data name="Sync_StatusError" xml:space="preserve"><value>Sync failed</value></data>
   <data name="Sync_ErrorRetry" xml:space="preserve"><value>Sync couldn’t finish. Check your connection and account settings, then try again.</value></data>
+  <data name="Sync_ListChoiceSavedRetry" xml:space="preserve"><value>Your sync choice was saved, but the list couldn’t finish refreshing. Use Sync now to try again.</value></data>
   <data name="Sync_PendingMovesMessage" xml:space="preserve"><value>Some task moves are still pending. Sync and resolve any conflicts before disconnecting, turning off sync, or deleting these lists.</value></data>
   <data name="SyncConflictDialog.Title" xml:space="preserve"><value>Choose which task to keep</value></data>
   <data name="SyncConflictDialog.PrimaryButtonText" xml:space="preserve"><value>Keep mine</value></data>
@@ -986,12 +1053,16 @@
   <data name="SyncConflictDialog.CloseButtonText" xml:space="preserve"><value>Keep both</value></data>
   <data name="Sync_ConflictMessage" xml:space="preserve"><value>“{0}” in “{1}” changed both here and on the server.</value></data>
   <data name="Sync_ConflictDeletedMessage" xml:space="preserve"><value>“{0}” in “{1}” changed here but was deleted on the server.</value></data>
+  <data name="Sync_FamilyDeletedHereMessage" xml:space="preserve"><value>“{0}” in “{1}” was deleted here, but its checklist still has steps. Keep mine deletes the task and its steps. Keep theirs restores the task with its steps. Keep both also saves a separate copy.</value></data>
+  <data name="Sync_FamilyDeletedBothMessage" xml:space="preserve"><value>“{0}” in “{1}” was deleted here and on the server, but its checklist still has steps. Keep both saves the steps under a new task. Keep mine or Keep theirs deletes the remaining steps.</value></data>
   <data name="Sync_MoveSourceConflictMessage" xml:space="preserve"><value>“{0}” was moved, but its original copy in “{1}” also changed. Choose which version to keep.</value></data>
   <data name="Sync_MoveDestinationConflictMessage" xml:space="preserve"><value>The move of “{0}” could not finish because the destination in “{1}” has a different version. Choose which version to keep.</value></data>
   <data name="ListIconPickerButton.AutomationProperties.Name" xml:space="preserve"><value>Choose list icon</value></data>
   <data name="ListIconPickerButton.ToolTipService.ToolTip" xml:space="preserve"><value>Choose list icon</value></data>
   <data name="ListIconPickerClear.Content" xml:space="preserve"><value>Clear icon</value></data>
   <data name="List_AccessibleNameWithCount" xml:space="preserve"><value>{0}, {1} incomplete tasks</value></data>
+  <data name="List_NavDeviceNamesake" xml:space="preserve"><value>{0} (on this device)</value></data>
+  <data name="List_NavServerNamesake" xml:space="preserve"><value>{0} (on server)</value></data>
   <data name="FixedCategory_AccessibleNameWithCount" xml:space="preserve"><value>{0}, {1} tasks</value></data>
   <data name="ListIconChoice_Train" xml:space="preserve"><value>Train</value></data>
   <data name="ListIconChoice_Office" xml:space="preserve"><value>Office</value></data>
@@ -1086,7 +1157,10 @@
   <data name="SettingsDatabasePathCard.Header" xml:space="preserve"><value>Database location</value></data>
   <data name="SettingsDatabaseExplorerButton.Content" xml:space="preserve"><value>Show in Explorer</value></data>
   <data name="SettingsDatabaseSizeCard.Header" xml:space="preserve"><value>Database size</value></data>
-  <data name="Settings_DatabaseSizeFormat" xml:space="preserve"><value>{0:N1} KB</value></data>
+  <data name="Settings_DatabaseSizeKB" xml:space="preserve"><value>{0:0.#} KB</value></data>
+  <data name="Settings_DatabaseSizeMB" xml:space="preserve"><value>{0:0.#} MB</value></data>
+  <data name="Settings_DatabaseSizeGB" xml:space="preserve"><value>{0:0.#} GB</value></data>
+  <data name="Settings_DatabaseSizeTB" xml:space="preserve"><value>{0:0.#} TB</value></data>
   <data name="Settings_DatabaseStatsFailed" xml:space="preserve"><value>Couldn't read database information. Reopen Settings to try again.</value></data>
   <data name="Settings_DatabaseExplorerFailed" xml:space="preserve"><value>Couldn't open the database location.</value></data>
   <data name="SettingsRepositoryCard.Header" xml:space="preserve"><value>Source code</value></data>

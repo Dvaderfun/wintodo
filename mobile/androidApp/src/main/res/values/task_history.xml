@@ -1,0 +1,5 @@
+<resources>
+    <string name="task_created_at">Created %1$s</string>
+    <string name="task_updated_at">Updated %1$s</string>
+    <string name="task_completed_at">Completed %1$s</string>
+</resources>

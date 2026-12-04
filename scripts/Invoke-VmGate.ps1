@@ -50,6 +50,10 @@ $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $gateName = Split-Path -Leaf $Gate
+$cloudSignInGate = $gateName -eq 'run-sync-sign-in-gate.ps1'
+if ($cloudSignInGate -and ($VmName -cne 'WintodoTest' -or $KeepRunning)) {
+    throw 'The sign-in fixture requires the disposable WintodoTest guest and automatic shutdown.'
+}
 if ($CaptureWintodoCrashDump -and ($VmName -cne 'WintodoTest' -or
         $gateName -ne 'run-category-colors-gate.ps1' -or !$KeepRunning)) {
     throw 'Guest crash capture requires WintodoTest, run-category-colors-gate.ps1 and -KeepRunning.'
@@ -115,6 +119,8 @@ $perfPath = Join-Path $repositoryRoot 'docs\PERF.md'
 $perfHash = (Get-FileHash -LiteralPath $perfPath).Hash
 $session = $null
 $gateExitCode = 1
+$brokerThumbprint = $null
+$brokerCertScript = Join-Path $repositoryRoot 'tests\ui\Set-GuestCloudBrokerCertificate.ps1'
 
 try {
     Write-Host 'Packing sources and build output'
@@ -181,11 +187,23 @@ try {
         $warmup = @"
 `$app = '$guestRoot\$warmupOutput'
 `$started = Get-Date
-`$launch = winapp run `$app --detach --json -- --database-path '$guestRoot-warmup\warmup.db' | ConvertFrom-Json
-if (`$LASTEXITCODE -ne 0 -or -not `$launch.ProcessId) { 'launch failed' | Set-Content '$guestRoot\warmup.txt'; exit 1 }
+`$output = @(winapp run `$app --detach --json -- --database-path '$guestRoot-warmup\warmup.db' 2>&1)
+`$launchCode = `$LASTEXITCODE
+`$stdout = (`$output | Where-Object { `$_ -isnot [System.Management.Automation.ErrorRecord] }) -join [Environment]::NewLine
+try { `$launch = ConvertFrom-Json -InputObject `$stdout -ErrorAction Stop } catch { `$launch = `$null }
+if (`$launchCode -ne 0 -or -not `$launch.ProcessId) {
+    # Only copy status and numeric errors out of the guest, never raw CLI or app output.
+    `$codes = [regex]::Matches((`$output -join ' '), '(?i)\b0x[0-9a-f]{8}\b').Value | Sort-Object -Unique
+    'winapp run exit={0}; JSON={1}; PID returned={2}; HRESULTs=[{3}]' -f `$launchCode, (`$null -ne `$launch), [bool]`$launch.ProcessId, (`$codes -join ', ') | Set-Content '$guestRoot\warmup.txt'
+    exit 1
+}
 winapp ui wait-for 'Todo.List.AddTaskBox' -a `$launch.ProcessId -t 120000 | Out-Null
 `$code = `$LASTEXITCODE
-'{0:N1}' -f ((Get-Date) - `$started).TotalSeconds | Set-Content '$guestRoot\warmup.txt'
+if (`$code -eq 0) {
+    '{0:N1}' -f ((Get-Date) - `$started).TotalSeconds | Set-Content '$guestRoot\warmup.txt'
+} else {
+    "winapp ui wait-for Todo.List.AddTaskBox exit=`$code" | Set-Content '$guestRoot\warmup.txt'
+}
 Stop-Process -Id `$launch.ProcessId -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
 Get-AppxPackage -Name (([xml](Get-Content "`$app\AppxManifest.xml")).Package.Identity.Name) | Reset-AppxPackage
@@ -197,10 +215,42 @@ exit `$code
             New-Item -ItemType Directory -Force -Path "$GuestRoot-warmup" | Out-Null
             Set-Content -LiteralPath (Join-Path $GuestRoot 'warmup.ps1') -Value $Warmup -Encoding UTF8
         }
-        $warmupResult = Invoke-TestVmInteractive -Session $session -TimeoutMinutes 5 `
-            -Execute 'C:\Program Files\PowerShell\7\pwsh.exe' `
-            -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File $guestRoot\warmup.ps1" `
-            -WorkingDirectory $guestRoot
+        $warmupResult = $null
+        try {
+            $warmupResult = Invoke-TestVmInteractive -Session $session -TimeoutMinutes 5 `
+                -Execute 'C:\Program Files\PowerShell\7\pwsh.exe' `
+                -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File $guestRoot\warmup.ps1" `
+                -WorkingDirectory $guestRoot
+        } finally {
+            if ($warmupResult -ne 0) {
+                # The normal gate log does not exist yet. Keep evidence before the next checkpoint restore.
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $logPath) | Out-Null
+                "Warm-up task result: $warmupResult (empty if the task did not finish)." | Set-Content -LiteralPath $logPath
+                try {
+                    Invoke-Command -Session $session -ArgumentList $guestRoot, $warmupOutput -ScriptBlock {
+                        param($GuestRoot, $WarmupOutput)
+                        Get-Content -LiteralPath "$GuestRoot\warmup.txt" -ErrorAction SilentlyContinue
+                        $since = (Get-Item -LiteralPath "$GuestRoot\warmup.ps1").LastWriteTime
+                        $manifest = [xml](Get-Content -LiteralPath "$GuestRoot\$WarmupOutput\AppxManifest.xml" -Raw)
+                        foreach ($dep in $manifest.Package.Dependencies.PackageDependency | Where-Object Name -like 'Microsoft.WindowsAppRuntime*') {
+                            $installed = @(Get-AppxPackage -Name $dep.Name -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Architecture) $($_.Version)" })
+                            "$($dep.Name) required >= $($dep.MinVersion); installed for guest user: [$($installed -join ', ')]."
+                        }
+                        $app = '\bWintodo\.exe\b'
+                        if ($manifest.Package.Identity.Name) { $app += '|' + [regex]::Escape([string]$manifest.Package.Identity.Name) }
+                        foreach ($log in 'Microsoft-Windows-AppXDeploymentServer/Operational', 'Microsoft-Windows-AppModel-Runtime/Admin', 'Application') {
+                            $events = Get-WinEvent -FilterHashtable @{ LogName = $log; StartTime = $since } -MaxEvents 128 -ErrorAction SilentlyContinue
+                            foreach ($event in $events) {
+                                if ($event.Message -notmatch $app) { continue }
+                                $codes = [regex]::Matches($event.Message, '(?i)\b0x[0-9a-f]{8}\b').Value | Sort-Object -Unique
+                                '{0:u} {1} event={2}; codes=[{3}]' -f $event.TimeCreated.ToUniversalTime(), $event.ProviderName, $event.Id, ($codes -join ', ')
+                            }
+                        }
+                    } | Add-Content -LiteralPath $logPath
+                } catch { 'Could not collect all guest activation diagnostics.' | Add-Content -LiteralPath $logPath }
+                Write-Host "Warm-up diagnostics: $logPath"
+            }
+        }
         $warmupDetail = Invoke-Command -Session $session -ArgumentList $guestRoot -ScriptBlock {
             param($GuestRoot)
             Get-Content -LiteralPath (Join-Path $GuestRoot 'warmup.txt') -ErrorAction SilentlyContinue
@@ -227,6 +277,10 @@ exit `$code
         Set-Content -LiteralPath (Join-Path $GuestRoot 'run-gate.ps1') -Value $Wrapper -Encoding UTF8
     }
 
+    if ($cloudSignInGate) {
+        $brokerThumbprint = Invoke-Command -Session $session -FilePath $brokerCertScript -ArgumentList 'Install'
+        if ($brokerThumbprint -notmatch '^[A-Fa-f0-9]{40}$') { throw 'Guest broker setup did not return a thumbprint.' }
+    }
     Write-Host "Running $gateName in the guest desktop session"
     $taskResult = Invoke-TestVmInteractive -Session $session -TimeoutMinutes $TimeoutMinutes `
         -Execute 'C:\Program Files\PowerShell\7\pwsh.exe' `
@@ -260,6 +314,15 @@ exit `$code
     }
 } finally {
     if ($session) {
+        if ($brokerThumbprint) {
+            try {
+                Invoke-Command -Session $session -FilePath $brokerCertScript -ArgumentList 'Remove', $brokerThumbprint
+                Write-Host 'Removed the temporary loopback broker certificate and private key in WintodoTest.'
+            } catch {
+                $gateExitCode = 1
+                Write-Warning 'Guest broker certificate cleanup failed. The guest will be turned off and restored before reuse.'
+            }
+        }
         Remove-PSSession $session
     }
     if (-not $KeepRunning -and (Get-VM -Name $VmName).State -ne 'Off') {

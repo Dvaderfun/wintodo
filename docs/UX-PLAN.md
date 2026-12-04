@@ -18,8 +18,8 @@ baseline; they drift, so find code by the **symbol** named next to them.
 5. Done means every item in the package's **Acceptance** list plus the
    definition of done in `AGENTS.md`: a clean `-warnaserror` build, `dotnet test`
    green, the affected UI gates passing, `/winui-code-review` with nothing above
-   informational, updated docs, and a `docs/PROGRESS.md` entry headed
-   `UX-xx — <title>`. Then set the status to `done (<commit>)`.
+   informational, and updated docs. Record the results and deviations with
+   the package or in its PR, then set the status to `done (<commit>)`.
 6. **Packages marked 🔒 need the owner's go-ahead first.** Write the ADR (or
    the DESIGN change) first, set the status to `awaiting owner`, and stop.
    Don't write code until the owner has acknowledged it.
@@ -327,8 +327,8 @@ including complete, star and rename. This breaks PLAN §6.4. ARCHITECTURE's
    apply a diff.
 4. Keep `SelectedTask`, keyboard focus and scroll offset across a diff. A
    completed row stays selected and focused as it moves into Completed.
-5. Remove the row from ARCHITECTURE "Known divergences" and the PROGRESS
-   "Known gaps" line.
+5. Remove the resolved divergence from ARCHITECTURE and update the project
+   handoff if it still lists that gap.
 
 **Tests.**
 - Core: diff tests (property-style: applying the operations to the old
@@ -364,8 +364,8 @@ composition or Storyboard animations in XAML resources, driven by visual
 states, not code-behind timers.
 
 **Acceptance.**
-- A video or screenshot sequence of a completion from the gate, attached to
-  the PROGRESS entry.
+- A video or screenshot sequence of a completion from the gate, linked from
+  the package or PR.
 - With "Animation effects" off in Windows, state changes are instant.
 - The M8 gate passes and the perf completion row doesn't regress.
 
@@ -422,7 +422,7 @@ detail completion stays quiet. DESIGN §7 updated before implementation.
 **Review (2026-10-18):** Owner delegated assessment/approval if complete. Build
 and all 288 tests pass, but latest undo VM gate is 6/7 (bulk snackbar timing).
 Optional row-completion feedback remains unimplemented; full package is not
-approved. Exact failed/unreached checks and harness corrections are in PROGRESS.
+approved. Exact failed/unreached checks and harness corrections are in the [progress archive](PROGRESS-ARCHIVE.md#history).
 
 **Problem.** DESIGN §8 says Ctrl+Z undoes "the last destructive action". Today
 only task delete can be undone (`TaskListViewModel.UndoDeleteAsync`,
@@ -595,7 +595,7 @@ behaviour sits in code-behind, where it can't be tested.
 
 ### UX-20 — Close the open manual gate rows (owner-run)
 
-These are in PROGRESS **Current state**:
+The [project handoff](PROGRESS.md#current-state) summarizes these owner checks:
 
 - M6: hand-import into Nextcloud Tasks or Thunderbird.
 - M7: a reminder survives a reboot; a visible taskbar badge.
@@ -696,7 +696,7 @@ file reference.
   and recycled-anchor realization pass 3/3 twice in WintodoTest. Immediate and
   settled completion/uncompletion drift is 10 px against the unchanged 54 px
   limit; exact completed-row focus and Space uncompletion pass. Earlier UX-14
-  and previous-header failures remain recorded in PROGRESS History.
+  and previous-header failures remain in the [progress archive](PROGRESS-ARCHIVE.md#history).
 
 - Placeholder app icon in the title bar and assets: belongs to M10 (final
   name/identity, PLAN §10 open item).
@@ -708,7 +708,7 @@ file reference.
 
 - UX-02 validation resolved 2026-10-11: composer 3/3 and Tasks settings 9/9.
   Explicit detail closure and time-picker SelectionItemPattern fix harness
-  preconditions/targeting; original evidence remains in PROGRESS History.
+  preconditions/targeting; the [progress archive](PROGRESS-ARCHIVE.md#history) preserves the original evidence.
 - UX-06 prerequisite: M3 task-row drag reorder still fails on the unchanged
   baseline and after extraction (`Controls/TaskListView.xaml.cs` container drag
   path). Removing container drag/drop overrides did not resolve it; reverted.

@@ -36,6 +36,11 @@ owner's acknowledgement first (`AGENTS.md`, Working style).
 | [025](ADR-025-my-day-suggestions.md) | Add rule-based My Day suggestions | accepted |
 | [026](ADR-026-branded-startup-preview.md) | Try Glide while the first view loads in Debug and private DEV | proposed |
 | [027](ADR-027-mpl-2-0-open-source-license.md) | Relicence first-party source under MPL-2.0, reserve brand assets, and replace list backgrounds with verified CC0 photographs | accepted (pending contributor consent in #14 before `main`) |
+| [028](ADR-028-client-repository-topology.md) | Keep native clients in one repo, share task behavior, and operate paid hosted CalDAV separately | proposed; project homes prepared |
+| [029](ADR-029-mobile-native-ui-with-shared-kotlin.md) | Use Gradle and KMP for mobile behavior, and Jetpack Compose and SwiftUI for native UI | proposed; mobile hosts implemented |
+| [030](ADR-030-mobile-offline-store.md) | Give both mobile apps one offline SQLite task store and local edit journal | proposed; local organizer implemented |
+| [031](ADR-031-native-windows-cloud-billing.md) | Allow Microsoft Store subscription APIs only in the Windows Cloud billing adapter | proposed; owner acknowledgement pending |
+| [032](ADR-032-project-status-and-gate-records.md) | Keep current status in a short handoff and gate evidence with the work | accepted |
 
 ADR-001…007 were written inline in `PLAN.md` §2 and moved here verbatim by ADR-010.
 

@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 import zlib
 from pathlib import Path
+from urllib.parse import urlsplit
 
 spec = importlib.util.spec_from_file_location("release_privacy", Path(__file__).with_name("Test-ReleasePrivacy.py"))
 privacy = importlib.util.module_from_spec(spec)
@@ -26,6 +27,9 @@ RUNTIME_FILES = ("Wintodo.exe", "Microsoft.UI.Xaml.dll", "Microsoft.WindowsAppRu
 REQUIRED_FILES = (*RUNTIME_FILES, "resources.pri", "[Content_Types].xml", "AppxBlockMap.xml")
 FORBIDDEN_SUFFIXES = {".db", ".sqlite", ".sqlite3", ".pfx", ".p12", ".pem", ".key",
                       ".pdb", ".binlog", ".appxrecipe", ".log", ".trace", ".etl", ".trx", ".dmp"}
+CLOUD_ASSET = "assets/wintodocloud.json"
+CLOUD_FIELDS = {"ApiOrigin", "AuthorizationEndpoint", "TokenEndpoint", "ClientId", "Scope"}
+CLOUD_ASSET_LIMIT = 8192  # Match CloudRegistration.Load.
 
 
 def package_name(value):
@@ -53,12 +57,57 @@ def has_asset(reference, names):
     return bool(separator) and any(re.fullmatch(re.escape(stem) + r"\.scale-(100|125|150|200|400)\." + re.escape(suffix), n) for n in names)
 
 
+def public_https_url(value):
+    if (not isinstance(value, str) or not 1 <= len(value) <= 2048
+            or any(not 33 <= ord(c) <= 126 or c in "\\?#" for c in value)):
+        raise ValueError("invalid_cloud_uri")
+    url = urlsplit(value)
+    if (url.scheme != "https" or not url.hostname or url.username is not None
+            or url.password is not None or url.port == 0
+            or not re.fullmatch(r"(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::[0-9]+)?", url.netloc)):
+        raise ValueError("invalid_cloud_uri")
+    return url
+
+
+def read_cloud_registration(path):
+    with Path(path).open("rb") as stream:
+        approved = stream.read(CLOUD_ASSET_LIMIT + 1)
+    if len(approved) > CLOUD_ASSET_LIMIT:
+        raise ValueError("oversized_cloud_registration")
+
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError("duplicate_cloud_field")
+        return fields
+
+    config = json.loads(approved.decode("utf-8"), object_pairs_hook=unique_fields)
+    if not isinstance(config, dict) or config.keys() != CLOUD_FIELDS or not all(isinstance(v, str) for v in config.values()):
+        raise ValueError("invalid_cloud_fields")
+    origin, authorization, token = (public_https_url(config[k]) for k in
+                                    ("ApiOrigin", "AuthorizationEndpoint", "TokenEndpoint"))
+    def service(url):
+        return url.hostname, url.port or 443
+
+    scope = config["Scope"]
+    if (origin.path not in ("", "/") or service(authorization) != service(token)
+            or not re.fullmatch(r"[A-Za-z0-9._~-]{1,255}", config["ClientId"])
+            or not re.fullmatch(r"[A-Za-z0-9._~:/-]{1,512}", scope)
+            or scope.rsplit("/", 1)[-1] != "CloudSync.Access"):
+        raise ValueError("invalid_public_cloud_registration")
+    if scope == "CloudSync.Access" and (service(authorization) != service(origin)
+                                        or authorization.path != "/authorize" or token.path != "/token"):
+        raise ValueError("invalid_direct_cloud_registration")
+    return approved
+
+
 def inspect_package(path, architecture, expected_identity=None, expected_publisher=None,
-                    expected_version=None, approved_payload=None):
+                    expected_version=None, approved_payload=None, approved_cloud_registration=None):
     findings = []
     result = {"status": "FAIL", "architecture": architecture, "findings": findings,
               "identity_expectations": "CHECKED" if all((expected_identity, expected_publisher, expected_version)) else "PENDING",
               "payload_allowlist": "CHECKED" if approved_payload is not None else "PENDING",
+              "cloud_registration_policy": "ABSENT" if approved_cloud_registration is None else "EXACT_APPROVAL",
               "limits": "Structural/privacy checks only. Identity approval, complete payload approval, SBOM/provenance, signatures/trust, clean-source equivalence and installation/runtime acceptance remain separate gates."}
 
     def fail(category, entry=None):
@@ -89,6 +138,20 @@ def inspect_package(path, architecture, expected_identity=None, expected_publish
                 if (Path(name).suffix in FORBIDDEN_SUFFIXES or name.endswith(("-wal", "-shm"))
                         or any(p in {"fixtures", "import-staging", "attachments", "traces", ".git", ".codegraph"} for p in parts)):
                     fail("forbidden_payload", ordinal)
+                if parts[-1] == "wintodocloud.json" and (approved_cloud_registration is None or name != CLOUD_ASSET):
+                    fail("unexpected_cloud_registration", ordinal)
+            if approved_cloud_registration is not None:
+                try:
+                    approved_cloud = read_cloud_registration(approved_cloud_registration)
+                except (OSError, ValueError, RecursionError):
+                    fail("invalid_cloud_registration_approval")
+                else:
+                    if CLOUD_ASSET not in entries:
+                        fail("missing_cloud_registration")
+                    else:
+                        ordinal, item = entries[CLOUD_ASSET]
+                        if item.file_size != len(approved_cloud) or package.read(item) != approved_cloud:
+                            fail("cloud_registration_mismatch", ordinal)
             result["payload_files"] = len(entries)
             if approved_payload is not None:
                 approved = {package_name(n) for n in approved_payload}
@@ -216,11 +279,12 @@ def main(argv=None):
     parser.add_argument("--expected-publisher")
     parser.add_argument("--expected-version")
     parser.add_argument("--approved-payload", help="Reviewed JSON array of every exact package-relative file, including packaging/signature metadata.")
+    parser.add_argument("--approved-cloud-registration", help="Reviewed public registration JSON that must match the packaged Cloud asset byte for byte.")
     args = parser.parse_args(argv)
     safe_output = False
     try:
         output = Path(args.output)
-        inputs = [Path(args.package)] + ([Path(args.approved_payload)] if args.approved_payload else [])
+        inputs = [Path(args.package)] + [Path(p) for p in (args.approved_payload, args.approved_cloud_registration) if p is not None]
         if any(output.resolve() == item.resolve() or (output.exists() and item.exists() and output.samefile(item)) for item in inputs):
             raise ValueError("output_aliases_input")
         safe_output = True
@@ -229,7 +293,8 @@ def main(argv=None):
             payload = json.loads(Path(args.approved_payload).read_text(encoding="utf-8-sig"))
             if not isinstance(payload, list) or not all(isinstance(p, str) for p in payload):
                 raise ValueError("invalid_allowlist")
-        result = inspect_package(args.package, args.architecture, args.expected_identity, args.expected_publisher, args.expected_version, payload)
+        result = inspect_package(args.package, args.architecture, args.expected_identity, args.expected_publisher,
+                                 args.expected_version, payload, approved_cloud_registration=args.approved_cloud_registration)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     except (OSError, ValueError):

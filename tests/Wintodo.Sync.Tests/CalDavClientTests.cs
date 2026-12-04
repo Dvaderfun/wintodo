@@ -6,8 +6,57 @@ using Wintodo.Sync;
 
 namespace Wintodo.Sync.Tests;
 
-public sealed class CalDavClientTests
+public sealed partial class CalDavClientTests
 {
+    [Theory]
+    [InlineData("calendars/alice/", "https://dav.example:8443/dav/calendars/alice/")]
+    [InlineData("/calendars/alice/", "https://dav.example:8443/calendars/alice/")]
+    [InlineData("https://dav.example:8443/calendars/alice/", "https://dav.example:8443/calendars/alice/")]
+    public async Task DiscoveryResolvesHomeHrefAgainstTheUrlThatReturnedIt(string href, string expected)
+    {
+        var requests = new List<CapturedRequest>();
+        using var handler = new ScriptedHandler(request => Respond(request, requests, $$"""
+            <d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+              <d:response><d:propstat><d:prop>
+                <d:current-user-principal><d:href>principals/alice/</d:href></d:current-user-principal>
+                <c:calendar-home-set><d:href>{{href}}</d:href></c:calendar-home-set>
+              </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+            </d:multistatus>
+            """));
+        using var http = new HttpClient(handler);
+        Account account = CreateAccount();
+        account.ServerUrl = "https://dav.example:8443/dav/";
+
+        CalDavDiscovery found = await new CalDavClient(http).DiscoverAsync(
+            account, "test-password", TestContext.Current.CancellationToken);
+
+        Assert.Equal("https://dav.example:8443/dav/principals/alice/", found.PrincipalUrl.AbsoluteUri);
+        Assert.Equal(expected, found.HomeSetUrl.AbsoluteUri);
+        Assert.Single(requests);
+    }
+
+    [Theory]
+    [InlineData("//other.example/calendars/alice/")]
+    [InlineData("https://dav.example:8443/calendars/alice/")]
+    [InlineData("http://dav.example/calendars/alice/")]
+    [InlineData("file:///calendars/alice/")]
+    public async Task EnumerationRejectsCalendarOutsideAccountOrigin(string href)
+    {
+        var requests = new List<CapturedRequest>();
+        using var handler = new ScriptedHandler(request => Respond(request, requests, $$"""
+            <d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+              <d:response><d:href>{{href}}</d:href><d:propstat><d:prop>
+                <d:resourcetype><d:collection/><c:calendar/></d:resourcetype>
+              </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+            </d:multistatus>
+            """));
+        using var http = new HttpClient(handler);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new CalDavClient(http).GetCollectionsAsync(
+            CreateAccount(), "test-password", TestContext.Current.CancellationToken));
+        Assert.Single(requests);
+    }
+
     [Fact]
     public async Task DiscoveryAndCollectionEnumeration_ResolveRelativeHrefsAndRequireVtodo()
     {
@@ -17,25 +66,25 @@ public sealed class CalDavClientTests
                 <?xml version="1.0" encoding="utf-8"?>
                 <d:multistatus xmlns:d="DAV:">
                   <d:response><d:href>/dav/</d:href><d:propstat><d:prop>
-                    <d:current-user-principal><d:href>/principals/alice/</d:href></d:current-user-principal>
+                    <d:current-user-principal><d:href>/dav/principals/alice/</d:href></d:current-user-principal>
                   </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
                 </d:multistatus>
                 """),
             request => Respond(request, requests, """
                 <d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
-                  <d:response><d:href>/principals/alice/</d:href><d:propstat><d:prop>
-                    <c:calendar-home-set><d:href>/calendars/alice/</d:href></c:calendar-home-set>
+                  <d:response><d:href>/dav/principals/alice/</d:href><d:propstat><d:prop>
+                    <c:calendar-home-set><d:href>../../calendars/alice/</d:href></c:calendar-home-set>
                   </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
                 </d:multistatus>
                 """),
             request => Respond(request, requests, """
                 <d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/">
-                  <d:response><d:href>/calendars/alice/tasks/</d:href><d:propstat><d:prop>
+                  <d:response><d:href>tasks/</d:href><d:propstat><d:prop>
                     <d:resourcetype><d:collection/><c:calendar/></d:resourcetype>
                     <d:displayname>Tasks</d:displayname><d:sync-token>token-1</d:sync-token><cs:getctag>ctag-1</cs:getctag>
                     <c:supported-calendar-component-set><c:comp name="VTODO"/></c:supported-calendar-component-set>
                   </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
-                  <d:response><d:href>/calendars/alice/events/</d:href><d:propstat><d:prop>
+                  <d:response><d:href>events/</d:href><d:propstat><d:prop>
                     <d:resourcetype><d:collection/><c:calendar/></d:resourcetype>
                     <d:displayname>Events</d:displayname>
                     <c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set>
@@ -47,13 +96,14 @@ public sealed class CalDavClientTests
         var account = CreateAccount();
 
         CalDavDiscovery discovery = await client.DiscoverAsync(account, "secret", TestContext.Current.CancellationToken);
+        Assert.Equal("https://dav.example/dav/calendars/alice/", discovery.HomeSetUrl.AbsoluteUri);
         account.PrincipalUrl = discovery.PrincipalUrl.AbsoluteUri;
         account.HomeSetUrl = discovery.HomeSetUrl.AbsoluteUri;
         IReadOnlyList<CalDavCollection> collections =
             await client.GetCollectionsAsync(account, "secret", TestContext.Current.CancellationToken);
 
         CalDavCollection collection = Assert.Single(collections);
-        Assert.Equal("https://dav.example/calendars/alice/tasks/", collection.Url.AbsoluteUri);
+        Assert.Equal("https://dav.example/dav/calendars/alice/tasks/", collection.Url.AbsoluteUri);
         Assert.Equal("Tasks", collection.DisplayName);
         Assert.Equal("token-1", collection.SyncToken);
         Assert.Equal("ctag-1", collection.CTag);

@@ -306,6 +306,17 @@ to retain earlier task deletions; restores append list/task change-log rows.
 Undo is session-only, capped at 20 actions; task restore updates only captured
 fields and retains current sync identity, unknown properties and unrelated edits.
 
+Migration `008_task_delete_steps.sql` records the direct steps soft-deleted with
+a task, including each step's deletion sequence. Each gets its own conditional
+CalDAV deletion. Undo restores only those same steps still at the recorded
+deletion; an independently deleted step stays deleted. Membership is local.
+
+An older Windows database can contain a pending deletion for the parent
+while its steps are still live. That record does not say whether to delete
+the steps. Sync shows a conflict before sending the deletion. Keeping the
+local deletion includes the reviewed steps and checks each server revision;
+keeping the server task preserves the steps. If the parent is also gone on
+the server, **Keep both** can save the surviving steps under a new task.
 
 ```sql
 CREATE INDEX ix_tasks_list_status_sort ON tasks(list_id, status, sort_order) WHERE is_deleted = 0;
@@ -371,6 +382,7 @@ in-memory index competing for the working-set budget.
 - `003_list_delete_membership.sql` records which tasks a list delete removed (§3.2).
 - `004_import_links.sql` adds `import_sources` and `import_links` (§3.6).
 - `005_task_move_outbox.sql` adds durable conditional move/recovery intent (§3.7).
+- Migration 009 adds `disconnected_calendars` (list ID, username, principal, home, exact remote URL and prior deletion state). A display name is never an identity. Only the same user, discovered principal, home and calendar can reclaim that list and its task hrefs/ETags. `calendar_publications` reserves an exact destination and a separate random marker for an explicit upload before issuing MKCALENDAR. Retrying after restart accepts an existing resource only if its URL, task calendar type and stored description prove the same creation attempt. A mismatch keeps the list private. Neither table contains credentials. The marker is a calendar property, never a task property. A deliberate upload to another account starts fresh resource bindings.
 
 ### 3.6 Import links (migration 004, ADR-016)
 
@@ -506,6 +518,12 @@ remote parent family remains at a destination requiring competing child UIDs.
 The wire format. `VCALENDAR` wrapper with `PRODID:-//Wintodo//Wintodo 1.0//EN`,
 `VERSION:2.0`, one `VTODO` per task (steps are separate `VTODO`s linked by
 `RELATED-TO`).
+
+When Windows sends a locally edited task over CalDAV, its new revision includes
+fields the user has set since import. For example, completing a task that arrived
+without a status publishes `STATUS:COMPLETED`, `PERCENT-COMPLETE:100` and its
+completion time. An unedited import/export round trip retains the original
+property presence.
 
 | iCalendar property | Column | Notes |
 |---|---|---|

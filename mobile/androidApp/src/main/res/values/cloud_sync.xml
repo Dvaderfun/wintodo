@@ -1,0 +1,35 @@
+<resources>
+    <string name="cloud_signin_title">Sign in to connect this phone</string>
+    <string name="cloud_pilot_hint">Use the same account and sign-in method on each device. Signing in checks your access. It won’t start a trial or upload your existing phone lists.</string>
+    <string name="cloud_wait_title">Continue in your browser</string>
+    <string name="cloud_wait_hint">When you’re done, return to Wintodo. If the browser shows an expired request, cancel here and start again.</string>
+    <string name="cloud_trial_title">Your free trial is available</string>
+    <string name="cloud_access_title">Your Cloud access is active</string>
+    <string name="cloud_expired_title">Cloud access has ended</string>
+    <string name="cloud_not_now">Not now</string>
+    <string name="cloud_back_to_sync">Back to sync settings</string>
+    <string name="cloud_unavailable">Univera hosts your synced lists. Cloud sign-in is not available in this version of Wintodo. You can still connect a custom CalDAV server.</string>
+    <string name="cloud_sign_in">Continue in browser</string>
+    <string name="cloud_cancel">Cancel sign-in</string>
+    <string name="cloud_wrong_account">That sign-in belongs to a different Cloud account. Sign in with the account shown here, or choose Add account to connect another.</string>
+    <string name="cloud_trial_offer">Sync your lists across devices for seven days. There’s no automatic charge. You can keep using Wintodo on this phone without starting a trial.</string>
+    <string name="cloud_start_trial">Start 7-day free trial</string>
+    <string name="cloud_trial_active">Your free trial runs until %1$s.</string>
+    <string name="cloud_paid_active">Your subscription gives you access until %1$s.</string>
+    <string name="cloud_expired">Your tasks and unsent edits stay on this phone. Purchases aren’t available in this version.</string>
+    <string name="cloud_reconnect">Reconnect this phone</string>
+    <string name="cloud_replace_hint">Your account has access, but this phone’s credential was rejected. Reconnect to issue a replacement.</string>
+    <string name="cloud_manage">Manage Cloud devices</string>
+    <string name="cloud_devices_title">Devices with Cloud access</string>
+    <string name="cloud_device_label">Device …%1$s, added %2$s</string>
+    <string name="cloud_this_device">This phone</string>
+    <string name="cloud_no_devices">No devices are registered.</string>
+    <string name="cloud_remove">Remove device</string>
+    <string name="cloud_remove_confirm">Revoke sync access for device …%1$s? Its local tasks and your server calendars will be kept.</string>
+    <string name="cloud_error">Couldn’t finish Cloud sign-in or sync. Your local tasks are safe. Check your connection and sign in again.</string>
+    <string name="cloud_access_denied">Wintodo Cloud denied access. If you’re testing the private pilot, use an approved network and try again.</string>
+    <string name="cloud_no_browser">Wintodo couldn’t open a browser. Enable a browser on this phone, then try again.</string>
+    <string name="cloud_full">This Cloud account has reached its device limit. Remove an unused device before connecting another.</string>
+    <string name="cloud_check_again">Check account access</string>
+    <string name="cloud_signin_interrupted">Sign-in was cancelled or timed out. You can try again.</string>
+</resources>

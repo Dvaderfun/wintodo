@@ -1,0 +1,7 @@
+{
+  "ApiOrigin": "https://127.0.0.1:41874/",
+  "AuthorizationEndpoint": "https://127.0.0.1:41873/authorize",
+  "TokenEndpoint": "https://127.0.0.1:41873/token",
+  "ClientId": "wintodo-ui-test",
+  "Scope": "wintodo-ui-test/CloudSync.Access"
+}

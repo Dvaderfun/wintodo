@@ -47,8 +47,7 @@ public sealed partial class ShellViewModel
         {
             StoreStats stats = await _taskStore.GetStatsAsync();
             DatabasePath = stats.DatabasePath;
-            DatabaseSizeText = string.Format(DisplayCulture.Current,
-                _resources.GetString("Settings_DatabaseSizeFormat"), stats.DatabaseSizeBytes / 1024d);
+            DatabaseSizeText = FormatDatabaseSize(stats.DatabaseSizeBytes);
             var sources = await _taskStore.GetImportSourcesAsync("mstodo");
             MicrosoftTodoAccountsText = string.Join(Environment.NewLine,
                 sources.Where(source => source.LastImport is not null).Select(source => string.Format(DisplayCulture.Current,
@@ -62,6 +61,18 @@ public sealed partial class ShellViewModel
             DataSettingsErrorMessage = _resources.GetString("Settings_DatabaseStatsFailed");
             IsDataSettingsErrorOpen = true;
         }
+    }
+
+    private string FormatDatabaseSize(long bytes)
+    {
+        (double divisor, string formatKey) = bytes switch
+        {
+            >= 1_000_000_000_000 => (1_000_000_000_000d, "Settings_DatabaseSizeTB"),
+            >= 1_000_000_000 => (1_000_000_000d, "Settings_DatabaseSizeGB"),
+            >= 1_000_000 => (1_000_000d, "Settings_DatabaseSizeMB"),
+            _ => (1_000d, "Settings_DatabaseSizeKB"),
+        };
+        return string.Format(DisplayCulture.Current, _resources.GetString(formatKey), bytes / divisor);
     }
 
     [RelayCommand]

@@ -122,14 +122,28 @@ def prepare(stage, version):
     save_xml(doc, path)
     path = app / "Wintodo.csproj"
     doc = minidom.parse(str(path))
-    one(doc.getElementsByTagName("DefineConstants")).firstChild.data += ";WINTODO_PRIVATE_PREVIEW"
+    # Add DEV to the common constants; the Cloud registration has its own conditional group.
+    common = one(node for node in doc.getElementsByTagName("DefineConstants")
+                 if not node.hasAttribute("Condition") and not node.parentNode.hasAttribute("Condition"))
+    common.firstChild.data += ";WINTODO_PRIVATE_PREVIEW"
     save_xml(doc, path)
     artworks(app / "Assets")
 
 
-def verify(stage, msix, makepri, version):
+def verify_cloud_asset(package, registration):
+    assets = [item for item in package.infolist()
+              if item.filename.replace("\\", "/").casefold() == "assets/wintodocloud.json"]
+    if registration is None:
+        require(not assets, "Unexpected Cloud registration in unconfigured DEV package")
+    else:
+        require(len(assets) == 1 and package.read(assets[0]) == registration.read_bytes(),
+                "Signed DEV package does not contain the exact verified Cloud registration")
+
+
+def verify(stage, msix, makepri, version, registration=None):
     app = stage / "src" / "Wintodo.App"
     with ZipFile(msix) as package:
+        verify_cloud_asset(package, registration)
         files = {item.filename.replace("\\", "/").lower(): item for item in package.infolist()}
         manifest = ET.fromstring(package.read(files["appxmanifest.xml"]))
         identity = one(manifest.findall("{*}Identity"))
@@ -167,8 +181,9 @@ if __name__ == "__main__":
     parser.add_argument("version")
     parser.add_argument("--verify", type=Path)
     parser.add_argument("--makepri", type=Path)
+    parser.add_argument("--cloud-registration", type=Path)
     args = parser.parse_args()
     if args.verify:
-        verify(args.stage, args.verify, args.makepri, args.version)
+        verify(args.stage, args.verify, args.makepri, args.version, args.cloud_registration)
     else:
         prepare(args.stage, args.version)

@@ -36,12 +36,26 @@ public sealed partial class CalDavSyncService : IDisposable
 
     public event EventHandler<SyncStatusChangedEventArgs>? StatusChanged;
 
-    public async Task<Account> ConnectAsync(
+    public Task<Account> ConnectAsync(
         string displayName,
         string serverUrl,
         string username,
         string secret,
+        CancellationToken cancellationToken = default) =>
+        ConnectCoreAsync(displayName, serverUrl, username, secret, null, null, cancellationToken);
+
+    public Task<Account> ConnectCloudAsync(string displayName, Uri origin, string accountId, string deviceId, string secret,
         CancellationToken cancellationToken = default)
+    {
+        Cloud.CloudAccountClient.ValidateOrigin(origin);
+        string id = Cloud.CloudAccountClient.RequireAccountId(accountId);
+        var dav = new Uri(origin, "dav/");
+        return ConnectCoreAsync(displayName, dav.AbsoluteUri, id, secret, new Uri(dav, id + "/"),
+            Cloud.CloudDavBinding.NewCredentialKey(deviceId), cancellationToken);
+    }
+
+    private async Task<Account> ConnectCoreAsync(string displayName, string serverUrl, string username,
+        string secret, Uri? managedHome, string? managedCredentialKey, CancellationToken cancellationToken)
     {
         ThrowIfDisposed();
         ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
@@ -50,29 +64,34 @@ public sealed partial class CalDavSyncService : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(secret);
         ValidateServerUrl(serverUrl);
         await _syncGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        string credentialKey = "Wintodo.CalDAV." + Guid.NewGuid().ToString("N");
+        string credentialKey = managedCredentialKey ?? "Wintodo.CalDAV." + Guid.NewGuid().ToString("N");
         Account? account = null;
         try
         {
             RaiseStatus(SyncRunStatus.Syncing, null);
+            var candidate = new Account
+            {
+                DisplayName = displayName.Trim(), ServerUrl = serverUrl.Trim(),
+                Username = username.Trim(), CredentialKey = credentialKey,
+            };
+            if (managedHome is not null)
+            {
+                CalDavDiscovery discovery = await _client.DiscoverAsync(candidate, secret, cancellationToken).ConfigureAwait(false);
+                candidate.PrincipalUrl = discovery.PrincipalUrl.AbsoluteUri;
+                candidate.HomeSetUrl = discovery.HomeSetUrl.AbsoluteUri;
+                if (!Cloud.CloudDavBinding.HasExpectedHome(candidate))
+                    throw new InvalidDataException("The device credential belongs to another calendar home.");
+            }
             await _credentialStore.SaveAsync(
                 credentialKey,
                 username.Trim(),
                 secret,
                 cancellationToken).ConfigureAwait(false);
-            account = await _store.SaveAccountAsync(
-                new Account
-                {
-                    DisplayName = displayName.Trim(),
-                    ServerUrl = serverUrl.Trim(),
-                    Username = username.Trim(),
-                    CredentialKey = credentialKey,
-                },
-                cancellationToken).ConfigureAwait(false);
+            account = await _store.SaveAccountAsync(candidate, cancellationToken).ConfigureAwait(false);
             await DiscoverAndRefreshCollectionsAsync(
                 account,
                 secret,
-                cancellationToken).ConfigureAwait(false);
+                managedHome, cancellationToken).ConfigureAwait(false);
             RaiseStatus(SyncRunStatus.Success, null);
             return account;
         }
@@ -134,30 +153,33 @@ public sealed partial class CalDavSyncService : IDisposable
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(list);
+        if (list.AccountId is not null && list.AccountId != account.Id)
+            throw new InvalidOperationException("The list belongs to another account.");
         await _syncGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            string secret = await GetRequiredSecretAsync(account, cancellationToken)
-                .ConfigureAwait(false);
-            if (isEnabled && string.IsNullOrWhiteSpace(list.RemoteUrl))
+            // Opting out is local and must still work when the device password is missing.
+            string? secret = isEnabled
+                ? await GetRequiredSecretAsync(account, cancellationToken).ConfigureAwait(false)
+                : null;
+            if (secret is not null && string.IsNullOrWhiteSpace(list.RemoteUrl))
             {
                 await EnsureDiscoveryAsync(account, secret, cancellationToken).ConfigureAwait(false);
-                Uri remoteUrl = await _client.CreateCollectionAsync(
+                Uri suggested = CalDavClient.GetNewCollectionUrl(account, Guid.NewGuid().ToString("D"));
+                CalendarPublication reserved = await _store.ReserveCalendarPublicationAsync(list.Id, account.Id,
+                    suggested.AbsoluteUri, cancellationToken).ConfigureAwait(false);
+                Uri remoteUrl = await _client.CreateCollectionAtUrlAsync(
                     account,
                     secret,
-                    list.Uid,
+                    new Uri(reserved.RemoteUrl, UriKind.Absolute),
                     list.DisplayName,
-                    cancellationToken).ConfigureAwait(false);
-                await _store.SetListSyncMetadataAsync(
-                    list.Id,
-                    account.Id,
-                    remoteUrl.AbsoluteUri,
-                    remoteCTag: null,
-                    syncToken: null,
-                    markListChangesSynced: true,
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken, reserved.Proof).ConfigureAwait(false);
+                await _store.PublishLocalListAsync(list.Id, account.Id, remoteUrl.AbsoluteUri,
+                    CancellationToken.None).ConfigureAwait(false);
                 list.AccountId = account.Id;
                 list.RemoteUrl = remoteUrl.AbsoluteUri;
+                list.IsSyncEnabled = true;
+                return;
             }
 
             await _store.SetListSyncEnabledAsync(list.Id, isEnabled, cancellationToken)
@@ -188,10 +210,12 @@ public sealed partial class CalDavSyncService : IDisposable
                 aggregate.PulledCount += result.PulledCount;
                 aggregate.PushedCount += result.PushedCount;
                 aggregate.Conflicts.AddRange(result.Conflicts);
+                aggregate.IncompatibleCalendars.UnionWith(result.IncompatibleCalendars);
                 if (result.Status != SyncRunStatus.Success)
                 {
                     aggregate.Status = result.Status;
                     aggregate.ErrorMessage ??= result.ErrorMessage;
+                    aggregate.ServerStatusCode ??= result.ServerStatusCode;
                 }
             }
 
@@ -336,7 +360,7 @@ public sealed partial class CalDavSyncService : IDisposable
             {
                 return new SyncRunResult { Status = SyncRunStatus.AttentionRequired };
             }
-            await DiscoverAndRefreshCollectionsAsync(account, secret, cancellationToken)
+            await DiscoverAndRefreshCollectionsAsync(account, secret, null, cancellationToken)
                 .ConfigureAwait(false);
             IReadOnlyList<TodoList> lists = await _store.GetSyncListsAsync(
                 account.Id,
@@ -344,6 +368,8 @@ public sealed partial class CalDavSyncService : IDisposable
                 cancellationToken).ConfigureAwait(false);
             var result = new SyncRunResult { Status = SyncRunStatus.Success };
             var conflictedUids = new HashSet<string>(StringComparer.Ordinal);
+            var accountListIds = lists.Select(value => value.Id).ToHashSet();
+            var blockedListIds = new HashSet<long>();
             await ExecuteTaskMovesAsync(account.Id, result, conflictedUids, cancellationToken)
                 .ConfigureAwait(false);
             foreach (TodoList list in lists.Where(value => !value.IsDeleted && value.RemoteUrl is not null))
@@ -352,6 +378,8 @@ public sealed partial class CalDavSyncService : IDisposable
                     account,
                     secret,
                     list,
+                    accountListIds,
+                    blockedListIds,
                     result,
                     conflictedUids,
                     cancellationToken).ConfigureAwait(false);
@@ -360,7 +388,7 @@ public sealed partial class CalDavSyncService : IDisposable
             await PushChangesAsync(
                 account,
                 secret,
-                lists,
+                blockedListIds.Count == 0 ? lists : lists.Where(value => !blockedListIds.Contains(value.Id)).ToArray(),
                 result,
                 conflictedUids,
                 cancellationToken).ConfigureAwait(false);
@@ -403,6 +431,7 @@ public sealed partial class CalDavSyncService : IDisposable
             return new SyncRunResult
             {
                 Status = SyncRunStatus.Error,
+                ServerStatusCode = exception.StatusCode,
                 ErrorMessage = DiagnosticException.Describe(exception, exception.StatusCode),
             };
         }
@@ -411,6 +440,7 @@ public sealed partial class CalDavSyncService : IDisposable
     private async Task DiscoverAndRefreshCollectionsAsync(
         Account account,
         string secret,
+        Uri? managedHome,
         CancellationToken cancellationToken)
     {
         await EnsureDiscoveryAsync(account, secret, cancellationToken).ConfigureAwait(false);
@@ -418,7 +448,10 @@ public sealed partial class CalDavSyncService : IDisposable
             account,
             secret,
             cancellationToken).ConfigureAwait(false);
-        foreach (CalDavCollection collection in collections)
+        string? canonical = managedHome is null ? null : new Uri(managedHome, "tasks/").AbsoluteUri;
+        // Check the hosted default before inserting other downloaded calendars, regardless of discovery order.
+        foreach (CalDavCollection collection in canonical is null ? collections.AsEnumerable() :
+            collections.OrderByDescending(c => c.Url.AbsoluteUri == canonical))
         {
             await _store.UpsertRemoteListAsync(
                 account.Id,
@@ -426,7 +459,7 @@ public sealed partial class CalDavSyncService : IDisposable
                 collection.DisplayName,
                 collection.CTag,
                 collection.SyncToken,
-                cancellationToken).ConfigureAwait(false);
+                usePristineDeviceDefault: collection.Url.AbsoluteUri == canonical, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -458,6 +491,8 @@ public sealed partial class CalDavSyncService : IDisposable
         Account account,
         string secret,
         TodoList list,
+        IReadOnlySet<long> accountListIds,
+        HashSet<long> blockedListIds,
         SyncRunResult result,
         HashSet<string> conflictedUids,
         CancellationToken cancellationToken)
@@ -470,25 +505,31 @@ public sealed partial class CalDavSyncService : IDisposable
         IReadOnlyList<RemoteTaskState> states = await _store.GetRemoteTaskStatesAsync(
             list.Id,
             cancellationToken).ConfigureAwait(false);
+        var activeMoveUids = (await _store.GetPendingTaskMovesAsync(cancellationToken: cancellationToken)
+                .ConfigureAwait(false)).Select(move => move.TaskUid).ToHashSet(StringComparer.Ordinal);
+        var collectionUrl = new Uri(list.RemoteUrl!, UriKind.Absolute);
+        if (states.Any(state => !activeMoveUids.Contains(state.Uid) &&
+            (!Uri.TryCreate(state.RemoteHref, UriKind.Absolute, out Uri? href) || !IsTaskResourceInCollection(href, collectionUrl))))
+        {
+            // Older clients could bind a list to another calendar without retiring
+            // its task addresses. That calendar cannot confirm deletions at the old one.
+            blockedListIds.Add(list.Id);
+            result.Status = SyncRunStatus.AttentionRequired;
+            return;
+        }
         Dictionary<string, RemoteTaskState> statesByHref = states.ToDictionary(
             state => NormalizeHref(state.RemoteHref),
             StringComparer.OrdinalIgnoreCase);
         var presentHrefs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var updates = new List<RemoteTaskUpdate>();
         var deletions = new List<string>();
-        var activeMoveUids = (await _store.GetPendingTaskMovesAsync(cancellationToken: cancellationToken)
-                .ConfigureAwait(false)).Select(move => move.TaskUid).ToHashSet(StringComparer.Ordinal);
         bool moveDeferred = false;
 
         foreach (CalDavResource resource in delta.Resources)
         {
             string href = NormalizeHref(resource.Href);
-            if (!resource.IsDeleted)
-            {
-                presentHrefs.Add(href);
-            }
-
             statesByHref.TryGetValue(href, out RemoteTaskState? state);
+            CalDavContent? verified = null;
             if (resource.IsDeleted)
             {
                 if (state is not null && activeMoveUids.Contains(state.Uid))
@@ -496,9 +537,28 @@ public sealed partial class CalDavSyncService : IDisposable
                     moveDeferred = true;
                     continue;
                 }
-
+                // Nextcloud can coalesce DELETE then CREATE at the same href into a single
+                // 404 in sync-collection. Verify current membership before accepting deletion.
+                if (!IsTaskResourceInCollection(resource.Url, new Uri(list.RemoteUrl!, UriKind.Absolute)))
+                {
+                    result.Status = SyncRunStatus.AttentionRequired;
+                    return;
+                }
+                verified = await ReadMoveResourceAsync(new MoveEndpoint(account, list, secret),
+                    resource.Url, cancellationToken).ConfigureAwait(false);
+                if (verified is not null && !IsStrongETag(verified.ETag))
+                {
+                    if (state is not null) conflictedUids.Add(state.Uid);
+                    result.Status = SyncRunStatus.AttentionRequired;
+                    return;
+                }
+            }
+            if (resource.IsDeleted && verified is null)
+            {
                 if (state?.IsDirty == true)
                 {
+                    if (state.RemoteETag is null && await _store.IsRestoringAcknowledgedDeletionAsync(
+                            state.Uid, href, cancellationToken).ConfigureAwait(false)) continue;
                     TodoTask local = await GetRequiredTaskAsync(state.Uid, cancellationToken)
                         .ConfigureAwait(false);
                     AddConflict(
@@ -520,22 +580,44 @@ public sealed partial class CalDavSyncService : IDisposable
                 continue;
             }
 
-            if (state is not null
-                && string.Equals(state.RemoteETag, resource.ETag, StringComparison.Ordinal))
+            presentHrefs.Add(href);
+            string? observedTag = verified?.ETag ?? resource.ETag;
+            if (state is not null && IsStrongETag(observedTag)
+                && string.Equals(state.RemoteETag, observedTag, StringComparison.Ordinal))
             {
                 continue;
             }
 
-            CalDavContent content = await _client.GetTaskAsync(
+            CalDavContent content = verified ?? await _client.GetTaskAsync(
                 account,
                 secret,
                 resource.Url,
                 cancellationToken).ConfigureAwait(false);
-            IcalCalendar calendar = _reader.Read(content.Content);
-            TodoTask remoteTask = calendar.Tasks.Count == 1
-                ? calendar.Tasks[0]
-                : throw new InvalidOperationException(
-                    $"CalDAV resource '{resource.Url}' must contain exactly one VTODO.");
+            IcalCalendar? calendar;
+            try { calendar = _reader.Read(content.Content); }
+            catch (IcalFormatException) { calendar = null; }
+            // Ignore an ordinary event on first sight. A known task changing into an
+            // event, a malformed resource, or a recurring master plus exceptions must
+            // stay untouched: our writer emits one task per CalDAV resource.
+            if (state is null && calendar is { HasNonTaskComponent: true, Tasks.Count: 0 }) continue;
+            if (calendar is not { HasNonTaskComponent: false, Tasks.Count: 1 })
+            {
+                result.IncompatibleCalendars.Add(list.DisplayName);
+                if (state is not null) conflictedUids.Add(state.Uid);
+                if (calendar is not null)
+                    foreach (TodoTask unsupported in calendar.Tasks) conflictedUids.Add(unsupported.Uid);
+                moveDeferred = true; // retain this list's cursor, but allow unrelated tasks through
+                continue;
+            }
+            TodoTask remoteTask = calendar.Tasks[0];
+            if (state is not null && remoteTask.Uid != state.Uid)
+            {
+                // A different UID at this URL is not a restoration. Keep the old binding
+                // and its pending edits, and do not authorize destructive conflict choices.
+                conflictedUids.Add(state.Uid);
+                result.Status = SyncRunStatus.AttentionRequired;
+                return;
+            }
             TodoTask? localTask = state is null
                 ? await _store.GetTaskForSyncAsync(remoteTask.Uid, cancellationToken)
                     .ConfigureAwait(false)
@@ -547,17 +629,22 @@ public sealed partial class CalDavSyncService : IDisposable
                 continue;
             }
 
-            if (localTask is not null && localTask.ListId != list.Id && !localTask.IsDirty)
+            if (localTask is not null && localTask.ListId != list.Id)
             {
-                bool adopted = await TryAdoptRemoteMoveAsync(localTask, list,
-                    new RemoteTaskUpdate { Task = remoteTask, Href = href, ETag = content.ETag ?? resource.ETag },
-                    result, cancellationToken).ConfigureAwait(false);
-                if (!adopted)
+                if (!localTask.IsDirty && await TryAdoptRemoteMoveAsync(localTask, list,
+                        new RemoteTaskUpdate { Task = remoteTask, Href = href, ETag = content.ETag ?? resource.ETag },
+                        result, cancellationToken).ConfigureAwait(false)) continue;
+                // UIDs are unique locally, but possession of a UID on a different
+                // server does not authorize moving or resolving a private task.
+                if (!accountListIds.Contains(localTask.ListId))
                 {
+                    conflictedUids.Add(localTask.Uid);
                     moveDeferred = true;
-                    AddConflict(result, conflictedUids, account, list, localTask, remoteTask,
-                        href, content.ETag ?? resource.ETag, remoteDeleted: false);
+                    continue;
                 }
+                moveDeferred |= !localTask.IsDirty;
+                AddConflict(result, conflictedUids, account, list, localTask, remoteTask,
+                    href, content.ETag ?? resource.ETag, remoteDeleted: false);
                 continue;
             }
 
@@ -602,6 +689,8 @@ public sealed partial class CalDavSyncService : IDisposable
 
                 if (state.IsDirty)
                 {
+                    if (state.RemoteETag is null && await _store.IsRestoringAcknowledgedDeletionAsync(
+                            state.Uid, href, cancellationToken).ConfigureAwait(false)) continue;
                     TodoTask local = await GetRequiredTaskAsync(state.Uid, cancellationToken)
                         .ConfigureAwait(false);
                     AddConflict(
@@ -781,6 +870,26 @@ public sealed partial class CalDavSyncService : IDisposable
         }
         if (change.Operation == ChangeOperation.Delete || task.IsDeleted)
         {
+            if (!await _store.CanPushTaskDeletionAsync(task, cancellationToken).ConfigureAwait(false))
+            {
+                result.Status = SyncRunStatus.AttentionRequired;
+                // A pre-v8 parent-only deletion (including an import removal) never
+                // recorded consent to delete a live step. Let the user review the family.
+                if (task.IsDeleted && task.ParentUid is null)
+                {
+                    IReadOnlyList<TodoTask> family = await _store.GetTaskFamilyForSyncAsync(
+                        task.Uid, cancellationToken).ConfigureAwait(false);
+                    if (family.FirstOrDefault() is { IsDeleted: true } root && root.Sequence == task.Sequence
+                        && root.ListId == task.ListId && root.RemoteHref == task.RemoteHref && root.RemoteETag == task.RemoteETag
+                        && family.Count > 1 && family.Skip(1).All(step => step.ListId == root.ListId
+                            && !conflictedUids.Contains(step.Uid)))
+                    {
+                        await AddPushConflictAsync(account, secret, list, task, resourceUrl, result,
+                            conflictedUids, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+                return;
+            }
             if (string.IsNullOrWhiteSpace(task.RemoteHref))
             {
                 await _store.MarkTaskChangeSyncedAsync(
@@ -793,6 +902,26 @@ public sealed partial class CalDavSyncService : IDisposable
                 return;
             }
 
+            if (!IsStrongETag(task.RemoteETag))
+            {
+                // A restore followed by another deletion may retain the last href but no ETag.
+                // Its name alone never authorizes removing a replacement written by another client.
+                CalDavContent? current = await ReadMoveResourceAsync(new MoveEndpoint(account, list, secret),
+                    resourceUrl, cancellationToken).ConfigureAwait(false);
+                if (current is not null)
+                {
+                    IcalCalendar calendar = _reader.Read(current.Content);
+                    if (calendar.Tasks.Count == 1 && calendar.Tasks[0].Uid == task.Uid && IsStrongETag(current.ETag))
+                        AddConflict(result, conflictedUids, account, list, task, calendar.Tasks[0], resourceUrl.AbsoluteUri,
+                            current.ETag, remoteDeleted: false);
+                    else result.Status = SyncRunStatus.AttentionRequired;
+                    return;
+                }
+                await _store.MarkTaskChangeSyncedAsync(change.Id, task.Uid, resourceUrl.AbsoluteUri, null,
+                    cancellationToken).ConfigureAwait(false);
+                result.PushedCount++;
+                return;
+            }
             CalDavWriteResult delete = await _client.DeleteTaskAsync(
                 account,
                 secret,
@@ -824,7 +953,7 @@ public sealed partial class CalDavSyncService : IDisposable
             return;
         }
 
-        byte[] payload = _writer.WriteCalendar(list, [task], _clock.UtcNow);
+        byte[] payload = _writer.WriteTaskRevision(list, task, _clock.UtcNow);
         CalDavWriteResult put = await _client.PutTaskAsync(
             account,
             secret,
@@ -866,13 +995,16 @@ public sealed partial class CalDavSyncService : IDisposable
         HashSet<string> conflictedUids,
         CancellationToken cancellationToken)
     {
-        try
+        CalDavContent? content = await ReadMoveResourceAsync(new MoveEndpoint(account, list, secret),
+            resourceUrl, cancellationToken).ConfigureAwait(false);
+        if (content is not null)
         {
-            CalDavContent content = await _client.GetTaskAsync(
-                account,
-                secret,
-                resourceUrl,
-                cancellationToken).ConfigureAwait(false);
+            if (!IsStrongETag(content.ETag))
+            {
+                conflictedUids.Add(localTask.Uid);
+                result.Status = SyncRunStatus.AttentionRequired;
+                return;
+            }
             IcalCalendar calendar = _reader.Read(content.Content);
             TodoTask? remoteTask = calendar.Tasks.Count == 1 ? calendar.Tasks[0] : null;
             AddConflict(
@@ -886,7 +1018,7 @@ public sealed partial class CalDavSyncService : IDisposable
                 content.ETag,
                 remoteDeleted: false);
         }
-        catch (CalDavProtocolException exception) when (exception.StatusCode == HttpStatusCode.NotFound)
+        else
         {
             AddConflict(
                 result,
@@ -961,6 +1093,14 @@ public sealed partial class CalDavSyncService : IDisposable
         string? remoteETag,
         bool remoteDeleted)
     {
+        if (!remoteDeleted && remoteTask?.Uid != localTask.Uid)
+        {
+            // Another resource now owns this href. No choice about the original task
+            // authorizes adopting the replacement or deleting it with its new ETag.
+            conflictedUids.Add(localTask.Uid);
+            result.Status = SyncRunStatus.AttentionRequired;
+            return;
+        }
         if (!conflictedUids.Add(localTask.Uid))
         {
             SyncConflict? deletion = result.Conflicts.FirstOrDefault(conflict => conflict.LocalTask.Uid == localTask.Uid

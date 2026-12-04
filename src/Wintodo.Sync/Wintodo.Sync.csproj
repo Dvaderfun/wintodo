@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Wintodo.Core\Wintodo.Core.csproj" />
+    <InternalsVisibleTo Include="Wintodo.Sync.Tests" />
   </ItemGroup>
 
 </Project>

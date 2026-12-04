@@ -1,0 +1,211 @@
+package com.univera.wintodo
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.univera.wintodo.shared.DavFailure
+import com.univera.wintodo.shared.DavFailureKind
+import java.text.DateFormat
+import java.util.Date
+import kotlinx.coroutines.*
+
+internal class ManagedCloudViewModel(val expectedOwner: String?) : ViewModel() {
+    var busy by mutableStateOf(false); private set
+    var browserOpen by mutableStateOf(false); private set
+    var status by mutableStateOf<CloudStatus?>(null); private set
+    var error by mutableIntStateOf(0); private set
+    var replace by mutableStateOf(false); private set
+    var devices by mutableStateOf<List<CloudDeviceInfo>?>(null); private set
+    var thisDevice by mutableStateOf<String?>(null); private set
+    private var action: Job? = null
+    private var session: CloudPilotSession? = null
+    private var generation = 0
+
+    private fun run(block: suspend () -> Unit) {
+        if (busy) return
+        val current = ++generation
+        busy = true; error = 0; replace = false
+        action = viewModelScope.launch {
+            try { block() }
+            catch (e: TimeoutCancellationException) { if (generation == current) error = R.string.cloud_signin_interrupted }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                if (generation != current) return@launch
+                error = when {
+                    e is CloudAccountMismatch -> R.string.cloud_wrong_account
+                    e is CloudHttpError && e.status == 409 -> R.string.cloud_full
+                    e is CloudHttpError && e.status == 403 -> R.string.cloud_access_denied
+                    e is ActivityNotFoundException -> R.string.cloud_no_browser
+                    e is DavFailure && e.kind == DavFailureKind.AUTHENTICATION -> {
+                        replace = true; R.string.cloud_replace_hint
+                    }
+                    else -> R.string.cloud_error
+                }
+            } finally { if (generation == current) { busy = false; browserOpen = false } }
+        }
+    }
+    fun cancel() { if (browserOpen) { action?.cancel(); error = R.string.cloud_signin_interrupted } }
+    fun leave() {
+        generation++; action?.cancel(); action = null; session = null
+        status = null; devices = null; thisDevice = null
+        replace = false; error = 0; browserOpen = false; busy = false
+    }
+    fun signIn(api: CloudPilotApi, dav: DavAccounts, launch: (String) -> Unit) = run {
+        status = null; devices = null; thisDevice = null
+        val current = CloudPilotSession(api,dav::storedCloudLogin,dav::saveCloudLogin)
+        session = current
+        val flow = api.begin()
+        browserOpen = true
+        val result = try { CloudRedirects.await(flow) { launch(flow.browser.toString()) } }
+            finally { if (session === current) browserOpen = false }
+        if (flow.callback(result)?.containsKey("error") == true) { error = R.string.cloud_signin_interrupted; return@run }
+        status = current.signIn(flow,result,expectedOwner)
+        connectIfActive(current,dav)
+    }
+    fun trial(dav: DavAccounts) = run {
+        val current = checkNotNull(session)
+        status = current.startTrial()
+        connectIfActive(current,dav)
+    }
+    private suspend fun connectIfActive(current: CloudPilotSession,dav: DavAccounts) {
+        if (status?.access in setOf(CloudAccess.TRIAL_ACTIVE,CloudAccess.PAID_ACTIVE)) {
+            openCurrent(dav,current.credential())
+        }
+    }
+    private suspend fun openCurrent(dav: DavAccounts, login: DavLogin) {
+        currentCoroutineContext().ensureActive() // A newly issued password is saved even if the user closed the page.
+        dav.openCloudLists(login, checkingAccess = expectedOwner != null)
+    }
+    fun chooseLists(dav: DavAccounts) = run { dav.openCloudLists(checkNotNull(session).credential()) }
+    fun reconnect(dav: DavAccounts) = run { openCurrent(dav,checkNotNull(session).credential(replace = true)) }
+    fun manage() = run {
+        val current = checkNotNull(session)
+        devices = null; thisDevice = null
+        thisDevice = current.thisPhone()?.managedDevice
+        devices = current.devices()
+    }
+    fun remove(dav: DavAccounts, id: String) = run {
+        val current = checkNotNull(session)
+        devices = null
+        current.revoke(id)?.let { dav.forgetLogin(it.id,id); thisDevice = null }
+        devices = current.devices()
+    }
+}
+
+internal val managedSyncAvailable get() = BuildConfig.CLOUD_ISSUER.isNotEmpty()
+
+/** Stays with the Cloud route through rotation and list review. Leaving the route ends the account session. */
+@Composable internal fun rememberManagedCloudController(expectedOwner: String?): ManagedCloudViewModel {
+    val activity = LocalActivity.current as ComponentActivity
+    val control = remember(activity,expectedOwner) {
+        ViewModelProvider.create(activity,viewModelFactory { initializer { ManagedCloudViewModel(expectedOwner) } })[
+            "WintodoCloud:" + (expectedOwner ?: "add"),ManagedCloudViewModel::class]
+    }
+    DisposableEffect(control,activity) { onDispose { if (!activity.isChangingConfigurations) control.leave() } }
+    return control
+}
+
+@Composable internal fun ManagedSyncEntry(dav: DavAccounts, control: ManagedCloudViewModel?, done: () -> Unit) {
+    if (control == null) {
+        Text(stringResource(R.string.cloud_unavailable),style = MaterialTheme.typography.bodyLarge)
+        return
+    }
+    val api = remember { CloudPilotApi(CloudPilotConfig(BuildConfig.CLOUD_ISSUER,BuildConfig.CLOUD_CLIENTID,
+        BuildConfig.CLOUD_SCOPE,BuildConfig.CLOUD_ORIGIN)) }
+    val context = LocalContext.current
+    ConfiguredCloudAccount(dav,api,control,done) { context.startActivity(it) }
+}
+
+@Composable internal fun ConfiguredCloudAccount(dav: DavAccounts, api: CloudPilotApi, control: ManagedCloudViewModel,
+    done: () -> Unit, openBrowser: (Intent) -> Unit) {
+    var confirm by remember(control.status?.account) { mutableStateOf<CloudDeviceInfo?>(null) }
+    val status = control.status
+    val access = status?.access
+    val active = access == CloudAccess.TRIAL_ACTIVE || access == CloudAccess.PAID_ACTIVE
+    val connected = dav.entries.firstOrNull { it.managed && it.username == status?.account }?.lists.orEmpty()
+    val until = status?.until?.let { DateFormat.getDateTimeInstance().format(Date.from(it)) }.orEmpty()
+    val enabled = !control.busy && !dav.working
+    val signIn = { control.signIn(api,dav) { address -> openBrowser(
+        Intent(Intent.ACTION_VIEW,address.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)) } }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val title = when {
+            control.browserOpen -> R.string.cloud_wait_title
+            access == CloudAccess.TRIAL_AVAILABLE -> R.string.cloud_trial_title
+            access == CloudAccess.EXPIRED -> R.string.cloud_expired_title
+            active -> R.string.cloud_access_title
+            else -> R.string.cloud_signin_title
+        }
+        val detail = if (control.browserOpen) R.string.cloud_wait_hint else when (access) {
+            CloudAccess.TRIAL_AVAILABLE -> R.string.cloud_trial_offer
+            CloudAccess.TRIAL_ACTIVE -> R.string.cloud_trial_active
+            CloudAccess.PAID_ACTIVE -> R.string.cloud_paid_active
+            CloudAccess.EXPIRED -> R.string.cloud_expired
+            null -> R.string.cloud_pilot_hint
+        }
+        SyncStatusCard(stringResource(title), stringResource(detail,until), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+            val owner = status?.account ?: control.expectedOwner
+            if (owner != null) Text(stringResource(R.string.dav_cloud_owner,owner.takeLast(8)), style = MaterialTheme.typography.labelLarge)
+            if (active && connected.isNotEmpty()) Text(pluralStringResource(R.plurals.settings_synced_lists,connected.size,connected.size))
+        }
+        if (control.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (control.error != 0) Text(stringResource(control.error), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            color = MaterialTheme.colorScheme.error)
+        if (control.browserOpen) TextButton(onClick = control::cancel) { Text(stringResource(R.string.cloud_cancel)) }
+        else {
+            val (primaryLabel, action) = when {
+                status == null -> R.string.cloud_sign_in to signIn
+                control.replace -> R.string.cloud_reconnect to { control.reconnect(dav) }
+                control.error == R.string.cloud_full -> R.string.cloud_manage to control::manage
+                access == CloudAccess.TRIAL_AVAILABLE -> R.string.cloud_start_trial to { control.trial(dav) }
+                active && connected.isEmpty() -> R.string.dav_choose_lists to { control.chooseLists(dav) }
+                else -> R.string.cloud_back_to_sync to done
+            }
+            Button(onClick = action, modifier = Modifier.fillMaxWidth(), enabled = enabled) { Text(stringResource(primaryLabel)) }
+            if (access == CloudAccess.TRIAL_AVAILABLE) TextButton(onClick = done, enabled = enabled) {
+                Text(stringResource(R.string.cloud_not_now))
+            }
+            if (status != null && (control.error != 0 || access == CloudAccess.EXPIRED))
+                TextButton(onClick = signIn, enabled = enabled) { Text(stringResource(R.string.cloud_check_again)) }
+            if (status != null && access != CloudAccess.TRIAL_AVAILABLE && primaryLabel != R.string.cloud_manage)
+                TextButton(onClick = control::manage, enabled = enabled) {
+                Text(stringResource(R.string.cloud_manage))
+            }
+            control.devices?.let { devices ->
+                Text(stringResource(R.string.cloud_devices_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                if (devices.isEmpty()) Text(stringResource(R.string.cloud_no_devices))
+                for (device in devices) {
+                    val label = stringResource(R.string.cloud_device_label,device.id.takeLast(8),
+                        DateFormat.getDateTimeInstance().format(Date.from(device.created)))
+                    Column {
+                        Text(if (device.id == control.thisDevice) stringResource(R.string.cloud_this_device) + " · " + label else label)
+                        TextButton(onClick = { confirm = device }, enabled = enabled) { Text(stringResource(R.string.cloud_remove)) }
+                    }
+                }
+            }
+        }
+    }
+    confirm?.let { device -> AlertDialog(onDismissRequest = { confirm = null },
+        title = { Text(stringResource(R.string.cloud_remove)) },
+        text = { Text(stringResource(R.string.cloud_remove_confirm,device.id.takeLast(8))) },
+        confirmButton = { TextButton(onClick = { confirm = null; control.remove(dav,device.id) }) { Text(stringResource(R.string.cloud_remove)) } },
+        dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(android.R.string.cancel)) } }) }
+}

@@ -3,7 +3,7 @@
 > Read this **before writing any XAML**. Every number here is deliberate.
 > Where this file and a WinUI default disagree, this file wins — unless the
 > `winui-design` skill forbids it, in which case the skill wins and you record
-> the deviation in `docs/PROGRESS.md`.
+> the deviation in the relevant plan or PR.
 >
 > **The v1 target is a faithful Microsoft To Do clone.** Same layout, same
 > hierarchy, same rhythm — rebuilt in current Fluent (Mica, layer fills, Segoe
@@ -160,7 +160,8 @@ Width `*`, horizontal padding **24**, top padding **16**, bottom padding **0**
 - Subtitle (`CaptionTextBlockStyle`, `TextFillColorSecondaryBrush`): only on
   My Day, showing today's date.
 - Right side: `Sort` `DropDownButton` (text + chevron) and a `⋯` `Button`
-  (32 × 32, `Subtle` style) opening the list menu: Rename, Change theme,
+  (32 × 32, `Subtle` style) share the title and icon's vertical center. The
+  `⋯` button opens the list menu: Rename, Change theme,
   Change icon, Show/hide completed, Print, Duplicate, Export `.ics`, Delete list.
 - Sorting at the list's default shows only the compact `Sort` button. When
   sorting differs, show a compact `Sorted by …` chip below the header, with
@@ -702,8 +703,7 @@ three competing handlers.
 
 ### 9.1 Brushes
 
-Use only these. Anything not on this list needs a justification in
-`docs/PROGRESS.md`.
+Use only these. Justify any exception in the relevant plan or PR.
 
 | Purpose | Brush |
 |---|---|
@@ -946,18 +946,47 @@ preselection in pending toast payloads. Launch at login stays in Notifications.
 
 Data lists every imported Microsoft account and its local import date.
 Data shows the resolved database path and file size from `StoreStats`, with
-a Show in Explorer command. About includes the repository link and locally
-bundled package/licence list and a command opening full notices from a bundled
-text file; both work offline.
+a Show in Explorer command. File size uses decimal units (KB through TB) and
+shows up to one decimal place in the user's display culture. About includes
+the repository link, the locally bundled package/licence list, and a command
+opening the full notices from a bundled text file; both work offline.
 
-The disconnected CalDAV card offers a Configure command opening a credential
-ContentDialog. Server and username drafts survive reopening; passwords clear
+When disconnected, Synchronization presents two settings cards at the same
+level: **Wintodo Cloud Sync** for Univera hosting, and **Custom CalDAV server**
+for the user's own server. Each names the destination and explains how to
+sign in. The Cloud action opens the system browser and never asks for a
+server address or password. If Cloud sign-in is unavailable, keep its card
+visible as an informational row with a short availability message and no
+inactive sign-in button. Show the status line only when there is a status
+to report. The custom server action remains available.
+Compare Settings at 640 DIP: [the window without Cloud registration](design/windows-sync-options.png)
+and [the Synchronization section with Cloud sign-in enabled, in Dark theme](design/windows-cloud-sign-in.png).
+**Sign in to server** on the custom card opens the credential ContentDialog.
+Server and username drafts survive reopening; passwords clear
 when the dialog closes. Connect is disabled until all fields are filled and
 while a request runs. A failed connection keeps the dialog open with an inline
-error; success dismisses it and reveals account/sync controls. The connected
-account name and status wrap in the card description. Sync now and Disconnect
-stack below 640 DIP of available Settings content width and sit side by side
-at wider sizes. Settings action buttons share a 152 DIP minimum width.
+error; success dismisses it and reveals account/sync controls. When connected,
+lead with the current sync status, how many lists are set to sync, and the
+sync destination. Show the account name for a custom server; the Cloud
+account ID and host are available in the disconnect confirmation. Cloud
+access and its check action sit below sync status, with the last reported
+access status before the guidance for other devices. While
+Cloud is paused the user can turn a list off; selecting a new list and
+syncing now wait until access is restored. Status and custom account names
+wrap in the card description. **Sync now** is the accent action and
+**Disconnect** is secondary. They stack below 640 DIP of available Settings
+content width and sit side by side at wider sizes. Disconnect names the
+account, explains what stays on each device, and defaults to **Keep syncing**.
+Single actions on other settings cards share a 152 DIP minimum width.
+
+After connection, **Lists on your server** shows calendars discovered on that
+account. **Lists not linked to this account** shows local lists and their open-task
+counts. Their toggles show **Sync On** or **Sync Off**. Switching a private
+list on opens an upload confirmation naming the
+list, account and server; Keep on this device is the default. A matching name
+is never consent. With no enabled calendar, show **No lists are syncing**.
+The Cloud sign-in action requires a publisher-supplied Cloud registration.
+It uses the same two list groups and upload confirmation.
 
 The navigation footer shows sync status only when a CalDAV account exists.
 It appears after connecting and remains visible for syncing, offline and error

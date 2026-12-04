@@ -59,6 +59,7 @@ public sealed partial class ShellViewModel : ObservableObject
         ImportEnvironment importEnvironment)
     {
         _taskStore = taskStore;
+        _cloudClock = clock;
         _stateService = stateService;
         _startupTaskService = startupTaskService;
         Notifications = windowsIntegration.NotificationPreferences;

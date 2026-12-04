@@ -587,7 +587,7 @@ internal sealed class WindowsIntegrationService : IAsyncDisposable
 
     // AppNotificationManager has no scheduling API, so reminders deliberately use the
     // UWP ScheduledToastNotification path (PLAN.md M7). WUI1001 recommends the
-    // replacement that cannot schedule; the suppression is recorded in docs/PROGRESS.md.
+    // replacement that cannot schedule; see ADR-010, Consequences, for this suppression.
 #pragma warning disable WUI1001
     private static ToastNotifier CreateScheduledToastNotifier() =>
         ToastNotificationManager.CreateToastNotifier();

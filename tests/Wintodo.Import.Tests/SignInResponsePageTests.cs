@@ -9,9 +9,10 @@ public sealed class SignInResponsePageTests
     [InlineData(true, "Did not finish", "Signed in")]
     public void ResponseUsesOutcomeAndSupportsDarkMode(bool failed, string expected, string absent)
     {
-        string page = SignInResponsePage.Build(failed, "Local title", "Signed in", "Did not finish");
+        string page = SignInResponsePage.Build(failed, "Local title", "Signed in", "Did not finish", "en-US");
+        Assert.Contains("<html lang=\"en-US\">", page);
         Assert.Contains("<title>Local title</title>", page);
-        Assert.Contains(expected, page);
+        Assert.Contains($"<h1>Local title</h1><p>{expected}</p>", page);
         Assert.DoesNotContain(absent, page);
         Assert.Contains("prefers-color-scheme:dark", page);
         Assert.DoesNotContain("src=", page);

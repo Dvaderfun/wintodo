@@ -105,8 +105,8 @@ of their respective sessions and release stages.
 - Keep x64/ARM64 packaging, the manifest, AOT analyzers and warnings-as-errors.
   New dependencies must meet PLAN's banned-dependency and AOT requirements.
 - Track one owner/implementer per active work package, preserve others' edits,
-  and commit reviewable units. Update affected docs and PROGRESS with actual
-  results. UI work requires `winui-code-review` with no issue above informational.
+  and commit reviewable units. Record actual results against the work package here
+  or in its PR. UI work requires `winui-code-review` with no issue above informational.
 - All future planning documents belong under `docs/plans/`.
 
 ## 4. Work tracking and order
@@ -894,7 +894,7 @@ target. Read-only inventory PASS does not close any final runtime gate.
 - [ ] Establish dependency/Actions advisory monitoring, scheduled trusted AOT
       checks, signing expiry/renewal alerts and subsequent release verification.
 - [ ] Publish limitations and security/support reporting instructions; record
-      final release evidence in PROGRESS and mark only completed rows done.
+      final release evidence in this plan and mark only completed rows done.
 
 Acceptance: the approved Store release is obtainable with the verified identity,
 version/signatures and matched source/provenance, public source rights/metadata
@@ -1804,7 +1804,8 @@ on x64 and native ARM64 and the hosted main packaging run remain open.
 Record each result with work ID, PASS/FAIL/PENDING/SKIPPED/DEFERRED status,
 source commit, candidate hash where relevant, environment, evidence location and
 limitations. Keep sensitive/raw evidence private and public records sanitized.
-Update this register and PROGRESS after execution, not from intention alone.
+Update this register after execution. Update [Current state](../PROGRESS.md#current-state)
+when a result changes shipped status, a blocker, or the next gate.
 
 ## 7. Completion condition
 

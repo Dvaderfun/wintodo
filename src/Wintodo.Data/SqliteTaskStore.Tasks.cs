@@ -279,56 +279,11 @@ public sealed partial class SqliteTaskStore
             cancellationToken);
     }
 
-    public Task DeleteTaskAsync(string uid, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(uid);
-        return ExecuteWriteAsync(
-            (connection, transaction, context) =>
-            {
-                TaskIdentity identity = GetTaskIdentity(connection, transaction, uid);
-                using SqliteCommand command = connection.CreateCommand();
-                command.Transaction = transaction;
-                command.CommandText = """
-                    UPDATE tasks
-                    SET is_deleted = 1, is_dirty = 1, remote_delete_state = 0, modified_utc = @modifiedUtc,
-                        sequence = sequence + 1
-                    WHERE id = @id;
-                    """;
-                command.Parameters.AddWithValue("@modifiedUtc", SqliteMapper.FormatInstant(_clock.UtcNow));
-                command.Parameters.AddWithValue("@id", identity.Id);
-                command.ExecuteNonQuery();
-                LogChange(connection, transaction, TaskEntityType, uid, ChangeOperation.Delete);
-                context.AddTask(identity.ListId, uid);
-            },
-            cancellationToken);
-    }
+    public Task DeleteTaskAsync(string uid, CancellationToken cancellationToken = default) =>
+        ApplyTaskBatchAsync([uid], TaskBatchAction.Delete, cancellationToken);
 
-    public Task RestoreTaskAsync(string uid, CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(uid);
-        return ExecuteWriteAsync(
-            (connection, transaction, context) =>
-            {
-                TaskIdentity identity = GetTaskIdentity(connection, transaction, uid, includeDeleted: true);
-                GetListUid(connection, transaction, identity.ListId);
-                bool wasDeleted = ReadTaskByUid(connection, transaction, uid, includeDeleted: true)?.IsDeleted == true;
-                using SqliteCommand command = connection.CreateCommand();
-                command.Transaction = transaction;
-                command.CommandText = """
-                    UPDATE tasks
-                    SET is_deleted = 0, is_dirty = 1, remote_delete_state = 0, modified_utc = @modifiedUtc,
-                        sequence = sequence + 1
-                    WHERE id = @id;
-                    """;
-                command.Parameters.AddWithValue("@modifiedUtc", SqliteMapper.FormatInstant(_clock.UtcNow));
-                command.Parameters.AddWithValue("@id", identity.Id);
-                command.ExecuteNonQuery();
-                LogChange(connection, transaction, TaskEntityType, uid, ChangeOperation.Update);
-                if (wasDeleted) QueueRestoredSteps(connection, transaction, context, uid);
-                context.AddTask(identity.ListId, uid);
-            },
-            cancellationToken);
-    }
+    public Task RestoreTaskAsync(string uid, CancellationToken cancellationToken = default) =>
+        ApplyTaskBatchAsync([uid], TaskBatchAction.Restore, cancellationToken);
 
     public Task ReorderTaskAsync(
         string uid,

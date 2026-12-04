@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_tasks_placeholder">Search tasks</string>
+    <string name="clear_search">Clear search</string>
+    <string name="search_start">Find a task</string>
+    <string name="search_no_matches_hint">Try another word or check the spelling.</string>
+</resources>

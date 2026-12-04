@@ -37,6 +37,19 @@
 - **Use Windows reminders.** Get reminders even when Wintodo is closed, add tasks through Windows Share, or jump to a list from the taskbar. Light, dark, and high contrast themes are supported.
 - **Work without an account.** Wintodo stores tasks locally in SQLite, with optional CalDAV sync. There are no ads or analytics. Read the [privacy policy](docs/releases/PRIVACY.md).
 
+### Connecting your lists in the development build
+
+Open **Settings → Synchronization** on Windows or **Add account** in the Android workspace menu. Choose where your tasks should sync:
+
+| Option | How to sign in |
+|---|---|
+| **Custom CalDAV server** | Enter the HTTPS address, username and password (or app password) for your own server. No Wintodo Cloud account is needed. |
+| **Wintodo Cloud Sync** | Univera hosts the server. Sign in through your browser and return to Wintodo; there is no server address to enter. Builds without an active Cloud registration show that sign-in is unavailable. |
+
+Connecting never uploads an existing private list automatically. On Windows, choose a list under **Lists on this device**, check the destination and confirm **Upload and sync**. On Android, choose which server lists to download and which **Phone lists to upload**. A local list and a server list named *Tasks* stay separate. Sync transfers tasks and steps; it does not copy local attachment files.
+
+Windows connects to one account at a time. To switch from your own server to Wintodo Cloud, or back again, choose **Disconnect** in Settings to see both options. Your local tasks stay on the device and the previous server keeps its calendars.
+
 ## Measured performance (Windows 11 x64, Native AOT)
 
 All numbers are measured — no estimates. Full tables and methodology live in [docs/PERF.md](docs/PERF.md).
@@ -49,7 +62,27 @@ All numbers are measured — no estimates. Full tables and methodology live in [
 | **10,000-task SQLite queries & FTS5 search** | **1.5–2.7 ms** smart-list queries · **2.3–6.7 ms** worst warm FTS5 search |
 | **Self-contained MSIX package size** | **56.6 MiB** (`x64`) · **55.0 MiB** (`ARM64`) · `21.3 MiB` Native AOT executable |
 
-## Build and run
+## Client projects
+
+Windows is available today. The Android development build includes an
+offline organizer and optional CalDAV sync with Windows. The iOS host and
+other desktop projects have platform-specific build and validation notes below.
+
+| Platform | Project |
+|---|---|
+| Windows | [WinUI 3 app](src/Wintodo.App/) · [build guide](docs/guides/build-and-run.md) |
+| Linux | [GTK 4 desktop](desktop/linux/README.md) |
+| macOS | [SwiftUI desktop](desktop/macos/README.md) |
+| Android and iOS | [Kotlin Multiplatform mobile apps](mobile/README.md) |
+
+All clients will use the same [task and sync behavior](contracts/README.md).
+Optional [Wintodo Cloud Sync](docs/plans/safe-sync.md) uses Univera-hosted CalDAV.
+In the private pilot, sign in instead of entering a server address. New accounts
+can explicitly start a seven-day trial; expiry pauses Cloud sync and leaves
+tasks on the device. Public signup and native monthly or annual subscriptions
+are not available yet. Offline use and connecting your own server remain free.
+
+## Build and run on Windows
 
 Wintodo uses WinUI 3 and .NET 10 Native AOT. To build it, use the .NET SDK pinned in [`global.json`](global.json), WinApp CLI 0.7+, and Windows 11 with Developer Mode enabled.
 
@@ -77,6 +110,6 @@ Details: [docs/guides/build-and-run.md](docs/guides/build-and-run.md). Contribut
 | Privacy policy | [docs/releases/PRIVACY.md](docs/releases/PRIVACY.md) |
 | Contributing guide | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | Trademarks & brand assets | [TRADEMARKS.md](TRADEMARKS.md) |
-| Current progress & release history | [docs/PROGRESS.md](docs/PROGRESS.md) |
+| Current progress & release history | [Project status and next gates](docs/PROGRESS.md#current-state) · [Historical records](docs/PROGRESS-ARCHIVE.md#history) |
 | Full documentation index | [docs/README.md](docs/README.md) |
 | Rules for AI coding agents | [AGENTS.md](AGENTS.md) |

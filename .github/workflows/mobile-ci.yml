@@ -1,0 +1,126 @@
+name: Mobile builds
+
+on:
+  pull_request:
+    paths: &mobile_and_handoff_paths
+      - 'mobile/**'
+      - 'src/Wintodo.Core/**'
+      - 'src/Wintodo.Data/**'
+      - 'src/Wintodo.Sync/**'
+      - 'Directory.Build.*'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - 'NuGet.Config'
+      - 'contracts/cases/rename-with-step.json'
+      - 'tests/fixtures/ical/**'
+      - '.github/workflows/mobile-ci.yml'
+      - '.gitattributes'
+  push:
+    branches: [dev, main]
+    paths: *mobile_and_handoff_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: mobile
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@1bcf9fb12cf4aa7d266a90ae39939e61372fe520 # v5.4.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install declared Android SDK packages on the runner
+        run: sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0'
+      - name: Test shared and Android behavior, lint and assemble
+        run: ./gradlew :shared:jvmTest :shared:testAndroidHostTest :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest
+      - name: Run Android interaction tests on API 36
+        env:
+          ANDROID_SERIAL: emulator-5556
+        run: |
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          sdkmanager 'emulator' 'system-images;android-36;google_apis;x86_64'
+          echo no | avdmanager create avd -n wintodo-ci -k 'system-images;android-36;google_apis;x86_64' -d pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd wintodo-ci -port 5556 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/wintodo-emulator.log" 2>&1 &
+          trap 'adb -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true' EXIT
+          if ! timeout 240 bash -c 'until [[ "$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == "1" ]]; do sleep 2; done'; then
+            tail -60 "$RUNNER_TEMP/wintodo-emulator.log"
+            exit 1
+          fi
+          adb -s "$ANDROID_SERIAL" shell input keyevent 82
+          ./gradlew :androidApp:connectedDebugAndroidTest
+
+      # Compile the shipping variant with a synthetic public registration. No
+      # browser is opened, no customer account is used, and this APK is not distributed.
+      - name: Test the registered Cloud client and assemble Android Release
+        env:
+          ORG_GRADLE_PROJECT_wintodoCloudIssuer: https://broker.example.invalid
+          ORG_GRADLE_PROJECT_wintodoCloudOrigin: https://sync.example.invalid
+          ORG_GRADLE_PROJECT_wintodoCloudClientId: synthetic-android-native
+          ORG_GRADLE_PROJECT_wintodoCloudScope: api://fixture/CloudSync.Access
+        run: ./gradlew :androidApp:testDebugUnitTest :androidApp:assembleRelease
+
+  handoff:
+    name: Windows–Android sync on ${{ matrix.provider }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [Radicale, Nextcloud]
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@1bcf9fb12cf4aa7d266a90ae39939e61372fe520 # v5.4.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Install the SDK declared by the included mobile build
+        run: sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0'
+      - name: Test with HTTPS Radicale
+        if: matrix.provider == 'Radicale'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/wintodo-dav"
+          "$RUNNER_TEMP/wintodo-dav/bin/python" -m pip install 'Radicale==3.9.2'
+          "$RUNNER_TEMP/wintodo-dav/bin/python" mobile/tools/caldav-gate/run.py mobile/gradlew -p mobile/tools/caldav-gate/android run --console=plain
+      - name: Test with HTTPS Nextcloud
+        if: matrix.provider == 'Nextcloud'
+        run: python3 mobile/tools/caldav-gate/run-nextcloud.py mobile/gradlew -p mobile/tools/caldav-gate/android run --console=plain
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@1bcf9fb12cf4aa7d266a90ae39939e61372fe520 # v5.4.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test shared behavior on iOS
+        run: ./gradlew :shared:iosSimulatorArm64Test
+      - name: Build SwiftUI and its Kotlin framework for the simulator
+        run: |
+          xcodebuild -project iosApp/Wintodo.xcodeproj -scheme Wintodo \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build

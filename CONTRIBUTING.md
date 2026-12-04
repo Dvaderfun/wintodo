@@ -19,9 +19,15 @@ Brand names, icons, and visual assets are excluded from MPL-2.0 and governed by
 
 1. Read [ARCHITECTURE.md](ARCHITECTURE.md) and [AGENTS.md](AGENTS.md) for the
    project layout, hard rules, and coding conventions.
-2. Follow [docs/guides/build-and-run.md](docs/guides/build-and-run.md) to set
-   up the pinned .NET SDK and WinApp CLI.
-3. Verify your changes build cleanly with warnings as errors and pass tests:
+2. Choose a project: [Windows](docs/guides/build-and-run.md), [Linux](desktop/linux/README.md),
+   [macOS](desktop/macos/README.md), or [mobile](mobile/README.md). Only Windows
+   has a build today. Each project documents its own tools and verification.
+3. If your change affects what another device reads or writes, include a case
+   in the [shared client contracts](contracts/README.md). Local UI or packaging
+   changes stay with their platform.
+
+For the existing Windows solution, set up the pinned .NET SDK and WinApp CLI
+using the Windows guide, then run:
 
 ```powershell
 dotnet build Wintodo.sln -p:Platform=x64 -warnaserror

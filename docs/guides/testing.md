@@ -9,6 +9,21 @@
 | Accessibility | `tests/ui/m8-design-accessibility.ps1` | `winapp ui` audit, gated at zero errors |
 | Performance | `scripts/Measure-Perf.ps1` | see [performance.md](performance.md) |
 
+## Testing sync without disturbing the owner's devices
+
+Run one heavy local job at a time: finish the Windows build or Gradle build
+before starting the next build or the Hyper-V guest. No local WSL instance or
+Android emulator is needed for the following checks.
+
+| Question | Where to test it |
+|---|---|
+| Will switching accounts publish a private list or lose a task? | Windows Sync/Data tests use temporary SQLite files and scripted HTTP responses. The [shared Android tests](../../mobile/shared/README.md) cover the phone's local state and retry rules. |
+| Do two implementations agree on what the server actually saved? | Run the [Windows–Android handoff](../../mobile/tools/caldav-gate/README.md) against disposable Radicale, Nextcloud and Univera fixtures. Use a disposable Linux VM for container workloads when the workstation is in use. |
+| Can a person actually connect and choose which list to share? | Run Windows UI automation only in `WintodoTest`; run the [Pixel gate](../../mobile/tools/pixel-sync/README.md) on the authorized Wi-Fi ADB phone. The phone gate has a separate package, database and temporary server. |
+| Does a real purchase grant access to the right account on a second device? | This requires store test accounts, registered identity providers, and test builds linked to the store. A callback, simulated entitlement, or library handoff does not establish this. See the [Cloud pilot guide](cloud-sync-pilot.md). |
+
+For the full Windows unit suite on a busy workstation use `dotnet test --solution Wintodo.sln -p:Platform=x64 --no-build --max-parallel-test-modules 1` after the build. Record the specific test that failed and whether it reached the app; a deployment failure is not a failed product assertion.
+
 ## Unit tests
 
 ```powershell
@@ -130,7 +145,7 @@ dotnet build Wintodo.sln -p:Platform=x64          # or .\BuildAndRun.ps1 once
 | `run-settings-gate.ps1` | Tasks settings, inline rename, immediate delete/undo, restart, reminder defaults, ordering, named UI Automation headings, inline appearance save failure and recovery against a disposable database, and the rendered bottom inset while scrolling and at the end of Settings. |
 | `run-detail-row-edits-gate.ps1` | Open a task, star it and add it to My Day. Check that F2 focuses the inline editor, Escape discards a draft, and Enter and moving focus both save. Verify the committed title, star and My Day by UID before and after choosing Tomorrow in the same detail pane. |
 | `run-list-icon-gate.ps1` | Emoji list icons and navigation counts; UX-15 unset header dot, hover, keyboard focus/Enter, clear, Light/Dark, detail-open and minimum-width screenshots |
-| `run-header-alignment-gate.ps1` | Screenshot ink-center alignment for five fixed categories and new user lists in Light/Dark; fixed glyphs within 1 px; unset dot uses owner-selected 2 px optical lowering (±1 px) against the cap-to-baseline band; Latin and Cyrillic descender titles must draw ≥5 px below the baseline (no clipping); fixed-icon crop follows its 44 px XAML slot |
+| `run-header-alignment-gate.ps1` | Screenshot ink-center alignment for five fixed categories and new user lists in Light/Dark; fixed glyphs and Sort/menu centers within 1 px of the heading; unset dot uses owner-selected 2 px optical lowering (±1 px) against the cap-to-baseline band; Latin and Cyrillic descender titles must draw ≥5 px below the baseline (no clipping); fixed-icon crop follows its 44 px XAML slot |
 | `run-undo-gate.ps1` | Undo history across navigation/expiry, preserved newer title, due/reminder/repeat clears, step/list deletion, moves and bulk field/completion actions |
 | `run-share-gate.ps1 -Aot` | Real Windows Share source, target discovery, Text/WebLink, errors, exact local persistence, process exit and open-main/restart refresh; include the host-built source fixture |
 | `run-ux-regression-gate.ps1` | Runs existing M4/M13/M8/M7/M0 gates sequentially in one guest restore |
@@ -203,7 +218,7 @@ For a run with `-CaptureMotion`, also pass `--check-fade` to the pixel checker.
 It looks for intermediate frames where the logo fades and the controls appear
 together, then checks that the same launch cuts directly with animations off.
 
-For the schema-compatibility startup gate, create a synthetic schema-8 database
+For the schema-compatibility startup gate, create a synthetic schema-9 database
 on the host using the Python standard library, then copy only that fixture into
 the guest. The generator preserves any existing seed; keep it for subsequent
 runs. No live user database is used.
@@ -212,7 +227,7 @@ runs. No live user database is used.
 python .\tests\ui\New-SchemaGuardSeed.py  # once, if the seed does not exist
 dotnet build Wintodo.sln -p:Platform=x64 -warnaserror
 .\scripts\Invoke-VmGate.ps1 -Gate run-schema-guard-gate.ps1 `
-  -Include 'tests\ui\artifacts\schema-guard\seed-v8.db'
+  -Include 'tests\ui\artifacts\schema-guard\seed-v10.db'
 ```
 
 The gate runs five checks in one guest session and saves a warning screenshot
@@ -236,6 +251,18 @@ dotnet build Wintodo.sln -p:Platform=x64                       # Debug x64: ever
 .\scripts\Invoke-VmGate.ps1 -Gate run-m13-gate.ps1 -GateArguments '-Aot'
 .\scripts\Invoke-VmGate.ps1 -Gate run-m8-gate.ps1 -KeepRunning # leave the VM up to inspect it
 ```
+
+If registration fails because the clean guest lacks the Windows App Runtime
+required by the Debug app, add `-p:WindowsAppSDKSelfContained=true` to the
+Debug build command above. This puts the runtime in the layout sent to the
+guest and leaves the checkpoint unchanged.
+Failed warmups write the launch status, runtime versions and matching activation
+error codes to `tests/ui/artifacts/vm/<gate>-<timestamp>.log`.
+
+For changes to sync and its schema, run both M13 and the newer-database guard
+in one guest boot with separate databases:
+`./scripts/Invoke-VmGate.ps1 -Gate run-safe-sync-gate.ps1 -Include tests/ui/artifacts/schema-guard/seed-v10.db`.
+Each child keeps its normal assertions and artifacts; either failure fails the combined gate.
 
 To check the installer itself, point the rapid-scroll gate at a signed x64 DEV
 preview. This skips the framework-dependent Debug warmup. The gate checks the
@@ -402,8 +429,8 @@ launches before starting another process; failure evidence must not use an old H
    button the capture shows as invokable, the bound command threw: WinRT
    swallows the exception at the `ICommand` boundary and the button stays
    drawn as pressed. Capture a trace and fix the product; don't retry.
-6. Record the gate result in `docs/PROGRESS.md`. A partial pass is reported as
-   partial, naming what failed.
+6. Record the gate result in the relevant plan or PR. Report a partial pass as
+   partial and name the checks that failed or did not run.
 
 ## CI
 

@@ -1,6 +1,7 @@
 # Performance log
 
-Every row is a real measurement from `scripts/Measure-Perf.ps1`. No estimates.
+The Windows milestone table uses measurements from `scripts/Measure-Perf.ps1`.
+Other experiments below identify their harness and device. No estimates.
 Budgets live in `PLAN.md` §7, as re-baselined by
 [ADR-008](adr/ADR-008-perf-budget-rebaseline.md).
 
@@ -983,3 +984,25 @@ reruns the two clean installations; its generated guest script and the aggregate
 `scroll-cost-summary.json` are in the same local evidence directory. A preliminary
 setup run that opened the detail pane and changed the viewport width was excluded
 before collecting any measured trials.
+
+## Android Lists: cost of reading badges (2026-11-29)
+
+The Android Lists screen used to count matching tasks separately for each
+visible badge. The shared repository now builds those counts when it creates
+the immutable board on its worker thread. A UI read looks up the result.
+
+| Median time, host JVM | Before | After |
+|---|---:|---:|
+| Construct one board (worker) | 0.594 ms | 1.715 ms |
+| Read five smart-list and five personal-list counts (UI path) | 1.161 ms | 0.004 ms |
+
+The [fixture](../mobile/shared/src/jvmTest/kotlin/com/univera/wintodo/shared/BoardCountMeasurement.kt)
+has 10,000 top-level tasks, 1,000 steps and 100 lists. On an i7-11370H with
+JBR 25.0.4 x64, six fresh JVMs ran in before/after/after/before/before/after
+order. Each process warmed up for 60 iterations, then measured 51; the table
+shows the median of the three process medians for each version. All produced
+the same count checksum (18,856). The baseline JVM jar matched a clean build
+of `42ed316` byte for byte. From `mobile/`, run
+`.\gradlew.bat :shared:measureBoardCounts` to repeat the current version.
+This measures the cost shifted away from rendering; it does not measure SQLite
+write latency, Android frame times or dropped frames.

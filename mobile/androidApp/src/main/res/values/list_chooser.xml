@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chooser_all">All</string>
+    <string name="chooser_device">On this device</string>
+    <string name="chooser_workspace_menu">Wintodo workspace menu</string>
+    <string name="workspace_expanded">Expanded</string>
+    <string name="workspace_collapsed">Collapsed</string>
+    <string name="workspace_add_account">Add account</string>
+</resources>

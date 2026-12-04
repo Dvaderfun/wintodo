@@ -10,10 +10,16 @@ public sealed partial class SyncListOptionViewModel : ObservableObject
 
     internal SyncListOptionViewModel(
         TodoList list,
+        string countDescription,
+        string accessibleName,
+        bool canEnableSync,
         Func<SyncListOptionViewModel, bool, Task> changed)
     {
         List = list;
         DisplayName = list.DisplayName;
+        CountDescription = countDescription;
+        AccessibleName = accessibleName;
+        CanEnableSync = canEnableSync;
         _changed = changed;
         _suppressChanged = true;
         IsEnabled = list.IsSyncEnabled;
@@ -24,13 +30,25 @@ public sealed partial class SyncListOptionViewModel : ObservableObject
 
     public string DisplayName { get; }
 
+    public string CountDescription { get; }
+
+    public string AccessibleName { get; }
+
     public string AutomationId => $"Todo.Settings.Sync.List.{List.Uid}";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAvailable))]
     public partial bool IsEnabled { get; set; }
 
     [ObservableProperty]
-    public partial bool IsAvailable { get; set; } = true;
+    [NotifyPropertyChangedFor(nameof(IsAvailable))]
+    internal partial bool CanEnableSync { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAvailable))]
+    private partial bool IsChanging { get; set; }
+
+    public bool IsAvailable => !IsChanging && (IsEnabled || CanEnableSync);
 
     internal void SetWithoutCallback(bool value)
     {
@@ -43,7 +61,7 @@ public sealed partial class SyncListOptionViewModel : ObservableObject
     {
         if (!_suppressChanged)
         {
-            IsAvailable = false;
+            IsChanging = true;
             _ = ApplyChangeAsync(value);
         }
     }
@@ -56,7 +74,7 @@ public sealed partial class SyncListOptionViewModel : ObservableObject
         }
         finally
         {
-            IsAvailable = true;
+            IsChanging = false;
         }
     }
 }

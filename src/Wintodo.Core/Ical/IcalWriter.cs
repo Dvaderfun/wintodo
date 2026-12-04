@@ -52,16 +52,19 @@ public sealed class IcalWriter
     }
 
     /// <summary>
-    /// Writes a locally authored move revision while retaining unknown properties
-    /// and the ordinary import/export presence policy for other task fields.
+    /// Writes the current local revision for a CalDAV PUT. A task received from
+    /// another client can acquire fields that were absent from the original.
     /// </summary>
-    public byte[] WriteTaskMoveCalendar(TodoList list, TodoTask task, DateTimeOffset timestamp)
+    public byte[] WriteTaskRevision(TodoList list, TodoTask task, DateTimeOffset timestamp)
     {
         ArgumentNullException.ThrowIfNull(list);
         ArgumentNullException.ThrowIfNull(task);
         return Write(list.DisplayName, list.Color, list.IconEmoji, [task], timestamp,
-            attachmentRoot: null, taskMove: true);
+            attachmentRoot: null, authoredRevision: true);
     }
+
+    public byte[] WriteTaskMoveCalendar(TodoList list, TodoTask task, DateTimeOffset timestamp)
+        => WriteTaskRevision(list, task, timestamp);
 
     private byte[] Write(
         string? calendarName,
@@ -70,7 +73,7 @@ public sealed class IcalWriter
         IEnumerable<TodoTask> tasks,
         DateTimeOffset timestamp,
         string? attachmentRoot,
-        bool taskMove = false)
+        bool authoredRevision = false)
     {
         var output = new StringBuilder();
         AppendLine(output, "BEGIN:VCALENDAR");
@@ -94,7 +97,7 @@ public sealed class IcalWriter
 
         foreach (TodoTask task in tasks)
         {
-            AppendTask(output, task, timestamp, attachmentRoot, taskMove);
+            AppendTask(output, task, timestamp, attachmentRoot, authoredRevision);
         }
 
         AppendLine(output, "END:VCALENDAR");
@@ -106,7 +109,7 @@ public sealed class IcalWriter
         TodoTask task,
         DateTimeOffset timestamp,
         string? attachmentRoot,
-        bool taskMove)
+        bool authoredRevision)
     {
         ArgumentNullException.ThrowIfNull(task);
         if (string.IsNullOrWhiteSpace(task.Uid))
@@ -121,9 +124,9 @@ public sealed class IcalWriter
 
         IReadOnlyList<IcalUnknownEntry> unknown = IcalUnknownCodec.Decode(task.IcalUnknown);
         HashSet<string>? present = ReadPresence(unknown);
-        if (taskMove && present is not null)
+        if (authoredRevision && present is not null)
         {
-            // A moved revision contains current authored values, even when an
+            // A local revision contains current authored values, even when an
             // imported VTODO originally omitted those known properties.
             (string Name, bool HasValue)[] authored =
             [
@@ -194,13 +197,13 @@ public sealed class IcalWriter
             AppendLine(output, "CREATED:" + FormatUtc(task.Created));
         }
 
-        if (taskMove && task.LastModified != default
+        if (authoredRevision && task.LastModified != default
             || ShouldWrite(present, "LAST-MODIFIED", task.LastModified != default))
         {
             AppendLine(output, "LAST-MODIFIED:" + FormatUtc(task.LastModified));
         }
 
-        if (taskMove || ShouldWrite(present, "SEQUENCE", alwaysForLocalTask: true))
+        if (authoredRevision || ShouldWrite(present, "SEQUENCE", alwaysForLocalTask: true))
         {
             AppendLine(output, "SEQUENCE:" + task.Sequence.ToString(CultureInfo.InvariantCulture));
         }
@@ -210,7 +213,7 @@ public sealed class IcalWriter
             AppendLine(output, "RRULE:" + task.RRule);
         }
 
-        if ((taskMove || ShouldWrite(present, "RELATED-TO", task.ParentUid is not null))
+        if ((authoredRevision || ShouldWrite(present, "RELATED-TO", task.ParentUid is not null))
             && task.ParentUid is not null)
         {
             AppendLine(output, "RELATED-TO;RELTYPE=PARENT:" + EscapeText(task.ParentUid));
@@ -224,8 +227,8 @@ public sealed class IcalWriter
                 .FirstOrDefault();
             if (categoriesOverride is not null)
             {
-                if (taskMove)
-                    AppendMovedCategories(output, categoriesOverride.Value.Raw, task.Categories);
+                if (authoredRevision)
+                    AppendAuthoredCategories(output, categoriesOverride.Value.Raw, task.Categories);
                 else
                     AppendRaw(output, categoriesOverride.Value.Raw);
             }
@@ -252,7 +255,7 @@ public sealed class IcalWriter
             AppendLine(output, "CLASS:" + FormatClassification(task.Class));
         }
 
-        if (taskMove || ShouldWrite(present, "X-APPLE-SORT-ORDER", alwaysForLocalTask: true))
+        if (authoredRevision || ShouldWrite(present, "X-APPLE-SORT-ORDER", alwaysForLocalTask: true))
         {
             AppendLine(
                 output,
@@ -357,7 +360,7 @@ public sealed class IcalWriter
         }
     }
 
-    private static void AppendMovedCategories(StringBuilder output, string original, IReadOnlyList<string> values)
+    private static void AppendAuthoredCategories(StringBuilder output, string original, IReadOnlyList<string> values)
     {
         string line = original.Replace("\r\n ", string.Empty, StringComparison.Ordinal)
             .Replace("\r\n\t", string.Empty, StringComparison.Ordinal)

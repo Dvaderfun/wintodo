@@ -117,6 +117,10 @@ public sealed class TaskMoveConflictSnapshot
 
 public sealed class SyncRunResult
 {
+    public System.Net.HttpStatusCode? ServerStatusCode { get; set; }
+
+    /// <summary>Lists containing a tracked resource that cannot be safely written as a task.</summary>
+    public HashSet<string> IncompatibleCalendars { get; } = new(StringComparer.Ordinal);
     public SyncRunStatus Status { get; set; }
 
     public int PulledCount { get; set; }

@@ -2,7 +2,7 @@
 
 Prepared 2026-10-18 after the completion viewport repair (`23881eb`). This is
 the remaining-work checklist, not a record of passed manual gates. Record
-observed results in `docs/PROGRESS.md`; only the owner can close UX-20 rows.
+observed results in the [result record](#result-record); only the owner can close UX-20 rows.
 M9 performance remains owner-deferred.
 
 ## Owner decisions
@@ -221,5 +221,5 @@ Use one row per observation when the owner reports results:
 | M10 clean install / launch | PENDING | | | |
 | M10 uninstall cleanup | PENDING | | | |
 
-Append the confirmed results to PROGRESS History and update Current state.
-Keep failed, skipped and deferred rows visible.
+Keep failed, skipped and deferred rows visible here. Update [Current state](../PROGRESS.md#current-state)
+when a confirmed result changes shipped status, a blocker, or the next gate.

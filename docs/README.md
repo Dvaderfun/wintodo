@@ -7,6 +7,10 @@ Read what the task needs, not everything. Start from `AGENTS.md`, then
 
 | Doc | Read before |
 |---|---|
+| [Client layout and Cloud Sync](adr/ADR-028-client-repository-topology.md) | Starting work on an additional platform or hosted onboarding |
+| [Safe sync delivery plan](plans/safe-sync.md) | First connection, explicit list uploads, account switching, Cloud trials, native subscriptions and their release gates |
+| [Cloud sign-in providers](guides/wintodo-identity-providers.md) | Register Google, test Microsoft and Google across devices, and set up Apple when iOS is ready |
+| [Shared client contracts](../contracts/README.md) | Changing behavior that another device or CalDAV client can observe |
 | [DESIGN.md](DESIGN.md) | Writing or changing any XAML, theme resource, motion, or keyboard map |
 | [DATA-MODEL.md](DATA-MODEL.md) | Changing models, the SQLite schema, or the `VTODO` mapping |
 | [../PLAN.md](../PLAN.md) | Starting a milestone (scope, deliverables, gate) or touching a §7 budget |
@@ -52,7 +56,8 @@ The [privacy policy](releases/PRIVACY.md) is published with Wintodo 1.0 in the M
 
 | Doc | What it holds |
 |---|---|
-| [PROGRESS.md](PROGRESS.md) | Current state at the top, then one entry per milestone or change: gate result, what shipped, deviations |
+| [Current state](PROGRESS.md#current-state) | What ships, open gates and the plans to resume. Record new results and deviations in the relevant plan or PR. |
+| [Progress archive](PROGRESS-ARCHIVE.md#history) | Frozen milestone and gate records through 2026-12-01; consult for historical evidence. |
 | [PERF.md](PERF.md) | Every measured perf row from `scripts/Measure-Perf.ps1`. No estimates. |
 | [adr/README.md](adr/README.md) | Architecture decisions — index and template |
 

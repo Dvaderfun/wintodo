@@ -35,14 +35,38 @@ tests/ui/artifacts/
 *.appxupload
 *.pfx
 
+# Kotlin/Gradle local state and Android build/signing output
+/mobile/**/.gradle/
+/mobile/**/.kotlin/
+/mobile/**/build/
+/mobile/**/local.properties
+/mobile/**/*.apk
+/mobile/**/*.aab
+/mobile/**/*.jks
+/mobile/**/*.keystore
+
+# Apple developer-local state and distribution artifacts (keep shared schemes)
+.DS_Store
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcarchive/
+*.ipa
+*.mobileprovision
+*.provisionprofile
+*.p8
+*.p12
+/desktop/macos/**/.build/
+/mobile/**/.build/
+
 # Repo-local secrets and disposable exports (fixtures remain visible)
-/.env
-/.env.*
-!/.env.example
-!/.env.template
-/*.p12
-/*.key
-/*.pem
+.env
+.env.*
+!.env.example
+!.env.template
+*.key
+*.pem
+WintodoCloud.json
 /secrets.local.json
 /local-exports/
 

@@ -3,7 +3,7 @@
 > **Audience:** any implementing agent (see `AGENTS.md`) and the human owner.
 > **Status:** approved plan, in progress. M0–M9 and M13 implemented (some gate rows
 > still open); M10 release preparation is in progress. M11–M12 are outside this release.
-> Current state: top of `docs/PROGRESS.md`. Code as built: `ARCHITECTURE.md`.
+> [Current state](docs/PROGRESS.md#current-state). Code as built: `ARCHITECTURE.md`.
 > Restructured by [ADR-010](docs/adr/ADR-010-ai-friendly-repo-docs.md): section
 > numbers are stable; moved sections are now pointers.
 
@@ -17,8 +17,8 @@
    this file to do a task.
 3. Work milestone by milestone. **Do not skip ahead.** Each milestone has an
    acceptance gate. If the gate fails, fix before moving on.
-4. At the end of every milestone: update `docs/PROGRESS.md` with what shipped,
-   what deviated from this plan, and why.
+4. At the end of every milestone, record what shipped, what deviated, and why in the
+   milestone plan or PR. Update the project handoff if that changes status or the next gate.
 
 `Wintodo` is the reserved Store name. The production package identity is
 assigned by Partner Center and must stay stable across updates. Keep localized
@@ -313,8 +313,7 @@ hydration, initial query — and is the row that a real regression trips.
 ## 8. Milestones
 
 Each milestone: **Goal → Deliverables → Skills to invoke → Acceptance gate.**
-A milestone is done only when its gate passes. Record the result in
-`docs/PROGRESS.md`.
+A milestone is done only when its gate passes. Record the result with the milestone or its PR.
 
 Tooling named in completed milestones (`winui-search.exe`, installing skills into
 Codex, `BuildAndRun.ps1` flags) is as it was at the time. Current commands and

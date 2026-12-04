@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capture_in">In %1$s</string>
+    <string name="capture_saved_in">Added to %1$s</string>
+    <string name="capture_another">Next task</string>
+</resources>

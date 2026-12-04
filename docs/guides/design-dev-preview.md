@@ -4,6 +4,11 @@ Open the signed `Wintodo-DEV-…-x64.msix` using App Installer and choose **Inst
 
 A first install starts with its own empty task database. Updating DEV keeps that database. Create a list and a few sample tasks, select a row, and rename the list. The card boundaries stay in place; the selected marker and title editor are the changes to compare. No F8 switch is needed. The Store app remains separately available as **Wintodo**.
 
+In **Settings → Synchronization**, choose **Sign in to server** to use your
+own CalDAV account. A DEV package built with a publisher-approved Cloud
+registration also offers **Sign in to Cloud**. The [safe sync plan](../plans/safe-sync.md)
+records synthetic test results and the release gates.
+
 For the My Day lightbulb, follow the [Suggestions layout and functional checklist](my-day-suggestions-preview.md).
 For task opening, resizing, and note or step editing, use the [task details checklist](task-details-preview.md).
 
@@ -41,9 +46,28 @@ From the repository root with `dev` checked out, commit the UI changes and run:
 .\scripts\Build-DevPreview.ps1
 ```
 
+For an approved [Cloud sign-in build](cloud-sync-pilot.md), prepare the public
+registration against the selected publisher service and pass its local path:
+
+```powershell
+.\scripts\Build-DevPreview.ps1 -CloudRegistrationFile $approvedRegistrationPath
+```
+
+The builder checks the registration schema and verifies its exact bytes in the
+signed MSIX. The ordinary command rejects any Cloud registration in the package.
+Custom CalDAV and local tasks work in either build.
+
 Use the project SDK and WinApp CLI, Windows SDK SignTool/MakePri, an existing code-signing certificate matching the DEV publisher, and Python with Pillow (`py -3.13` by default). The script snapshots the committed app, writes the DEV manifest, resources, build symbol and icon assets into that private snapshot, restores the locked AOT graph, and builds an x64 Release/AOT package. The Store manifest, assets and ordinary build are not rewritten. By default the existing local key must be unambiguous; use `-SigningThumbprint` to select one explicitly.
 
-The output is under the main checkout's `artifacts/dev-preview/<version>-<commit>/`. The manifest version uses the Store source's first three components and the preview commit count as its revision; use a later commit on the same branch to make an update. The package, SHA-256, source revision, signer details, public CER and icon preview are provided there. Structural/privacy scans, exact comparison of packaged icon assets, and readback of the compiled DEV labels run before the installer is delivered. The script does not install or launch either app.
+The output is under the main checkout's `artifacts/dev-preview/<version>-<commit>/`.
+The version uses the Store source's first three components and defaults to the
+preview commit count as its revision. An in-place update needs a newer package
+version. If publishing combined commits reduces the commit count, pass
+`-PreviewRevision` with an integer greater than the installed DEV revision.
+The output includes the package, SHA-256, source revision, signer details,
+public CER and icon preview. Structural and privacy checks, exact icon checks,
+and readback of the compiled DEV labels run before the installer is delivered.
+The script does not install or launch either app.
 
 ## Verify an update
 

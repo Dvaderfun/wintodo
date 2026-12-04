@@ -78,6 +78,39 @@ public sealed partial class SyncPersistenceTests
     }
 
     [Fact]
+    public async Task CapacityRejection_KeepsTheRejectedTaskQueuedAcrossRestart()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using MoveTestFixture fixture = await MoveTestFixture.CreateAsync();
+        string calendar = fixture.Source.RemoteUrl!;
+        fixture.Server.RejectPut = _ => fixture.Server.Tasks(calendar).Count == 1
+            ? HttpStatusCode.InsufficientStorage : null;
+        TodoTask first = await fixture.Store.CreateTaskAsync(
+            new TodoTask { ListId = fixture.Source.Id, Summary = "First local task" }, ct);
+        TodoTask second = await fixture.Store.CreateTaskAsync(
+            new TodoTask { ListId = fixture.Source.Id, Summary = "Second local task" }, ct);
+
+        SyncRunResult partial = await fixture.SyncAsync();
+        Assert.Equal(SyncRunStatus.Error, partial.Status);
+        Assert.Equal(HttpStatusCode.InsufficientStorage, partial.ServerStatusCode);
+        TodoTask accepted = Assert.Single(fixture.Server.Tasks(calendar));
+        TodoTask rejected = accepted.Uid == first.Uid ? second : first;
+
+        await fixture.ReopenAsync();
+        TodoTask? retained = await fixture.Store.GetTaskAsync(rejected.Uid, ct);
+        Assert.NotNull(retained);
+        Assert.Equal(rejected.Summary, retained.Summary);
+        Assert.True(retained.IsDirty);
+        SyncChange pending = Assert.Single(await fixture.Store.GetPendingSyncChangesAsync(fixture.SourceAccount.Id, ct));
+        Assert.Equal(rejected.Uid, pending.EntityUid);
+
+        fixture.Server.RejectPut = null;
+        Assert.Equal(SyncRunStatus.Success, (await fixture.SyncAsync()).Status);
+        Assert.Equal(2, fixture.Server.Tasks(calendar).Count);
+        Assert.Empty(await fixture.Store.GetPendingSyncChangesAsync(fixture.SourceAccount.Id, ct));
+    }
+
+    [Fact]
     public async Task AcknowledgingSnapshot_DoesNotClearANewerLocalEdit()
     {
         await using SyncFixture fixture = await SyncFixture.CreateAsync();

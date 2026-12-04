@@ -81,6 +81,10 @@ public sealed class IcalReader
                 {
                     todo = new TodoBuilder(line.Number);
                 }
+                else if (components.Count == 2 && component != "VTIMEZONE")
+                {
+                    calendar.HasNonTaskComponent = true;
+                }
                 else if (component == "VALARM" && todo is not null && IsDirectChild(components, "VTODO", "VALARM"))
                 {
                     if (alarm is not null)

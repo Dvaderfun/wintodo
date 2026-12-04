@@ -1,7 +1,7 @@
 # November 2026 release fallback for dependency servicing
 
 **November 25 update:** The owner selected 2.7.0 for development. The
-[Settings and SDK verification record](../PROGRESS.md#2026-11-25--settings-accessibility-save-feedback-and-windows-app-sdk-270)
+[Settings and SDK verification record](../PROGRESS-ARCHIVE.md#2026-11-25--settings-accessibility-save-feedback-and-windows-app-sdk-270)
 tracks the new working copy; the November 21 results below describe the
 original artifacts and scanner.
 

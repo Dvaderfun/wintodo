@@ -251,9 +251,10 @@
                 Width="{x:Bind local:TaskListView.SuggestionsColumnWidth(ViewModel.IsSuggestionsOpen), Mode=OneWay}" />
         </Grid.ColumnDefinitions>
 
-        <Grid>
+        <!-- The outer header keeps its minimum height; the toolbar follows the title row. -->
+        <Grid VerticalAlignment="Top">
             <Grid.RowDefinitions>
-                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
@@ -263,7 +264,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <StackPanel Grid.Column="0" VerticalAlignment="Top" Spacing="0">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="0">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -444,6 +445,7 @@
                 x:Uid="SortButton"
                 Grid.Column="1"
                 Margin="8,0,0,0"
+                VerticalAlignment="Center"
                 AutomationProperties.AutomationId="Todo.List.SortButton"
                 Style="{StaticResource SubtleButtonStyle}"
                 Visibility="{x:Bind local:TaskListView.BoolToVisibility(ViewModel.AreListCommandsVisible), Mode=OneWay}">
@@ -496,6 +498,7 @@
                 Width="32"
                 Height="32"
                 Margin="8,0,0,0"
+                VerticalAlignment="Center"
                 Padding="0"
                 AutomationProperties.AutomationId="Todo.Suggestions.Open"
                 Command="{x:Bind ViewModel.ToggleSuggestionsCommand, Mode=OneTime}"
@@ -511,6 +514,7 @@
                 Width="32"
                 Height="32"
                 Margin="8,0,0,0"
+                VerticalAlignment="Center"
                 Padding="0"
                 AutomationProperties.AutomationId="Todo.List.MenuButton"
                 Style="{StaticResource SubtleButtonStyle}"

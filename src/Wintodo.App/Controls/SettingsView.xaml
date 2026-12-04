@@ -37,6 +37,18 @@
             <Setter Property="MinWidth" Value="152" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
         </Style>
+        <DataTemplate x:Key="SyncListTemplate" x:DataType="viewModels:SyncListOptionViewModel">
+            <settings:SettingsCard
+                Header="{x:Bind DisplayName, Mode=OneTime}"
+                Description="{x:Bind CountDescription, Mode=OneTime}">
+                <ToggleSwitch
+                    x:Uid="SettingsSyncListToggle"
+                    AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
+                    AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneTime}"
+                    IsEnabled="{x:Bind IsAvailable, Mode=OneWay}"
+                    IsOn="{x:Bind IsEnabled, Mode=TwoWay}" />
+            </settings:SettingsCard>
+        </DataTemplate>
     </UserControl.Resources>
 
     <!--
@@ -271,7 +283,91 @@
                             Severity="Error" />
 
                         <settings:SettingsCard
+                            Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.IsSyncConnected), Mode=OneWay}">
+                            <settings:SettingsCard.Header>
+                                <TextBlock
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="{x:Bind ViewModel.SyncAccountHeading, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+                            </settings:SettingsCard.Header>
+                            <settings:SettingsCard.HeaderIcon>
+                                <FontIcon Glyph="{x:Bind ViewModel.SyncAccountGlyph, Mode=OneWay}" />
+                            </settings:SettingsCard.HeaderIcon>
+                            <settings:SettingsCard.Description>
+                                <StackPanel Spacing="4">
+                                    <TextBlock
+                                        AutomationProperties.AutomationId="Todo.Settings.Sync.Status"
+                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                        Text="{x:Bind ViewModel.SyncStatusText, Mode=OneWay}"
+                                        TextWrapping="Wrap" />
+                                    <TextBlock
+                                        AutomationProperties.AutomationId="Todo.Settings.Sync.ListSummary"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="{x:Bind ViewModel.SyncListSummary, Mode=OneWay}"
+                                        TextWrapping="Wrap" />
+                                    <TextBlock
+                                        AutomationProperties.AutomationId="Todo.Settings.Sync.Account"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="{x:Bind ViewModel.SyncAccountDisplayName, Mode=OneWay}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.ShowSyncAccountDetails), Mode=OneWay}" />
+                                </StackPanel>
+                            </settings:SettingsCard.Description>
+                            <StackPanel x:Name="SyncAccountActions" Spacing="8">
+                                <Button
+                                    x:Uid="SettingsSyncNowButton"
+                                    AutomationProperties.AutomationId="Todo.Settings.Sync.Now"
+                                    Command="{x:Bind ViewModel.SyncNowCommand, Mode=OneTime}"
+                                    Style="{StaticResource AccentButtonStyle}" />
+                                <Button
+                                    x:Uid="SettingsSyncDisconnectButton"
+                                    AutomationProperties.AutomationId="Todo.Settings.Sync.Disconnect"
+                                    Command="{x:Bind ViewModel.DisconnectCalDavCommand, Mode=OneTime}"
+                                    Style="{StaticResource SubtleButtonStyle}" />
+                            </StackPanel>
+                        </settings:SettingsCard>
+
+                        <settings:SettingsCard
+                            x:Name="CloudServiceCard"
+                            AutomationProperties.AutomationId="Todo.Settings.Cloud.Service"
+                            Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.ShowCloudAccount), Mode=OneWay}">
+                            <settings:SettingsCard.Header>
+                                <TextBlock
+                                    Style="{StaticResource BodyStrongTextBlockStyle}"
+                                    Text="{x:Bind ViewModel.CloudCardHeading, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+                            </settings:SettingsCard.Header>
+                            <settings:SettingsCard.HeaderIcon>
+                                <FontIcon Glyph="{x:Bind ViewModel.CloudCardGlyph, Mode=OneWay}" />
+                            </settings:SettingsCard.HeaderIcon>
+                            <settings:SettingsCard.Description>
+                                <StackPanel Spacing="4">
+                                    <TextBlock AutomationProperties.AutomationId="Todo.Settings.Cloud.Status"
+                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                        Visibility="{x:Bind local:SettingsView.TextToVisibility(ViewModel.CloudAccessText), Mode=OneWay}"
+                                        Text="{x:Bind ViewModel.CloudAccessText, Mode=OneWay}" TextWrapping="Wrap" />
+                                    <TextBlock AutomationProperties.AutomationId="Todo.Settings.Cloud.Hint"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="{x:Bind ViewModel.CloudAccountHint, Mode=OneWay}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </settings:SettingsCard.Description>
+                            <Grid Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.HasCloudRegistration), Mode=OneWay}">
+                                <Button AutomationProperties.AutomationId="Todo.Settings.Cloud.Connect"
+                                    Command="{x:Bind ViewModel.ConnectCloudCommand, Mode=OneTime}"
+                                    Content="{x:Bind ViewModel.CloudActionText, Mode=OneWay}"
+                                    Style="{StaticResource SettingsActionButtonStyle}"
+                                    Visibility="{x:Bind local:SettingsView.InvertBoolToVisibility(ViewModel.IsCloudBrowserOpen), Mode=OneWay}" />
+                                <Button x:Uid="SettingsCloudCancelButton" AutomationProperties.AutomationId="Todo.Settings.Cloud.CancelSignIn"
+                                    Command="{x:Bind ViewModel.CancelCloudSignInCommand, Mode=OneTime}"
+                                    Style="{StaticResource SettingsActionButtonStyle}"
+                                    Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.IsCloudBrowserOpen), Mode=OneWay}" />
+                            </Grid>
+                        </settings:SettingsCard>
+                        <settings:SettingsCard
                             x:Uid="SettingsSyncConnectCard"
+                            AutomationProperties.AutomationId="Todo.Settings.Sync.CustomServer"
                             Visibility="{x:Bind local:SettingsView.InvertBoolToVisibility(ViewModel.IsSyncConnected), Mode=OneWay}">
                             <settings:SettingsCard.HeaderIcon>
                                 <FontIcon Glyph="&#xE774;" />
@@ -280,82 +376,31 @@
                                 x:Uid="SettingsSyncConfigureButton"
                                 AutomationProperties.AutomationId="Todo.Settings.Sync.Configure"
                                 Command="{x:Bind ConfigureCalDavCommand, Mode=OneTime}"
-                                Style="{StaticResource SettingsActionButtonStyle}">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE713;" />
-                                    <TextBlock
-                                        x:Uid="SettingsSyncConfigureLabel"
-                                        Style="{StaticResource BodyTextBlockStyle}" />
-                                </StackPanel>
-                            </Button>
-                        </settings:SettingsCard>
-
-                        <settings:SettingsCard
-                            x:Uid="SettingsSyncAccountCard"
-                            Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.IsSyncConnected), Mode=OneWay}">
-                            <settings:SettingsCard.HeaderIcon>
-                                <FontIcon Glyph="&#xE774;" />
-                            </settings:SettingsCard.HeaderIcon>
-                            <settings:SettingsCard.Description>
-                                <StackPanel Spacing="4">
-                                    <TextBlock
-                                        AutomationProperties.AutomationId="Todo.Settings.Sync.Account"
-                                        Style="{StaticResource BodyStrongTextBlockStyle}"
-                                        Text="{x:Bind ViewModel.SyncAccountDisplayName, Mode=OneWay}"
-                                        TextWrapping="Wrap" />
-                                    <TextBlock
-                                        AutomationProperties.AutomationId="Todo.Settings.Sync.Status"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Style="{StaticResource CaptionTextBlockStyle}"
-                                        Text="{x:Bind ViewModel.SyncStatusText, Mode=OneWay}"
-                                        TextWrapping="Wrap" />
-                                    <TextBlock
-                                        x:Uid="SettingsSyncAccountHint"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Style="{StaticResource CaptionTextBlockStyle}"
-                                        TextWrapping="Wrap" />
-                                </StackPanel>
-                            </settings:SettingsCard.Description>
-                            <StackPanel x:Name="SyncAccountActions" Spacing="8">
-                                <Button
-                                    AutomationProperties.AutomationId="Todo.Settings.Sync.Now"
-                                    Command="{x:Bind ViewModel.SyncNowCommand, Mode=OneTime}"
-                                    Style="{StaticResource SettingsActionButtonStyle}">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE895;" />
-                                        <TextBlock x:Uid="SettingsSyncNowLabel" />
-                                    </StackPanel>
-                                </Button>
-                                <Button
-                                    AutomationProperties.AutomationId="Todo.Settings.Sync.Disconnect"
-                                    Command="{x:Bind ViewModel.DisconnectCalDavCommand, Mode=OneTime}"
-                                    Style="{StaticResource SettingsActionButtonStyle}">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <FontIcon Glyph="&#xE8BB;" />
-                                        <TextBlock x:Uid="SettingsSyncDisconnectLabel" />
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
+                                IsEnabled="{x:Bind local:SettingsView.Not(ViewModel.IsSyncBusy), Mode=OneWay}"
+                                Style="{StaticResource SettingsActionButtonStyle}" />
                         </settings:SettingsCard>
 
                         <settings:SettingsExpander
                             x:Uid="SettingsSyncListsCard"
                             IsExpanded="True"
-                            ItemsSource="{x:Bind ViewModel.SyncListOptions, Mode=OneWay}"
+                            AutomationProperties.AutomationId="Todo.Settings.Sync.ServerLists"
+                            ItemTemplate="{StaticResource SyncListTemplate}"
+                            ItemsSource="{x:Bind ViewModel.ServerSyncLists, Mode=OneWay}"
                             Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.IsSyncConnected), Mode=OneWay}">
                             <settings:SettingsExpander.HeaderIcon>
                                 <FontIcon Glyph="&#xE895;" />
                             </settings:SettingsExpander.HeaderIcon>
-                            <settings:SettingsExpander.ItemTemplate>
-                                <DataTemplate x:DataType="viewModels:SyncListOptionViewModel">
-                                    <settings:SettingsCard Header="{x:Bind DisplayName, Mode=OneTime}">
-                                        <ToggleSwitch
-                                            AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
-                                            IsEnabled="{x:Bind IsAvailable, Mode=OneWay}"
-                                            IsOn="{x:Bind IsEnabled, Mode=TwoWay}" />
-                                    </settings:SettingsCard>
-                                </DataTemplate>
-                            </settings:SettingsExpander.ItemTemplate>
+                        </settings:SettingsExpander>
+                        <settings:SettingsExpander
+                            x:Uid="SettingsSyncDeviceLists"
+                            AutomationProperties.AutomationId="Todo.Settings.Sync.DeviceLists"
+                            IsExpanded="True"
+                            ItemTemplate="{StaticResource SyncListTemplate}"
+                            ItemsSource="{x:Bind ViewModel.DeviceSyncLists, Mode=OneWay}"
+                            Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.IsSyncConnected), Mode=OneWay}">
+                            <settings:SettingsExpander.HeaderIcon>
+                                <FontIcon Glyph="&#xE8B7;" />
+                            </settings:SettingsExpander.HeaderIcon>
                         </settings:SettingsExpander>
                     </StackPanel>
 
@@ -566,6 +611,14 @@
                         Style="{StaticResource CaptionTextBlockStyle}" />
                 </StackPanel>
             </StackPanel>
+        </ContentDialog>
+        <ContentDialog
+            x:Name="PublishListDialog"
+            x:Uid="PublishListDialog"
+            AutomationProperties.AutomationId="Todo.Dialog.PublishList"
+            DefaultButton="Close"
+            Opened="OnPublishListDialogOpened">
+            <TextBlock x:Name="PublishListMessage" TextWrapping="Wrap" />
         </ContentDialog>
     </Grid>
 </UserControl>

@@ -15,6 +15,7 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
     private static readonly XNamespace CalendarServer = "http://calendarserver.org/ns/";
     private readonly Dictionary<string, string> _credentials = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _collections = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _descriptions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, StoredMoveResource> _resources = new(StringComparer.Ordinal);
     private readonly List<MoveJournalEntry> _journal = [];
     private int _version;
@@ -22,11 +23,18 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
     internal List<MoveServerRequest> Requests { get; } = [];
     internal Func<MoveServerRequest, CancellationToken, Task>? BeforeRequest { get; set; }
     internal Func<MoveServerRequest, CancellationToken, Task>? AfterWrite { get; set; }
+    internal Func<MoveServerRequest, HttpStatusCode?>? RejectPut { get; set; }
     internal bool ReverseCollections { get; set; }
     internal bool OmitETags { get; set; }
+    internal bool PreferDeleteInDelta { get; set; }
+    internal Action<XElement>? ChangePublicationProofResponse { get; set; }
+    internal bool RejectExistingWithPrecondition { get; set; }
 
-    internal void AddAccount(string host, string secret) =>
-        _credentials[host] = Convert.ToBase64String(Encoding.UTF8.GetBytes("synthetic:" + secret));
+    internal string DiscoveryPath { get; init; } = "/";
+    internal string PrincipalPath { get; init; } = "/principals/synthetic/";
+    internal string HomePath { get; init; } = "/cal/";
+    internal void AddAccount(string host, string secret, string username = "synthetic") =>
+        _credentials[host] = Convert.ToBase64String(Encoding.UTF8.GetBytes(username + ":" + secret));
 
     internal void AddCollection(string url, string name) => _collections[url] = name;
 
@@ -76,6 +84,7 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
 
         if (observed.Method == "PUT")
         {
+            if (RejectPut?.Invoke(observed) is { } failure) return new HttpResponseMessage(failure);
             _resources.TryGetValue(observed.Url, out StoredMoveResource? previous);
             if (observed.IfNoneMatch == "*" && previous is not null
                 || observed.IfMatch is not null && previous?.ETag != observed.IfMatch)
@@ -107,7 +116,12 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
             return new HttpResponseMessage(HttpStatusCode.NoContent);
         }
 
-        if (observed.Method == "PROPFIND" && uri.AbsolutePath == "/cal/")
+        if (observed.Method == "PROPFIND" && uri.AbsolutePath == DiscoveryPath)
+            return Xml([Response(observed.Url, new XElement(Dav + "current-user-principal",
+                new XElement(Dav + "href", PrincipalPath)), new XElement(CalDav + "calendar-home-set",
+                new XElement(Dav + "href", HomePath)))]);
+
+        if (observed.Method == "PROPFIND" && uri.AbsolutePath == HomePath)
         {
             IEnumerable<KeyValuePair<string, string>> collections = _collections.Where(pair => new Uri(pair.Key).Host == uri.Host);
             if (ReverseCollections) collections = collections.Reverse();
@@ -116,7 +130,11 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
 
         if (observed.Method == "PROPFIND" && _collections.TryGetValue(observed.Url, out string? name))
         {
-            var responses = new List<XElement> { Collection(observed.Url, name) };
+            XElement collection = Collection(observed.Url, name);
+            if (Header(request, "Depth") == "0" && payload is not null
+                && XDocument.Parse(Encoding.UTF8.GetString(payload)).Descendants(CalDav + "calendar-description").Any())
+                ChangePublicationProofResponse?.Invoke(collection);
+            var responses = new List<XElement> { collection };
             if (Header(request, "Depth") != "0")
                 responses.AddRange(_resources.Where(pair => pair.Key.StartsWith(observed.Url, StringComparison.Ordinal))
                     .Select(pair => Resource(pair.Key, pair.Value)));
@@ -132,7 +150,8 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
             int since = int.Parse(token[6..], CultureInfo.InvariantCulture);
             IEnumerable<XElement> responses = _journal.Where(entry => entry.Version > since
                     && entry.Url.StartsWith(observed.Url, StringComparison.Ordinal))
-                .GroupBy(entry => entry.Url, StringComparer.Ordinal).Select(group => group.Last())
+                .GroupBy(entry => entry.Url, StringComparer.Ordinal).Select(group =>
+                    PreferDeleteInDelta && group.Any(e => e.Deleted) ? group.Last(e => e.Deleted) : group.Last())
                 .Select(entry => entry.Deleted
                     ? new XElement(Dav + "response", new XElement(Dav + "href", entry.Url),
                         new XElement(Dav + "status", "HTTP/1.1 404 Not Found"))
@@ -142,10 +161,16 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
 
         if (observed.Method == "MKCALENDAR")
         {
+            if (_collections.ContainsKey(observed.Url)) return new HttpResponseMessage(RejectExistingWithPrecondition
+                ? HttpStatusCode.PreconditionFailed : HttpStatusCode.MethodNotAllowed);
             string collectionName = payload is null ? "Created collection"
                 : XDocument.Parse(Encoding.UTF8.GetString(payload)).Descendants(Dav + "displayname")
                     .Select(element => element.Value).FirstOrDefault() ?? "Created collection";
             AddCollection(observed.Url, collectionName);
+            if (payload is not null && XDocument.Parse(Encoding.UTF8.GetString(payload))
+                .Descendants(CalDav + "calendar-description").SingleOrDefault() is { } marker)
+                _descriptions[observed.Url] = marker.Value;
+            if (AfterWrite is not null) await AfterWrite(observed, cancellationToken);
             return new HttpResponseMessage(HttpStatusCode.Created);
         }
 
@@ -155,6 +180,7 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
 
     private XElement Collection(string url, string name) => Response(url,
         new XElement(Dav + "displayname", name),
+        _descriptions.TryGetValue(url, out string? description) ? new XElement(CalDav + "calendar-description", description) : null,
         new XElement(Dav + "resourcetype", new XElement(Dav + "collection"), new XElement(CalDav + "calendar")),
         new XElement(CalDav + "supported-calendar-component-set", new XElement(CalDav + "comp", new XAttribute("name", "VTODO"))),
         new XElement(CalendarServer + "getctag", "ctag-" + _version.ToString(CultureInfo.InvariantCulture)));

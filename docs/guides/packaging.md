@@ -119,6 +119,15 @@ Ordinary main pushes and PRs run build/test and security
 checks. Tag names do not change the placeholder manifest version. See
 [CI policy and remaining enforcement gates](ci.md).
 
+[Test-ReleasePackage.py](../../scripts/Test-ReleasePackage.py) rejects
+`Assets/WintodoCloud.json` by default, including when the rest of the payload
+is allowlisted. A Cloud-enabled package needs an explicitly reviewed public
+registration supplied as `--approved-cloud-registration <JSON>` to the
+structural check. The validator checks the public field names and HTTPS
+addresses, then matches the approved file byte for byte against the package.
+Repeat the check on the final signed package. The standard CI candidate
+remains unconfigured; this flag does not authorize Cloud distribution.
+
 Tag candidates also require the exact source/tag/main and version checks in
 [the release-ref policy](../plans/dep18-release-ref-policy.md). Configure the
 reviewed-main commit pin only after the source is reviewed; the proposed stable

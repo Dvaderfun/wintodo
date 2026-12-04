@@ -21,11 +21,14 @@ public sealed partial class ShellListItemViewModel : ObservableObject
         CompletedExpanded = list.CompletedExpanded;
         IncompleteTaskCount = list.IncompleteTaskCount;
         IsDefault = list.IsDefault;
+        IsServerList = list.AccountId.HasValue && !string.IsNullOrWhiteSpace(list.RemoteUrl);
     }
 
     public long Id { get; }
 
     public bool IsDefault { get; }
+
+    internal bool IsServerList { get; }
 
     public string Uid { get; }
 

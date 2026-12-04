@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Task data can transfer; the target phone has never armed or delivered these notifications. -->
+    <exclude domain="sharedpref" path="reminder-delivery.xml" />
+</full-backup-content>
