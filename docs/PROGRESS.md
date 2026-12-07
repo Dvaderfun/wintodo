@@ -8,10 +8,13 @@ sign-in through the verified production registration. M0–M5 passed. M6–M8, M
 and the Microsoft To Do import have automated coverage; the open checks are
 below. M11 (deep subtasks) and M12 (tags and saved filters) are outside this release.
 
-**Next Cloud gate:** On the installed Windows and physical Android DEV apps,
-keep both clients open and verify a disposable My Day task in each direction
-without a refresh. Repeat with a newly shared custom list and check that an
-unselected local list stays private. On December 8, the packaged Windows VM
+**Production My Day sync:** On December 8 the owner confirmed that tasks added
+on Windows appear on the Pixel 10 Pro and vice versa with both DEV apps open,
+without manual refresh. **Next Cloud gate:** publish a new custom list and
+check that its tasks reach the other device while an unselected local list
+stays private.
+
+In a separate test, the packaged Windows VM
 received a synthetic peer's My Day task in 5.1 s without losing the draft;
 its own new task reached the fixture in 1.0 s. Showing and then separating
 one of two same-named custom calendars also passed. The Windows and Android
@@ -19,7 +22,7 @@ libraries kept My Day dates, UIDs and list identities in both directions
 against Radicale. The updated Pixel 10 Pro passed all 16 isolated account and
 sync checks, including a newly published list appearing in open My Day, a
 phone edit reaching the synthetic peer, and grouping only the chosen Tasks
-list. The two installed apps still need the hosted check above.
+list.
 Earlier library tests passed on Nextcloud and the private service. The [safe sync plan](plans/safe-sync.md#order-of-rollout)
 records those results and the remaining first-connection cases.
 
