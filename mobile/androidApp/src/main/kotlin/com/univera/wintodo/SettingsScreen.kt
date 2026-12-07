@@ -38,7 +38,7 @@ private enum class Setting(@param:StringRes val title: Int) {
 
 @Composable
 internal fun SettingsScreen(board: TaskBoard, model: TasksViewModel, accounts: () -> Unit,
-    calendarFiles: () -> Unit, licenses: () -> Unit, accountCount: Int? = 0, back: () -> Unit) {
+    calendarFiles: () -> Unit, licenses: () -> Unit, accountCount: Int? = 0, pausedListCount: Int = 0, back: () -> Unit) {
     var editing by rememberSaveable { mutableStateOf<Setting?>(null) }
     val locale = LocalConfiguration.current.locales[0]
     val weekdays = remember(locale) {
@@ -62,10 +62,11 @@ internal fun SettingsScreen(board: TaskBoard, model: TasksViewModel, accounts: (
                         }
                         Column(Modifier.weight(1f)) {
                             Text(stringResource(R.string.dav_accounts), style = MaterialTheme.typography.titleMediumEmphasized)
-                            val listCount = board.syncedListIds.size
+                            val listCount = (board.syncedListIds.size - pausedListCount).coerceAtLeast(0)
                             Text(when {
                                 accountCount == null -> stringResource(R.string.settings_sync_check)
                                 accountCount == 0 -> stringResource(R.string.settings_sync_off)
+                                listCount <= 0 && pausedListCount > 0 -> stringResource(R.string.settings_sync_paused)
                                 listCount == 0 -> stringResource(R.string.settings_sync_setup)
                                 else -> pluralStringResource(R.plurals.settings_synced_lists, listCount, listCount)
                             }, style = MaterialTheme.typography.bodyMedium)

@@ -201,7 +201,7 @@ jobs:
           [xml]$candidateManifest = Get-Content -LiteralPath src/Wintodo.App/Package.appxmanifest
           $candidateIdentity = $candidateManifest.Package.Identity
           python scripts/Test-ReleasePackage.py publish/msix/Wintodo-${{ matrix.arch }}.msix `
-            --architecture ${{ matrix.platform }} --output SafeTestResults/release-package.json `
+            --architecture ${{ matrix.platform }} --output SafeTestResults/release-package.json --require-cloud-disabled `
             --expected-identity $candidateIdentity.GetAttribute('Name') `
             --expected-publisher $candidateIdentity.GetAttribute('Publisher') `
             --expected-version $candidateIdentity.GetAttribute('Version')

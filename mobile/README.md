@@ -106,9 +106,9 @@ devices. If the same field changes, you can compare both texts before saving.
 **Limits:** To create a calendar, use a server or account address with calendar
 creation permission. A direct calendar URL connects only that calendar.
 Moving tasks out of a connected list, timed deadlines, attachments,
-Microsoft import and iOS network sync are not supported. Android Debug and
-Release builds can enable [Cloud sign-in](androidApp/README.md) with a
-publisher registration. Without one, Cloud is visible and explains that
+Microsoft import and iOS network sync are not supported. Android DEV builds
+can enable [Cloud sign-in](androidApp/README.md#wintodo-cloud-sync) with a
+publisher registration. In ordinary Release builds, Cloud is visible and explains that
 sign-in is unavailable. Purchases are not offered.
 The Windows–Android handoff passed on Radicale 3.9.2 and Nextcloud 33.0.11.
 Timing under Android battery restrictions and the SwiftUI simulator run remain open.

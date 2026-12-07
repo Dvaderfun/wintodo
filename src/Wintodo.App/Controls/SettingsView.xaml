@@ -351,6 +351,15 @@
                                     <TextBlock AutomationProperties.AutomationId="Todo.Settings.Cloud.Hint"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"
                                         Text="{x:Bind ViewModel.CloudAccountHint, Mode=OneWay}" TextWrapping="Wrap" />
+                                    <StackPanel Spacing="4" HorizontalAlignment="Left"
+                                        Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.HasStoreQualification), Mode=OneWay}">
+                                        <Button x:Uid="SettingsCloudStoreRestore" AutomationProperties.AutomationId="Todo.Settings.Cloud.Store.Restore"
+                                            Command="{x:Bind ViewModel.RestoreCloudStoreCommand, Mode=OneTime}" />
+                                        <Button x:Uid="SettingsCloudStoreSubscribe" AutomationProperties.AutomationId="Todo.Settings.Cloud.Store.Subscribe"
+                                            Command="{x:Bind ViewModel.SubscribeCloudStoreCommand, Mode=OneTime}" />
+                                        <HyperlinkButton x:Uid="SettingsCloudStoreManage" AutomationProperties.AutomationId="Todo.Settings.Cloud.Store.Manage"
+                                            NavigateUri="https://account.microsoft.com/services" />
+                                    </StackPanel>
                                 </StackPanel>
                             </settings:SettingsCard.Description>
                             <Grid Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.HasCloudRegistration), Mode=OneWay}">

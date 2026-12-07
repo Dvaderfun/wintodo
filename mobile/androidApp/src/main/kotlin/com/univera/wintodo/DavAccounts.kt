@@ -11,14 +11,15 @@ import java.net.URISyntaxException
 internal fun openDavClient(login: DavLogin) = AndroidDavClient(login.endpoint,login.username,login.password,managed = login.managedDevice != null)
 
 internal data class AccountEntry(val id: String, val endpoint: String, val host: String, val username: String, val lists: List<DavBinding>,
-    val managed: Boolean = false)
+    val managed: Boolean = false, val paused: Boolean = false)
 internal data class TaskConflict(val accountId: String, val list: DavBinding, val item: DavConflict)
 internal data class DavSkippedList(val accountId: String, val list: DavBinding, val count: Int)
 
 /** Owned by the activity's ViewModel. Remote I/O never locks the task editor. */
 internal class DavAccounts(private val repo: TaskRepository, private val vault: DavAccountVault,
     private val scope: CoroutineScope, private val schedule: (Boolean) -> Unit, private val changed: () -> Unit,
-    private val open: (DavLogin) -> AndroidDavClient = ::openDavClient) {
+    private val registeredDavEndpoint: String? = cloudRegistration?.davEndpoint,
+    private val openClient: (DavLogin) -> AndroidDavClient = ::openDavClient) {
     var entries by mutableStateOf(emptyList<AccountEntry>()); private set
     var ready by mutableStateOf(false); private set
     var working by mutableStateOf(false); private set
@@ -44,14 +45,22 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
     private suspend fun readVault() = withContext(Dispatchers.IO) { vault.read() }
     private suspend fun logins() = davAccountChanges.withLock { readVault() }
     private suspend fun save(logins: List<DavLogin>) = withContext(Dispatchers.IO) { vault.write(logins) }
+    private fun open(login: DavLogin): AndroidDavClient {
+        if (!login.canSyncWith(registeredDavEndpoint)) throw DavRegistrationUnavailable()
+        return openClient(login)
+    }
     private suspend fun reloadLocked() {
         // A locked, corrupt or temporarily unreadable vault throws before touching any binding.
         val accounts = readVault()
         val detached = repo.detachDavAccountsMissingFromVault(accounts.mapTo(mutableSetOf()) { it.id })
-        entries = accounts.map { AccountEntry(it.id, it.endpoint, it.host, it.username, repo.davCollections(it.id), it.managedDevice != null) }
+        entries = accounts.map {
+            AccountEntry(it.id, it.endpoint, it.host, it.username, repo.davCollections(it.id),
+                it.managedDevice != null, paused = !it.canSyncWith(registeredDavEndpoint))
+        }
         ready = true
-        if (entries.none { it.lists.isNotEmpty() }) lastSync = 0
-        schedule(entries.any { it.lists.isNotEmpty() })
+        val hasSyncableLists = entries.any { !it.paused && it.lists.isNotEmpty() }
+        if (!hasSyncableLists) lastSync = 0
+        schedule(hasSyncableLists)
         if (detached) changed()
     }
     private val engine = DavSync(repo)
@@ -74,7 +83,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
         operation { davAccountChanges.withLock { reloadLocked() }; if (entries.isNotEmpty() && draft == null) syncEntries(entries) }
     }
     fun queueSync() {
-        if (entries.isEmpty()) return
+        if (entries.none { !it.paused && it.lists.isNotEmpty() }) return
         scheduled?.cancel()
         scheduled = scope.launch {
             delay(1800)
@@ -83,16 +92,19 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
     }
     fun syncNow() { if (entries.isNotEmpty()) operation { syncEntries(entries) } }
     private suspend fun syncEntries(targets: List<AccountEntry>) {
-        if (targets.none { it.lists.isNotEmpty() }) return
+        if (targets.none { !it.paused && it.lists.isNotEmpty() }) return
         val keys = logins().associateBy { it.id }
         val issues = conflicts.toMutableList()
         val skipped = skippedLists.toMutableList()
         var error = 0
         var reloadBoard = false
+        var attempted = false
         try {
             for (account in targets) {
                 val login = keys[account.id] ?: continue
-                syncAccountLists(repo, login, account.lists, open) { list, result, failure ->
+                if (account.lists.isEmpty() || !login.canSyncWith(registeredDavEndpoint)) continue
+                attempted = true
+                syncAccountLists(repo, login, account.lists, ::open) { list, result, failure ->
                     if (result != null) {
                         if (result.downloaded > 0) reloadBoard = true
                         issues.removeAll { it.list.listId == list.listId }
@@ -114,7 +126,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
                 skipped.isNotEmpty() -> R.string.dav_some_unsupported
                 else -> R.string.dav_synced
             }
-            if (error == 0) lastSync = System.currentTimeMillis()
+            if (attempted && error == 0) lastSync = System.currentTimeMillis()
         } finally { if (reloadBoard) changed() }
     }
     fun clearDiscovery() {
@@ -276,6 +288,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
         syncEntries(entries.filter { it.id == login.id })
     }
     private fun errorLabel(e: Exception): Int = when (e) {
+        is DavRegistrationUnavailable -> R.string.dav_cloud_registration_unavailable
         is DavFailure -> when (e.kind) {
             DavFailureKind.INVALID_ADDRESS -> R.string.dav_input_error
             DavFailureKind.AUTHENTICATION -> R.string.dav_auth_error
@@ -292,3 +305,5 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
         else -> R.string.dav_store_error
     }
 }
+
+private class DavRegistrationUnavailable : Exception()

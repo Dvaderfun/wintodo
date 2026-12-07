@@ -1,19 +1,18 @@
 # ADR-031 — Use the Microsoft Store for Windows Cloud subscriptions
 
-- **Status:** proposed; owner acknowledgement required before changing the Windows API rule or adding the adapter.
+- **Status:** accepted; customer checkout remains disabled pending Store qualification.
 - **Date:** 2026-12-01
 - **Supersedes:** nothing; extends the hosted-service boundary in [ADR-028](ADR-028-client-repository-topology.md).
-- **Owner acknowledgement:** pending.
+- **Owner acknowledgement:** 2026-12-07, conditioned on following Microsoft’s recommended practice. Microsoft recommends `Windows.Services.Store` for new purchases, documents subscription SKUs and purchase ID keys, and requires the owning desktop window for Store UI. The references below address that condition.
 
 ## Context
 
 [Wintodo Cloud](../plans/safe-sync.md) calls for native monthly and annual
 subscriptions. Microsoft documents subscription add-ons through
 `Windows.Services.Store.StoreContext`. The repository's Windows API rule
-currently permits only notifications and PasswordVault among UWP-era APIs.
-There is no approved Windows purchase path under that rule.
+previously permitted only notifications and PasswordVault among UWP-era APIs.
 
-## Proposed decision
+## Decision
 
 Allow **only the `Windows.Services.Store` APIs required by the Windows app's
 Wintodo Cloud billing adapter** to read its subscription add-ons and localized
@@ -49,15 +48,14 @@ cancelled and incomplete purchase, repeated restore, renewal, cancellation at
 term, expiry and refund. Prove that a second device sees the verified term and
 that another Cloud account cannot claim it. Build both Native AOT targets and
 exercise the packaged Windows adapter with a store-associated test installation
-before enabling purchases. This proposal does not assert a successful purchase
-or authorize creating products.
+before enabling customer purchases. This decision does not assert a successful
+purchase or authorize publishing products.
 
 ## Alternatives considered
 
 A web checkout does not meet the native purchase requirement. Granting Cloud
 access from a local Store license does not independently establish ownership
-or revocation across devices. Leaving Windows purchases unavailable preserves
-the current hard rule and is the fallback until the owner accepts the exception.
+or revocation across devices. Public checkout stays closed until qualification is complete.
 
 ## Microsoft references
 

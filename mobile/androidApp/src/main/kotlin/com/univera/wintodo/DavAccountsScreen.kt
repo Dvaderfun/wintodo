@@ -40,7 +40,7 @@ private enum class AccountPage { Overview, Choose, Cloud, Custom, EditCloud, Edi
 @Composable
 internal fun DavAccountsScreen(dav: DavAccounts, back: () -> Unit) {
     var page by rememberSaveable { mutableStateOf(AccountPage.Overview) }
-    var managedOwner by rememberSaveable { mutableStateOf<String?>(null) }
+    var managedAccount by rememberSaveable { mutableStateOf<String?>(null) }
     var server by rememberSaveable { mutableStateOf("") }
     var user by rememberSaveable { mutableStateOf("") }
     // Never put an app password into an Activity saved-state bundle.
@@ -50,8 +50,9 @@ internal fun DavAccountsScreen(dav: DavAccounts, back: () -> Unit) {
     var review by remember { mutableStateOf<TaskConflict?>(null) }
     val found = dav.found
     val current = if (page == AccountPage.Overview && dav.ready && dav.entries.isEmpty()) AccountPage.Choose else page
-    val cloud = if (managedSyncAvailable && current in setOf(AccountPage.Cloud,AccountPage.EditCloud))
-        rememberManagedCloudController(if (current == AccountPage.EditCloud) checkNotNull(managedOwner) else null) else null
+    val managedEntry = dav.entries.singleOrNull { it.id == managedAccount && it.managed && !it.paused }
+    val cloud = if (managedSyncAvailable && (current == AccountPage.Cloud || (current == AccountPage.EditCloud && managedEntry != null)))
+        rememberManagedCloudController(if (current == AccountPage.EditCloud) managedEntry?.username else null) else null
     fun navigate(next: AccountPage) {
         clearPassword(); dav.clearDiscovery(); dav.clearMessage(); page = next
     }
@@ -92,7 +93,7 @@ internal fun DavAccountsScreen(dav: DavAccounts, back: () -> Unit) {
                     var empty by remember(found) { mutableStateOf(false) }
                     var reviewingUpload by remember(found) { mutableStateOf(false) }
                     val uploads = dav.publishable.filter { it.id in publish }
-                    val where = if (dav.managedTarget) stringResource(R.string.dav_cloud_owner,dav.targetUser.takeLast(8))
+                    val where = if (dav.managedTarget) stringResource(R.string.dav_cloud_owner,dav.targetUser.takeLast(8),dav.targetHost)
                         else stringResource(R.string.dav_account_destination,dav.targetUser,dav.targetHost)
                     val nameCounts = remember(found) { found.groupingBy { it.name }.eachCount() }
                     Text(stringResource(R.string.dav_choose_hint), style = MaterialTheme.typography.bodyMedium)
@@ -181,7 +182,7 @@ internal fun DavAccountsScreen(dav: DavAccounts, back: () -> Unit) {
                     }
                 }
                 else -> {
-                    val count = dav.entries.sumOf { it.lists.size }
+                    val count = dav.entries.filterNot { it.paused }.sumOf { it.lists.size }
                     SyncStatusCard(if (count == 0) stringResource(R.string.dav_no_links) else pluralStringResource(R.plurals.settings_synced_lists,count,count),
                         stringResource(if (count == 0) R.string.dav_no_links_hint else R.string.dav_manage_hint)) {
                         if (count > 0) {
@@ -196,18 +197,20 @@ internal fun DavAccountsScreen(dav: DavAccounts, back: () -> Unit) {
                         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(if (entry.managed) stringResource(R.string.dav_cloud_name) else entry.username, style = MaterialTheme.typography.titleMedium)
-                                Text(if (entry.managed) stringResource(R.string.dav_cloud_owner,entry.username.takeLast(8))
+                                Text(if (entry.managed) stringResource(R.string.dav_cloud_owner,entry.username.takeLast(8),entry.host)
                                     else entry.host, style = MaterialTheme.typography.bodyMedium)
+                                if (entry.paused) Text(stringResource(R.string.dav_cloud_registration_unavailable),
+                                    style = MaterialTheme.typography.bodyMedium)
                                 if (entry.lists.isEmpty()) Text(stringResource(R.string.dav_no_linked_account_lists), style = MaterialTheme.typography.bodyMedium)
                                 else {
                                     Text(stringResource(R.string.dav_connected_lists), Modifier.semantics { heading() }, style = MaterialTheme.typography.labelLarge)
                                     Text(entry.lists.joinToString("\n") { it.name }, style = MaterialTheme.typography.bodyMedium)
                                 }
-                                OutlinedButton(onClick = { dav.clearMessage(); dav.chooseMore(entry.id) }, enabled = !dav.working) {
+                                OutlinedButton(onClick = { dav.clearMessage(); dav.chooseMore(entry.id) }, enabled = !dav.working && !entry.paused) {
                                     Text(stringResource(if (entry.lists.isEmpty()) R.string.dav_choose_lists else R.string.dav_choose_more_lists))
                                 }
-                                if (entry.managed) TextButton(onClick = { managedOwner = entry.username; navigate(AccountPage.EditCloud) },
-                                    enabled = !dav.working) { Text(stringResource(R.string.cloud_check_again)) }
+                                if (entry.managed) TextButton(onClick = { managedAccount = entry.id; navigate(AccountPage.EditCloud) },
+                                    enabled = !dav.working && !entry.paused) { Text(stringResource(R.string.cloud_check_again)) }
                                 else TextButton(onClick = {
                                     server = entry.endpoint; user = entry.username; navigate(AccountPage.EditCustom)
                                 }, enabled = !dav.working) { Text(stringResource(R.string.dav_update_login)) }

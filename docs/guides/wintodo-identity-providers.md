@@ -8,15 +8,15 @@ matching email is not proof of access to a Wintodo account.
 
 ## Register the native clients
 
-Use a publisher-supplied HTTPS service origin and the public client ID for each
-app variant. The provider's web callback belongs to the account service. The
+Both distributed DEV apps verify the production HTTPS service and their own
+public client ID before packaging. The provider's web callback belongs to the account service. The
 return from that service to a native app is separate:
 
 | Client | Native return |
 | --- | --- |
 | Windows | Loopback HTTP on the port chosen by the app |
-| Android Release | com.univera.wintodo://oauth/cloud |
-| Android Debug | com.univera.wintodo.debug://oauth/cloud |
+| Android DEV | com.univera.wintodo.debug://oauth/cloud |
+| Android Release (future; currently disabled) | com.univera.wintodo://oauth/cloud |
 
 The direct flow uses the CloudSync.Access scope and requires S256 PKCE.
 Use the exact return for the distributed Android variant. Keep provider secrets

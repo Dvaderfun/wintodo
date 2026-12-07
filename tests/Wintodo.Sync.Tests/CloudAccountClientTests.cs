@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Wintodo.Sync.Cloud;
 
 namespace Wintodo.Sync.Tests;
@@ -74,12 +75,46 @@ public sealed class CloudAccountClientTests
         Assert.Equal(2, handler.Calls);
     }
 
+    [Fact]
+    public async Task StoreRestoreUsesTheSignedInOwnerAndOnlyAcceptsTheServersVerifiedStatus()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var handler = new Handler();
+        using var api = new CloudAccountClient(new Uri("https://cloud.example/"), handler);
+        const string ticketJson = """{"account_id":"acc_0123456789abcdef0123456789abcdef","service_ticket":"synthetic-ticket","monthly_product_id":"9N0000000001","annual_product_id":"9N0000000002"}""";
+        handler.Next(HttpMethod.Get, "/v1/account/billing/microsoft/ticket", HttpStatusCode.OK, ticketJson);
+        var ticket = await api.GetMicrosoftStoreTicketAsync(Account, Token, ct);
+        Assert.Equal(Account, ticket.AccountId);
+        Assert.DoesNotContain(ticket.ServiceTicket, ticket.ToString());
+        handler.ExpectedStoreKey = "synthetic-purchase-key";
+        handler.Next(HttpMethod.Post, "/v1/account/billing/microsoft", HttpStatusCode.OK,
+            $$"""{"account_id":"{{Account}}","state":"expired"}""");
+        var status = await api.VerifyMicrosoftStorePurchaseAsync(Account, Token, handler.ExpectedStoreKey, ct);
+        Assert.Equal(CloudAccessState.Expired, status.State);
+        Assert.Null(status.AccessUntil);
+        handler.Next(HttpMethod.Post, "/v1/account/billing/microsoft", HttpStatusCode.OK,
+            """{"account_id":"acc_11111111111111111111111111111111","state":"paid_active","access_until":"2027-01-01T00:00:00Z"}""");
+        await Assert.ThrowsAsync<InvalidDataException>(() => api.VerifyMicrosoftStorePurchaseAsync(Account, Token, handler.ExpectedStoreKey, ct));
+    }
+
+    [Fact]
+    public async Task StoreTicketForAnotherOwnerCannotBeUsedToRequestAPurchaseKey()
+    {
+        using var handler = new Handler();
+        using var api = new CloudAccountClient(new Uri("https://cloud.example/"), handler);
+        handler.Next(HttpMethod.Get, "/v1/account/billing/microsoft/ticket", HttpStatusCode.OK,
+            """{"account_id":"acc_11111111111111111111111111111111","service_ticket":"synthetic-ticket","monthly_product_id":"9N0000000001","annual_product_id":"9N0000000002"}""");
+        await Assert.ThrowsAsync<InvalidDataException>(() => api.GetMicrosoftStoreTicketAsync(Account, Token, TestContext.Current.CancellationToken));
+        Assert.Equal(1, handler.Calls);
+    }
+
     private sealed class Handler : HttpMessageHandler
     {
         private (HttpMethod Method, string Path, HttpStatusCode Code, string Json)? _next;
         internal int Calls { get; private set; }
+        internal string? ExpectedStoreKey { get; set; }
         internal void Next(HttpMethod method, string path, HttpStatusCode code, string json) => _next = (method, path, code, json);
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var item = _next ?? throw new InvalidOperationException("Unexpected network request.");
             _next = null;
@@ -88,10 +123,17 @@ public sealed class CloudAccountClientTests
             Assert.Equal("https://cloud.example" + item.Path, request.RequestUri!.AbsoluteUri);
             Assert.Equal("Bearer", request.Headers.Authorization!.Scheme);
             Assert.Equal(Token, request.Headers.Authorization.Parameter);
-            Assert.Null(request.Content);
+            if (ExpectedStoreKey is null) Assert.Null(request.Content);
+            else
+            {
+                Assert.Equal("application/json", request.Content!.Headers.ContentType!.MediaType);
+                using var payload = JsonDocument.Parse(await request.Content.ReadAsByteArrayAsync(ct));
+                Assert.Equal(ExpectedStoreKey, payload.RootElement.GetProperty("customer_id").GetString());
+                Assert.Single(payload.RootElement.EnumerateObject());
+            }
             var result = new HttpResponseMessage(item.Code) { Content = new StringContent(item.Json, Encoding.UTF8, "application/json") };
             if (item.Code == HttpStatusCode.TemporaryRedirect) result.Headers.Location = new Uri("https://other.example/");
-            return Task.FromResult(result);
+            return result;
         }
     }
 }

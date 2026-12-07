@@ -45,7 +45,25 @@ Use the [Windows–Android handoff](../../mobile/tools/caldav-gate/README.md) on
 3. **Native subscriptions, one store at a time.** Start with the Windows [Store API decision](../adr/ADR-031-native-windows-cloud-billing.md). Link the store's test products to the private service; buy monthly and annual, restore, cancel, renew and refund. Repeat for Google Play and Apple before enabling each store. A paid user who signs in elsewhere must receive the existing entitlement without repurchasing. Publish retention, export and deletion terms before taking money.
 4. **Qualify each additional client.** Bring iOS from file exchange to network sync, then test on Apple hardware. Apply the same first-connection and recovery cases before exposing Cloud. Keep platform availability and attachment support explicit in user-facing claims.
 
+**Billing delivery:** The [Windows qualification build](../guides/windows-store-qualification.md)
+uses the Microsoft Store for localized prices and purchase confirmation. It
+checks for an existing verified subscription before offering to buy, and
+Restore never requests a charge. Only the server can grant access to the
+signed-in Cloud account. Ordinary Store
+and DEV packages keep checkout disabled while the publisher registration,
+Store products and full lifecycle tests are outstanding. See [ADR-031](../adr/ADR-031-native-windows-cloud-billing.md).
+
 ## Implementation evidence
+
+### Large-library restart and recovery — 2026-12-07
+
+In disposable fixtures, both client libraries converged after restart and
+restored the same account. A Windows publisher, a fresh Windows reader, and
+fresh and returning Android readers preserved all 359 task and step UIDs.
+The unselected list stayed private. These tests used synthetic data and did
+not qualify the installed apps against the hosted service. Android retains
+its session download budget for custom servers. Managed clients can follow
+continuation pages without an overall library size limit.
 
 ### SQL library quotas removed — 2026-12-04
 

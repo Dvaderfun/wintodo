@@ -114,7 +114,9 @@ class DavRefreshJobTest {
         val repo = TaskRepository(directory.root.resolve("phone.sqlite").path)
         val privateTask = repo.createTask(TaskViews.all, "Only on this phone").activeIn(TaskViews.all).single()
         val vault = DavAccountVault(ctx)
-        val accounts = DavAccounts(repo, vault, this, {}, {}) { throw DavFailure(DavFailureKind.NETWORK) }
+        val accounts = DavAccounts(repo, vault, this, {}, {}, registeredDavEndpoint = "https://example.invalid/dav/") {
+            throw DavFailure(DavFailureKind.NETWORK)
+        }
         accounts.foreground()
         withTimeout(10_000) { while (accounts.working) delay(10) }
         assertTrue(accounts.ready && accounts.entries.isEmpty())
@@ -148,5 +150,34 @@ class DavRefreshJobTest {
         assertFalse(accounts.ready)
         assertTrue(accounts.message != 0)
         assertEquals(setOf(list), repo.load().syncedListIds)
+    }
+
+    @Test fun switchingCloudHostsPausesTheOldAccountWithoutDroppingItsLocalEdits() = runBlocking {
+        val (ctx, _) = isolated()
+        val repo = TaskRepository(directory.root.resolve("switch.sqlite").path)
+        val staging = DavLogin.fromInput("https://stage.example/dav/", "acc_" + "1".repeat(32),
+            "fixture-only", "dev_" + "2".repeat(32))
+        val list = repo.bindDavCollection(staging.id, staging.endpoint + "tasks/", "Staging tasks")
+        val queued = repo.createTask(list, "Queued offline").activeIn(list).single()
+        val vault = DavAccountVault(ctx)
+        vault.write(listOf(staging))
+        var opened = false
+        var scheduled = true
+        val accounts = DavAccounts(repo, vault, this, { scheduled = it }, {},
+            registeredDavEndpoint = "https://prod.example/dav/") {
+            opened = true
+            error("The staging client must not open")
+        }
+        accounts.foreground()
+        withTimeout(10_000) { while (accounts.working) delay(10) }
+        assertFalse(opened)
+        assertFalse(scheduled)
+        assertEquals(0L, accounts.lastSync)
+        val account = accounts.entries.single()
+        assertTrue(account.paused)
+        assertEquals(staging.id, account.id)
+        assertEquals(list, account.lists.single().listId)
+        assertEquals(staging.id, vault.read().single().id)
+        assertEquals(queued.id, repo.load().activeIn(list).single().id)
     }
 }

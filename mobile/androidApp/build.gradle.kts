@@ -6,6 +6,32 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Only Debug packages may carry a publisher or a disposable test registration.
+val cloudKeys = listOf("Issuer", "ClientId", "Scope", "Origin")
+val debugCloud = cloudKeys.associateWith { providers.gradleProperty("wintodoCloud$it").orNull.orEmpty() }
+val syncGate = providers.gradleProperty("wintodoDeviceSyncGate").orNull == "true"
+val cloudConfigured = debugCloud.getValue("Issuer").isNotEmpty()
+require(debugCloud.values.all { it.isEmpty() } || debugCloud.values.all { it.isNotBlank() }) {
+    "Configure all four wintodoCloud registration properties together"
+}
+if (cloudConfigured) {
+    require(debugCloud.getValue("ClientId").length <= 256 && debugCloud.getValue("Scope").length <= 512)
+    for (key in listOf("Issuer", "Origin")) {
+        val endpoint = URI(debugCloud.getValue(key))
+        require(endpoint.scheme == "https" && !endpoint.host.isNullOrEmpty() && endpoint.userInfo == null &&
+            endpoint.query == null && endpoint.fragment == null && (key != "Origin" || endpoint.path in setOf("", "/"))) {
+            "wintodoCloud$key must be a trusted HTTPS URL; Origin has no path"
+        }
+    }
+    if (!syncGate) {
+        require(debugCloud == mapOf("Issuer" to "https://wintodo.univera.app", "Origin" to "https://wintodo.univera.app",
+            "ClientId" to "wintodo-production-android", "Scope" to "CloudSync.Access")) {
+            "The Android DEV identity requires the production Cloud registration. Use the isolated sync gate for fixtures."
+        }
+    }
+}
+require(debugCloud.values.all { value -> value.all { it.code in 33..126 && it !in "\"\\$" } })
+
 android {
     namespace = "com.univera.wintodo"
     compileSdk {
@@ -21,27 +47,9 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Publisher registration consists of public identifiers, never passwords or tokens. Reject
-        // partial configuration and quotes/control characters before generating constants.
-        val keys = listOf("Issuer", "ClientId", "Scope", "Origin")
-        val cloud = keys.associateWith { providers.gradleProperty("wintodoCloud$it").orNull.orEmpty() }
-        require(cloud.values.all { it.isEmpty() } || cloud.values.all { it.isNotBlank() }) {
-            "Configure all four wintodoCloud registration properties together"
-        }
-        if (cloud.getValue("Issuer").isNotEmpty()) {
-            require(cloud.getValue("ClientId").length <= 256 && cloud.getValue("Scope").length <= 512)
-            for (key in listOf("Issuer","Origin")) {
-                val endpoint = URI(cloud.getValue(key))
-                require(endpoint.scheme == "https" && !endpoint.host.isNullOrEmpty() && endpoint.userInfo == null &&
-                    endpoint.query == null && endpoint.fragment == null && (key != "Origin" || endpoint.path in setOf("","/"))) {
-                    "wintodoCloud$key must be a trusted HTTPS URL; Origin has no path"
-                }
-            }
-        }
-        manifestPlaceholders["cloudSignInEnabled"] = cloud.getValue("Issuer").isNotEmpty().toString()
-        for ((key,value) in cloud) {
-            require(value.all { it.code in 33..126 && it !in "\"\\$" })
-            buildConfigField("String","CLOUD_${key.uppercase()}","\"$value\"")
+        manifestPlaceholders["cloudSignInEnabled"] = "false"
+        for (key in cloudKeys) {
+            buildConfigField("String", "CLOUD_${key.uppercase()}", "\"\"")
         }
     }
 
@@ -49,7 +57,15 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = if (providers.gradleProperty("wintodoDeviceSyncGate").orNull == "true") ".syncgate" else ".debug"
+            applicationIdSuffix = when {
+                syncGate -> ".syncgate"
+                cloudConfigured -> ".debug" // Existing installed private DEV package.
+                else -> ".local" // Unconfigured builds must not replace the DEV package.
+            }
+            manifestPlaceholders["cloudSignInEnabled"] = cloudConfigured.toString()
+            for ((key, value) in debugCloud) {
+                buildConfigField("String", "CLOUD_${key.uppercase()}", "\"$value\"")
+            }
         }
     }
     compileOptions {

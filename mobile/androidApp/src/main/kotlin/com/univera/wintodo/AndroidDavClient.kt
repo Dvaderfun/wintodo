@@ -7,6 +7,7 @@ import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -30,7 +31,7 @@ import okhttp3.Response
 
 internal class AndroidDavClient(endpoint: String, username: String, password: String, http: OkHttpClient = OkHttpClient(),
     managed: Boolean = false) : AutoCloseable {
-    private val wire = AndroidDavWire(endpoint, username, password, http)
+    private val wire = AndroidDavWire(endpoint, username, password, http, managed)
     private val protocol = DavProtocol(wire,if (managed) username else null)
     suspend fun verifyManagedHome() = withContext(Dispatchers.IO) { protocol.verifyManagedHome() }
     suspend fun discover() = withContext(Dispatchers.IO) { protocol.discover() }
@@ -41,10 +42,14 @@ internal class AndroidDavClient(endpoint: String, username: String, password: St
 }
 
 private const val maxBody = 4L * 1024 * 1024
+private const val maxCustomSessionDownload = 64L * 1024 * 1024
 private fun invalid(): Nothing = throw DavFailure(DavFailureKind.INVALID_ADDRESS)
 private fun malformed(): Nothing = throw DavFailure(DavFailureKind.PROTOCOL)
 
-private class AndroidDavWire(address: String, username: String, password: String, source: OkHttpClient) : DavWire {
+private class AndroidDavWire(address: String, username: String, password: String, source: OkHttpClient, managed: Boolean) : DavWire {
+    // Keep the existing download budget for user-configured servers. Managed
+    // Cloud listings are paged and keep only the per-response byte limit.
+    private val customDownloaded = if (managed) null else AtomicLong()
     private val origin = checked(address.trim().toHttpUrlOrNull() ?: invalid())
     override val endpoint = origin.toString()
     private val authorization = if (username.isBlank() || ':' in username || password.isEmpty() ||
@@ -135,8 +140,12 @@ private class AndroidDavWire(address: String, username: String, password: String
                         // after transparent HTTP decompression, including when there was no Content-Length.
                         val data = if (response.isSuccessful) {
                             val source = response.body.source()
-                            if (response.body.contentLength() > maxBody || source.request(maxBody + 1)) malformed()
-                            source.readByteArray().decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
+                            val limit = customDownloaded?.let { minOf(maxBody, maxCustomSessionDownload - it.get()) } ?: maxBody
+                            if (limit < 0 || response.body.contentLength() > limit || source.request(limit + 1)) malformed()
+                            val bytes = source.readByteArray()
+                            if (customDownloaded != null && customDownloaded.addAndGet(bytes.size.toLong()) > maxCustomSessionDownload)
+                                malformed()
+                            bytes.decodeToString(throwOnInvalidSequence = true).removePrefix("\uFEFF")
                         } else ""
                         val cursors = if (response.code == 207 && request.header("Wintodo-DAV-Paging") == "1")
                             response.headers("Wintodo-DAV-Next") else emptyList()

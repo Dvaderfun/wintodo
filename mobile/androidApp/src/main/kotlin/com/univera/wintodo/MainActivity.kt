@@ -303,7 +303,9 @@ internal fun Organizer(model: TasksViewModel, reminderTarget: String?, consumed:
                 }
                 entry<Settings> { SettingsScreen(board, model, accounts = { stack.openFrom(Settings, Accounts) },
                     calendarFiles = { stack.openFrom(Settings, CalendarExchange) }, licenses = { stack.openFrom(Settings, Licenses) },
-                    accountCount = dav.entries.size.takeIf { dav.ready }, back = { stack.backFrom(Settings) }) }
+                    accountCount = dav.entries.size.takeIf { dav.ready },
+                    pausedListCount = dav.entries.filter { it.paused }.sumOf { it.lists.size },
+                    back = { stack.backFrom(Settings) }) }
                 entry<Licenses> { LicensesScreen({ stack.backFrom(Licenses) }) { stack.openFrom(Licenses, LicenseDetail(it)) } }
                 entry<LicenseDetail> { route -> LicenseDetailScreen(route.item) { stack.backFrom(route) } }
                 entry<Accounts> { DavAccountsScreen(dav, back = { stack.backFrom(Accounts) }) }

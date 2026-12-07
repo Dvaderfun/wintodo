@@ -7,7 +7,7 @@ using System.Text.Json.Serialization.Metadata;
 namespace Wintodo.Sync.Cloud;
 
 /// <summary>The account plane of Wintodo Cloud. DAV credentials and OAuth tokens are never interchangeable.</summary>
-public sealed class CloudAccountClient : IDisposable
+public sealed partial class CloudAccountClient : IDisposable
 {
     private readonly HttpClient _http;
 
@@ -42,6 +42,11 @@ public sealed class CloudAccountClient : IDisposable
     private async Task<CloudAccess> AccessAsync(HttpMethod method, string path, string account, string token, CancellationToken ct)
     {
         CloudResponse reply = await RequestAsync(method, path, token, HttpStatusCode.OK, ct);
+        return ParseAccess(reply, account);
+    }
+
+    private static CloudAccess ParseAccess(CloudResponse reply, string account)
+    {
         CheckAccount(reply, account);
         CloudAccessState state = reply.State switch
         {
@@ -82,18 +87,19 @@ public sealed class CloudAccountClient : IDisposable
         return reply.Devices;
     }
 
-    private async Task<CloudResponse> RequestAsync(HttpMethod method, string path, string token, HttpStatusCode status, CancellationToken ct)
+    private async Task<CloudResponse> RequestAsync(HttpMethod method, string path, string token, HttpStatusCode status, CancellationToken ct,
+        HttpContent? content = null)
     {
-        using HttpResponseMessage response = await SendAsync(method, path, token, status, ct);
+        using HttpResponseMessage response = await SendAsync(method, path, token, status, ct, content);
         JsonTypeInfo<CloudResponse> json = CloudJsonContext.Default.CloudResponse;
         return JsonSerializer.Deserialize(await response.Content.ReadAsByteArrayAsync(ct), json)
             ?? throw new InvalidDataException("Invalid Cloud response.");
     }
 
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, string token, HttpStatusCode status,
-        CancellationToken ct)
+        CancellationToken ct, HttpContent? content = null)
     {
-        using var request = new HttpRequestMessage(method, path);
+        using var request = new HttpRequestMessage(method, path) { Content = content };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         HttpResponseMessage response = await _http.SendAsync(request, ct);
         if (response.StatusCode == status) return response;
@@ -136,6 +142,9 @@ public sealed class CloudDevice(string id, string password)
 
 internal sealed class CloudResponse
 {
+    [JsonPropertyName("service_ticket")] public string? ServiceTicket { get; set; }
+    [JsonPropertyName("monthly_product_id")] public string? MonthlyProductId { get; set; }
+    [JsonPropertyName("annual_product_id")] public string? AnnualProductId { get; set; }
     [JsonPropertyName("account_id")] public string? AccountId { get; set; }
     [JsonPropertyName("device_id")] public string? DeviceId { get; set; }
     [JsonPropertyName("password")] public string? Password { get; set; }
@@ -145,4 +154,5 @@ internal sealed class CloudResponse
 }
 
 [JsonSerializable(typeof(CloudResponse))]
+[JsonSerializable(typeof(MicrosoftStoreProof))]
 internal sealed partial class CloudJsonContext : JsonSerializerContext;

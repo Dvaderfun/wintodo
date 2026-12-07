@@ -4,12 +4,12 @@
 
 **Windows ships in the Microsoft Store.** The verified Store install is 1.0.1.0.
 The [DEV preview](guides/design-dev-preview.md) offers custom CalDAV and Cloud
-sign-in when the publisher supplies a registration. M0–M5 passed. M6–M8, M13
+sign-in through the verified production registration. M0–M5 passed. M6–M8, M13
 and the Microsoft To Do import have automated coverage; the open checks are
 below. M11 (deep subtasks) and M12 (tags and saved filters) are outside this release.
 
-**Next sync gate:** Run installed Windows and Android clients on separate
-networks and verify that publishing a selected list transfers its tasks and
+**Next Cloud gate:** Verify the production account service’s authorization metadata and native callbacks. Then use production-configured Windows and Android
+DEV builds on separate networks to verify that publishing a selected list transfers its tasks and
 steps while an unselected list stays private. Library tests passed on Radicale,
 Nextcloud and the private service. The packaged Windows UI and a Pixel phone
 were also tested separately. The [safe sync plan](plans/safe-sync.md#order-of-rollout)
@@ -24,7 +24,10 @@ is signing in on Windows and Android with the same test account and verifying
 the trial end date and task transfer on both devices. Repeat for each enabled
 provider. [Apple sign-in](guides/wintodo-identity-providers.md#when-ios-is-ready-apple-sign-in)
 is deferred to iOS. Purchase and restore have their own
-[release gates](plans/safe-sync.md#work-and-release-gates).
+[release gates](plans/safe-sync.md#work-and-release-gates). The
+[Windows Store qualification build](guides/windows-store-qualification.md)
+has native purchase and restore controls. Ordinary Store and DEV builds keep
+checkout disabled. Real store products and billing lifecycle remain unverified.
 
 A [disposable SQL and client run](plans/safe-sync.md#sql-library-quotas-removed--2026-12-04)
 passed the 358-task paged handoff without a library quota. Qualify the updated

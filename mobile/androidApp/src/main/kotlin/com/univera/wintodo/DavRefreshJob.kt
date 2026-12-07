@@ -34,6 +34,7 @@ class DavRefreshJob : JobService() {
                     if (accounts.isEmpty()) return@withContext
                     try {
                         for (login in accounts) {
+                            if (!login.canSyncWith(cloudRegistration?.davEndpoint)) continue
                             syncAccountLists(repo, login, repo.davCollections(login.id)) { _, _, failure ->
                                 if (failure is DavFailure && (failure.kind == DavFailureKind.NETWORK ||
                                         failure.kind == DavFailureKind.TEMPORARY_SERVER)) retry = true

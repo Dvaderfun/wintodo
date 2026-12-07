@@ -4,11 +4,16 @@ Use this with the [delivery plan](../plans/safe-sync.md). Cloud account access u
 
 ## Try Cloud on your phone and PC
 
+Once [restricted production is ready for the test](../PROGRESS.md#current-state),
+use production-configured Windows and Android DEV builds. Both networks need
+tester access. Changing the service origin does not transfer calendars or
+authorize using credentials from a previous origin.
+
 1. On Android, open **Settings → Accounts & sync**. On Windows, open **Settings → Synchronization**. Choose **Wintodo Cloud Sync**. If Android already shows an account, use **Add account** to connect another one.
-2. Continue in the browser. Use the same sign-in method and account on both devices. For qualification, use a designated test identity. If the browser says the request expired, close that tab, cancel the pending sign-in in Wintodo, and start again from the app.
-3. Return to Wintodo to review your access. If it offers a seven-day trial, you can decline and keep using the app offline. Signing in doesn’t start the trial.
-4. Review the lists. A list already on the server can sync to this device. To upload an existing local list, select it, check the list name and destination, and confirm. Leave a list unselected to keep it local.
-5. On the other device, sign in to the same account and open the synced list. To check the connection, add a disposable task to that list, sync, and look for it on the other device. Settings shows which lists are connected; adding an account alone doesn’t prove a task transferred.
+2. Continue in the browser with a **designated test account for an enabled provider**. Use the same sign-in method and account on both devices. If the browser says the request expired, close that tab, cancel the pending sign-in in Wintodo, and start again from the app.
+3. Return to Wintodo to review your access. Signing in doesn’t start the trial. If it offers a seven-day trial, first decline and verify that no trial started. Sign in again and explicitly start the trial for the rest of this check.
+4. Create a disposable local list with a task and a step, and another list to keep private. Select only the first list, review its name and destination, and confirm the upload. A list already on the server can sync to this device.
+5. On the other device, sign in to the same account. Check that Wintodo shows the same trial end date and the published test task and its step exactly once. The unselected list should stay private. Edit the task on the second device and check that the change arrives on the first. Settings shows which lists are connected; adding an account alone doesn’t prove a task transferred.
 
 ## Native client / service contract
 
@@ -27,7 +32,18 @@ States: `trial_available`, `trial_active`, `paid_active`, `expired`. The app mus
 
 Both apps show **Wintodo Cloud Sync** and **Custom CalDAV server** as separate options. A publisher registration enables the Cloud sign-in action. Without one, the app explains that Cloud sign-in is unavailable and custom CalDAV remains usable.
 
-Microsoft and Google sign-in use the [native client registration and two-device checklist](wintodo-identity-providers.md). Apple sign-in stays deferred until the [iOS gate](wintodo-identity-providers.md#when-ios-is-ready-apple-sign-in) is complete.
+The [Windows DEV builder](design-dev-preview.md#rebuild) and
+[Android DEV builder](../../mobile/androidApp/README.md#wintodo-cloud-sync)
+use the production route: `https://wintodo.univera.app`, using
+`wintodo-production-windows` or `wintodo-production-android`. A configured
+DEV build needs production's trusted HTTPS, OAuth discovery, account challenge
+and native callback to pass before packaging. Disposable providers use separate test layouts or Android's isolated test package. Ordinary Store
+and Android Release builds contain no Cloud registration. Provider
+consent and cross-device convergence still require the live account checks below.
+
+Use a designated test identity for each enabled provider and repeat the two-device check.
+See the [provider setup reference](wintodo-identity-providers.md). Leave Apple out
+of the customer sign-in flow until the [iOS checklist](wintodo-identity-providers.md#when-ios-is-ready-apple-sign-in) is complete.
 
 The Wintodo backend hosts the provider chooser. It verifies the Microsoft or Google sign-in using the same **web** registration for both native apps and looks up the verified provider identity in Wintodo's account database. The native app receives a short-lived opaque session from Wintodo. It never uses a provider or Microsoft Graph token to call the account API. No external customer directory is needed. An Android user signing in with Microsoft will still purchase through Google Play once purchases are available; their active subscription belongs to that Wintodo account.
 
@@ -35,21 +51,25 @@ Before configuring a build, the publisher needs:
 
 - A single HTTPS origin hosting the account endpoints above, `/dav/`, and the Wintodo sign-in endpoints. A custom DAV server alone does not provide the Cloud account or sign-in API.
 - A web registration at the service for each enabled provider. Native clients have no provider secret or provider app ID.
-- Two public client IDs configured in Wintodo's backend, one per native app. Windows returns via `http://localhost:<ephemeral-port>/`. Android returns via `com.univera.wintodo://oauth/cloud` for Release or `com.univera.wintodo.debug://oauth/cloud` for ordinary Debug. Allow only the exact Android return for the distributed variant. The native scope is the literal `CloudSync.Access`.
+- Two public client IDs configured in Wintodo's backend, one per native app. Windows returns via `http://localhost:<ephemeral-port>/`. Android DEV returns via `com.univera.wintodo.debug://oauth/cloud`. A shipping Android Cloud release would need its own registration and callback. The native scope is the literal `CloudSync.Access`.
 
 Use [Prepare-CloudRegistration.py](../../scripts/Prepare-CloudRegistration.py)
-with the issuer and public Windows client ID supplied for your test environment.
-Replace the example values before running the script:
+to check the production route used by DEV:
 
-    python scripts/Prepare-CloudRegistration.py --issuer https://cloud.example.invalid --api-origin https://cloud.example.invalid --windows-client-id windows-public-client --scope CloudSync.Access --output artifacts/WintodoCloud.json
+    python scripts/Prepare-CloudRegistration.py --production-dev windows --output artifacts/WintodoCloud.json
 
 The script checks the [OAuth authorization server metadata](https://www.rfc-editor.org/rfc/rfc8414) at `/.well-known/oauth-authorization-server` and the unauthenticated account status challenge. It requires `/authorize`, `/token`, an exact issuer match and S256 PKCE. Direct sign-in does not advertise an ID token or require a JWKS URI. An incompatible or missing document stops the check. Previously configured external brokers with a distinct issuer or a resource-qualified scope keep using their existing OpenID discovery path. Neither kind of metadata proves a successful provider login.
 
-The [current Windows Store privacy policy](../releases/PRIVACY.md) describes the existing offline/BYO release. Before distributing a build with live Cloud sign-in, publish the corresponding Cloud privacy, retention and account deletion terms.
+The [current Windows Store privacy policy](../releases/PRIVACY.md) describes the
+shipping offline/BYO release. Publish the approved Cloud retention, export and
+account deletion terms before making hosted signup public.
 
 ## Configured Windows build
 
-Build with `-p:WintodoCloudRegistrationFile=<absolute JSON file>`. The public registration is packaged in `Assets/WintodoCloud.json` with the same format Windows already consumes:
+For an isolated configured Debug layout, build with
+`-p:WintodoCloudRegistrationFile=<absolute JSON file>`. For a signed DEV
+Release package, use the DEV builder. The public registration is packaged in
+`Assets/WintodoCloud.json`:
 
 ```json
 {
@@ -61,7 +81,7 @@ Build with `-p:WintodoCloudRegistrationFile=<absolute JSON file>`. The public re
 }
 ```
 
-Run the [two-device checks](wintodo-identity-providers.md#verify-on-two-devices) before public signup. Cloud grants the seven-day trial itself; leave store introductory trials off. See [native store qualification](#native-store-qualification) before enabling purchases.
+Use the production registrations and run the [two-device check](#try-cloud-on-your-phone-and-pc) before public signup. Cloud grants the seven-day trial itself; leave store introductory trials off. See [native store qualification](#native-store-qualification) before enabling purchases.
 
 On Windows, **Sign in to Cloud** first signs in and checks existing
 access. If the browser tab closes early, **Cancel sign-in** restores both
@@ -75,7 +95,7 @@ registration, sync pauses and the connected card explains how to resume.
 Settings identifies the destination by Cloud account ID and server before
 publishing a private list. Pending edits resume after account, access, principal
 and calendar home are verified. An offline server is not a reason to
-issue a replacement password. Configured Android Debug and Release builds
+issue a replacement password. Configured Android DEV builds
 use the same account endpoints; see the [Android registration and test instructions](../../mobile/androidApp/README.md#wintodo-cloud-sync).
 
 After setup, Windows Settings shows the current sync status, Cloud access
@@ -103,18 +123,18 @@ The configured fixture uses two HTTPS loopback ports and a temporary certificate
 ## Native store qualification
 
 Before enabling a paid storefront, qualify the native purchase UI, the
-server's signed transaction verification and the full purchase lifecycle.
-The native store determines the displayed price and renewal terms. Use
-Apple StoreKit 2 verified transactions, compare the app account token to
-the authenticated Cloud account and finish only after durable delivery.
-Google Play purchase tokens and Microsoft Store collection/purchase records
-need their respective server verification, ownership binding, renewal and
-revocation paths. Store product IDs, installed builds, verified sandbox
-purchases and cross-device restores are release evidence; local entitlement
-fixtures are not.
+server's transaction verification and the full purchase lifecycle.
+Display the store's localized price and renewal terms. Windows is the first
+store being qualified. Android DEV can use the Cloud account's existing access;
+it cannot sell a Google Play subscription. Google Play still needs purchase
+token verification, ownership binding, renewal and revocation. iOS needs network
+sync first, then verified StoreKit 2 transactions bound to the signed-in Cloud
+account and finished only after durable delivery. Qualify each store on an
+installed build with its actual products and a cross-device restore.
 
-For the Windows pilot, the publisher must provide the two subscription
-add-on IDs, a store-associated package, and a service identity authorized
-for product collections and purchases in Partner Center. The [Windows API
-proposal](../adr/ADR-031-native-windows-cloud-billing.md) covers the native
-purchase UI. Do not put publisher credentials in the app. The paid storefront has not been qualified.
+For the [Windows qualification build](windows-store-qualification.md), test
+restore without a charge and handle a cancelled or interrupted purchase without
+granting access. A restricted flight is not a free purchase sandbox. Only the
+publisher can qualify the real subscription lifecycle. The [Windows API
+decision](../adr/ADR-031-native-windows-cloud-billing.md) explains the native
+purchase UI and why paid access always needs server verification.

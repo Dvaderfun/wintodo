@@ -60,15 +60,19 @@ jobs:
           adb -s "$ANDROID_SERIAL" shell input keyevent 82
           ./gradlew :androidApp:connectedDebugAndroidTest
 
-      # Compile the shipping variant with a synthetic public registration. No
-      # browser is opened, no customer account is used, and this APK is not distributed.
-      - name: Test the registered Cloud client and assemble Android Release
+      # Exercise registered Debug and ensure the same inputs do not enable Cloud in Release.
+      - name: Test registered Debug and assemble unconfigured Android Release
         env:
+          ORG_GRADLE_PROJECT_wintodoDeviceSyncGate: 'true'
           ORG_GRADLE_PROJECT_wintodoCloudIssuer: https://broker.example.invalid
           ORG_GRADLE_PROJECT_wintodoCloudOrigin: https://sync.example.invalid
           ORG_GRADLE_PROJECT_wintodoCloudClientId: synthetic-android-native
           ORG_GRADLE_PROJECT_wintodoCloudScope: api://fixture/CloudSync.Access
-        run: ./gradlew :androidApp:testDebugUnitTest :androidApp:assembleRelease
+        run: |
+          ./gradlew :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:assembleRelease
+          for field in CLOUD_ISSUER CLOUD_ORIGIN CLOUD_CLIENTID CLOUD_SCOPE; do
+            grep -F "$field = \"\";" androidApp/build/generated/source/buildConfig/release/com/univera/wintodo/BuildConfig.java
+          done
 
   handoff:
     name: Windows–Android sync on ${{ matrix.provider }}

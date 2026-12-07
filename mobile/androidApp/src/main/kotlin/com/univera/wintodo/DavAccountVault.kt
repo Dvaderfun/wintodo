@@ -29,6 +29,7 @@ internal class DavLogin(val endpoint: String, val username: String, val password
     val id: String = MessageDigest.getInstance("SHA-256")
         .digest((endpoint + "\u0000" + username).toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     val host: String get() = URI(endpoint).authority
+    fun canSyncWith(registeredDavEndpoint: String?) = managedDevice == null || endpoint == registeredDavEndpoint
 
     companion object {
         fun fromInput(server: String, user: String, password: String, device: String? = null): DavLogin {

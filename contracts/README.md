@@ -55,6 +55,10 @@ A failed continuation, mismatched marker or stale cursor leaves the old
 checkpoint intact. A server may ignore the paging request and return an
 ordinary, complete CalDAV response.
 
+Android charges response bytes, including listing metadata, against its
+existing 64 MiB session budget for custom servers. That aggregate receive
+budget does not apply to managed Cloud; the per-response limit still applies.
+
 ## A first case on two devices
 
 Connecting an account discovers its task calendars. A private list with the

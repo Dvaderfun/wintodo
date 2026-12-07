@@ -29,7 +29,7 @@ if (-not (Test-Path -LiteralPath './local.properties')) {
 
 On macOS or Linux, use `./gradlew` with the same tasks. The debug APK is at
 `androidApp/build/outputs/apk/debug/androidApp-debug.apk`, with application
-ID `com.univera.wintodo.debug`. Use a dedicated Android emulator for UI checks.
+ID `com.univera.wintodo.local` without a Cloud registration. Use a dedicated Android emulator for UI checks.
 The [list chooser](../docs/android-home-and-my-day.png) opens with My Day,
 Important, Planned, All, Completed and Tasks, followed by your personal lists
 and groups. Search is in the top right. The bottom bar keeps **New list** at
@@ -202,24 +202,34 @@ using a list for two-way edits.
 ### Wintodo Cloud Sync
 
 **Add account** offers **Wintodo Cloud Sync** and **Custom CalDAV server**.
-The Cloud option is visible in both Debug and Release. A build without a
-publisher registration explains that sign-in is unavailable and disables its
-browser callback. To enable sign-in, build the desired variant with all four public Gradle properties:
+From the repository root, build the Android DEV APK with
+`.\scripts\Build-AndroidDevPreview.ps1`. This uses the production Cloud
+registration on the existing `com.univera.wintodo.debug` app identity.
+The builder requires verified production registration and records the APK hash and
+configured target in `artifacts/cloud-dev/android/`. It does not install or
+launch the APK.
+
+The Cloud option stays visible without a registration and explains that
+sign-in is unavailable; its browser callback is disabled. Unconfigured local
+builds use `com.univera.wintodo.local`. Ordinary Release never bundles a
+DEV registration and disables the callback. For a disposable fixture, use the
+[isolated sync gate](../tools/pixel-sync/README.md) with
+`wintodoDeviceSyncGate=true` and all four public Gradle properties:
 `wintodoCloudIssuer` (the Wintodo account service's HTTPS origin without a trailing slash),
 `wintodoCloudClientId` (the Android public client ID configured on that server),
 `wintodoCloudScope` (the literal `CloudSync.Access`) and
 `wintodoCloudOrigin` (the same HTTPS origin serving `/v1/account` and `/dav/`).
-The service must permit the exact redirect for that variant:
-`com.univera.wintodo://oauth/cloud` for Release,
-`com.univera.wintodo.debug://oauth/cloud` for Debug (the isolated test uses
-`com.univera.wintodo.syncgate://oauth/cloud`). Android fetches
+The service must permit the exact DEV redirect
+`com.univera.wintodo.debug://oauth/cloud`. The isolated test uses
+`com.univera.wintodo.syncgate://oauth/cloud`. A future shipping Cloud release
+will need its own public registration and callback. Android fetches
 `/.well-known/oauth-authorization-server` and checks the issuer, endpoints
 and public client code flow with S256 PKCE. It never receives an upstream
 provider token or secret. Legacy brokers with a distinct issuer or a
 resource-qualified scope use their configured OpenID discovery path.
 
 **Wintodo Cloud Sync → Continue in browser** opens the publisher’s sign-in page.
-The browser shows the sign-in providers enabled for the configured service. Apple sign-in is [deferred until iOS is ready](../../docs/guides/wintodo-identity-providers.md#when-ios-is-ready-apple-sign-in).
+The production account service provides the sign-in methods shown in the browser. Apple sign-in is [deferred until iOS is ready](../../docs/guides/wintodo-identity-providers.md#when-ios-is-ready-apple-sign-in).
 Sign in with the same provider and account you used on your other device.
 If the browser reports that the request expired, return to Wintodo, choose
 **Cancel sign-in** if it is still waiting, then **Continue in browser** to
@@ -235,12 +245,17 @@ Before saving a device password or listing
 calendars, Android checks that the hosted service reports the signed-in account
 as both the principal and calendar home. It stops if either belongs to a different
 account. Existing private lists require explicit
-upload consent. On a brand-new organizer, the built-in Tasks list connects to
+upload consent; the confirmation names the account and server. On a brand-new organizer, the built-in Tasks list connects to
 the managed account's canonical Tasks calendar, so future quick captures sync
 without creating a second Tasks list. An edited, populated or previously linked
 organizer always gets the list review. An expired account keeps local tasks and pending edits.
+If the app is updated to target another Cloud service, the old managed
+connection pauses. Android keeps its lists, pending edits and device credential
+for the original service. Sign in to the new service as a separate account;
+nothing uploads from the old connection. Reinstalling a build for the original
+service can resume it if its access and device credential are still valid.
 
-Cloud unit tests exercise the code shared by Debug and Release: PKCE, trial
+Cloud unit tests exercise PKCE, trial
 and paid access, credential reuse, expiry and revocation against a disposable
 HTTPS issuer/API. The isolated Pixel gate checks both chooser paths and the
 browser intent. With a configured test build it also checks Android returning

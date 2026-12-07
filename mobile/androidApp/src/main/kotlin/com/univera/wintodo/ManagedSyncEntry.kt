@@ -111,7 +111,7 @@ internal class ManagedCloudViewModel(val expectedOwner: String?) : ViewModel() {
     }
 }
 
-internal val managedSyncAvailable get() = BuildConfig.CLOUD_ISSUER.isNotEmpty()
+internal val managedSyncAvailable get() = cloudRegistration != null
 
 /** Stays with the Cloud route through rotation and list review. Leaving the route ends the account session. */
 @Composable internal fun rememberManagedCloudController(expectedOwner: String?): ManagedCloudViewModel {
@@ -125,12 +125,12 @@ internal val managedSyncAvailable get() = BuildConfig.CLOUD_ISSUER.isNotEmpty()
 }
 
 @Composable internal fun ManagedSyncEntry(dav: DavAccounts, control: ManagedCloudViewModel?, done: () -> Unit) {
-    if (control == null) {
+    val registration = cloudRegistration
+    if (control == null || registration == null) {
         Text(stringResource(R.string.cloud_unavailable),style = MaterialTheme.typography.bodyLarge)
         return
     }
-    val api = remember { CloudPilotApi(CloudPilotConfig(BuildConfig.CLOUD_ISSUER,BuildConfig.CLOUD_CLIENTID,
-        BuildConfig.CLOUD_SCOPE,BuildConfig.CLOUD_ORIGIN)) }
+    val api = remember(registration) { CloudPilotApi(registration) }
     val context = LocalContext.current
     ConfiguredCloudAccount(dav,api,control,done) { context.startActivity(it) }
 }
@@ -141,7 +141,9 @@ internal val managedSyncAvailable get() = BuildConfig.CLOUD_ISSUER.isNotEmpty()
     val status = control.status
     val access = status?.access
     val active = access == CloudAccess.TRIAL_ACTIVE || access == CloudAccess.PAID_ACTIVE
-    val connected = dav.entries.firstOrNull { it.managed && it.username == status?.account }?.lists.orEmpty()
+    val connected = dav.entries.firstOrNull {
+        it.managed && it.endpoint == api.config.davEndpoint && it.username == status?.account
+    }?.lists.orEmpty()
     val until = status?.until?.let { DateFormat.getDateTimeInstance().format(Date.from(it)) }.orEmpty()
     val enabled = !control.busy && !dav.working
     val signIn = { control.signIn(api,dav) { address -> openBrowser(
@@ -163,7 +165,8 @@ internal val managedSyncAvailable get() = BuildConfig.CLOUD_ISSUER.isNotEmpty()
         }
         SyncStatusCard(stringResource(title), stringResource(detail,until), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
             val owner = status?.account ?: control.expectedOwner
-            if (owner != null) Text(stringResource(R.string.dav_cloud_owner,owner.takeLast(8)), style = MaterialTheme.typography.labelLarge)
+            if (owner != null) Text(stringResource(R.string.dav_cloud_owner,owner.takeLast(8),api.config.service.host),
+                style = MaterialTheme.typography.labelLarge)
             if (active && connected.isNotEmpty()) Text(pluralStringResource(R.plurals.settings_synced_lists,connected.size,connected.size))
         }
         if (control.busy) LinearProgressIndicator(Modifier.fillMaxWidth())

@@ -48,4 +48,19 @@ class DavAccountVaultTest {
         managed[0] = 1
         assertFails { DavVaultFormat.decode(managed,device) }
     }
+
+    @Test fun aProductionRegistrationCannotUseTheStagingCredentialForTheSameOwner() {
+        val owner = "acc_" + "1".repeat(32)
+        val device = "dev_" + "2".repeat(32)
+        val staging = DavLogin.fromInput("https://stage.example/dav/",owner,"fixture",device)
+        val prod = DavLogin.fromInput("https://prod.example/dav/",owner,"fixture",device)
+        val custom = DavLogin.fromInput("https://calendar.example/dav/","alice","fixture")
+        assertNotEquals(staging.id,prod.id)
+        assertFalse(staging.canSyncWith(prod.endpoint))
+        assertFalse(staging.canSyncWith(null))
+        assertTrue(staging.canSyncWith(staging.endpoint))
+        assertTrue(prod.canSyncWith(prod.endpoint))
+        assertTrue(custom.canSyncWith(prod.endpoint))
+        assertTrue(custom.canSyncWith(null))
+    }
 }

@@ -1,9 +1,12 @@
 """Prepare the Windows sign-in asset from the publisher's public broker and Cloud endpoints."""
 import argparse
+import base64
+import hashlib
 import json
 from pathlib import Path
+import secrets
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
 
@@ -75,14 +78,38 @@ def prepare(issuer, api_origin, client_id, scope, get=fetch):
             "TokenEndpoint": metadata["token_endpoint"], "ClientId": client_id, "Scope": scope}
 
 
+def prepare_production_dev(platform, get=fetch):
+    origin = "https://wintodo.univera.app"
+    callback = {"windows": "http://localhost:49152/", "android": "com.univera.wintodo.debug://oauth/cloud"}[platform]
+    client_id = f"wintodo-production-{platform}"
+    scope = "CloudSync.Access"
+    config = prepare(origin, origin, client_id, scope, get)
+    verifier = secrets.token_urlsafe(32)
+    query = urlencode({"response_type": "code", "client_id": client_id, "redirect_uri": callback,
+                       "scope": scope, "state": secrets.token_urlsafe(32), "code_challenge_method": "S256",
+                       "code_challenge": base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest())
+                                               .rstrip(b"=").decode("ascii")})
+    status, headers, _ = get(config["AuthorizationEndpoint"] + "?" + query, False)
+    if status != 200 or headers.get("Content-Type", "").split(";")[0].strip().lower() != "text/html":
+        raise ValueError("The Cloud service did not accept this DEV client and callback.")
+    return config
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("issuer", "api-origin", "windows-client-id", "scope"):
-        parser.add_argument("--" + name, required=True)
-    parser.add_argument("--output", type=Path, required=True, help="New file for WintodoCloudRegistrationFile.")
+        parser.add_argument("--" + name)
+    parser.add_argument("--production-dev", choices=("windows", "android"))
+    parser.add_argument("--output", type=Path, required=True, help="New file for the verified public registration.")
     args = parser.parse_args()
+    explicit = (args.issuer, args.api_origin, args.windows_client_id, args.scope)
+    if args.production_dev:
+        if any(value is not None for value in explicit):
+            parser.error("Use --production-dev without manual registration options.")
+    elif not all(explicit):
+        parser.error("Use either --production-dev or all four manual registration options.")
     try:
-        config = prepare(args.issuer, args.api_origin, args.windows_client_id, args.scope)
+        config = prepare_production_dev(args.production_dev) if args.production_dev else prepare(*explicit)
         # Do not silently replace an existing publisher registration.
         with args.output.open("x", encoding="utf-8") as output:
             json.dump(config, output, indent=2)
@@ -92,7 +119,10 @@ def main():
     except (URLError, TimeoutError, OSError, ValueError) as error:
         # Never print provider response bodies.
         parser.exit(1, f"Could not prepare the sign-in registration: {error}\n")
-    print("Prepared the public Windows registration. Native redirects and provider sign-in still need a test account.")
+    if args.production_dev:
+        print(f"Prepared the production {args.production_dev} DEV registration. Provider sign-in still needs a test account.")
+    else:
+        print("Prepared the public Windows registration. Native redirects and provider sign-in still need a test account.")
 
 
 if __name__ == "__main__":

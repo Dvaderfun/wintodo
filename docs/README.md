@@ -9,7 +9,9 @@ Read what the task needs, not everything. Start from `AGENTS.md`, then
 |---|---|
 | [Client layout and Cloud Sync](adr/ADR-028-client-repository-topology.md) | Starting work on an additional platform or hosted onboarding |
 | [Safe sync delivery plan](plans/safe-sync.md) | First connection, explicit list uploads, account switching, Cloud trials, native subscriptions and their release gates |
-| [Cloud sign-in providers](guides/wintodo-identity-providers.md) | Register Google, test Microsoft and Google across devices, and set up Apple when iOS is ready |
+| [Cloud sign-in providers](guides/wintodo-identity-providers.md) | Verify native sign-in across devices and see the current limits on iOS |
+| [Cloud Sync client and service contract](guides/cloud-sync-pilot.md) | Configure Windows and Android DEV for restricted production and verify selected-list sync across devices |
+| [Windows Store billing qualification](guides/windows-store-qualification.md) | Build the restricted Store flight and qualify the monthly and annual subscriptions before taking payments |
 | [Shared client contracts](../contracts/README.md) | Changing behavior that another device or CalDAV client can observe |
 | [DESIGN.md](DESIGN.md) | Writing or changing any XAML, theme resource, motion, or keyboard map |
 | [DATA-MODEL.md](DATA-MODEL.md) | Changing models, the SQLite schema, or the `VTODO` mapping |
@@ -51,6 +53,7 @@ job and the separate update PRs and reports on GitHub.
 
 The [privacy policy](releases/PRIVACY.md) is published with Wintodo 1.0 in the Microsoft Store. The
 [installation, update and recovery guide](releases/INSTALLATION.md) is also included under `docs/releases/`.
+Store and Cloud documentation must reflect the services actually available. Publisher drafts are kept privately until approved.
 
 ## Records
 

@@ -50,6 +50,8 @@ public sealed partial class ShellViewModel
         OnPropertyChanged(nameof(CloudCardGlyph));
         OnPropertyChanged(nameof(CloudActionText));
         ConnectCloudCommand.NotifyCanExecuteChanged();
+        RestoreCloudStoreCommand.NotifyCanExecuteChanged();
+        SubscribeCloudStoreCommand.NotifyCanExecuteChanged();
     }
 
     private void ResetCloudDisplay()

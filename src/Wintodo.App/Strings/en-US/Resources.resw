@@ -1033,6 +1033,19 @@
   <data name="Cloud_VerifiedUntil" xml:space="preserve"><value>Access verified until {0}.</value></data>
   <data name="Cloud_AccessCheckNeeded" xml:space="preserve"><value>Cloud sync is paused. Sign in to check access. Your edits are saved on this device.</value></data>
   <data name="Cloud_Expired" xml:space="preserve"><value>Your Cloud access has ended. Tasks and edits on this device are still available.</value></data>
+  <data name="SettingsCloudStoreRestore.Content" xml:space="preserve"><value>Restore a Microsoft Store purchase</value></data>
+  <data name="SettingsCloudStoreSubscribe.Content" xml:space="preserve"><value>See subscription options</value></data>
+  <data name="SettingsCloudStoreManage.Content" xml:space="preserve"><value>Manage renewal in your Microsoft account</value></data>
+  <data name="Cloud_StoreChoiceTitle" xml:space="preserve"><value>Subscribe to Wintodo Cloud Sync</value></data>
+  <data name="Cloud_StoreChoiceBody" xml:space="preserve"><value>The first charge is {0} for a month or {1} for a year. Your plan renews at the rate shown below until you turn off recurring billing in your Microsoft account. Choose a plan to review and confirm in the Microsoft Store.</value></data>
+  <data name="Cloud_StoreMonthly" xml:space="preserve"><value>{0} / month</value></data>
+  <data name="Cloud_StoreAnnual" xml:space="preserve"><value>{0} / year</value></data>
+  <data name="Cloud_StoreVerified" xml:space="preserve"><value>Your subscription is verified. Connect or check access to sync this device.</value></data>
+  <data name="Cloud_StoreTrialActive" xml:space="preserve"><value>Your Cloud trial is still active. You can choose a subscription after it ends.</value></data>
+  <data name="Cloud_StoreNoPurchase" xml:space="preserve"><value>No active Microsoft Store purchase was found for this Cloud account. Restore did not start a purchase.</value></data>
+  <data name="Cloud_StoreCancelled" xml:space="preserve"><value>You closed the plan choices. No purchase was requested.</value></data>
+  <data name="Cloud_StoreCheckAgain" xml:space="preserve"><value>We couldn’t verify your subscription. If you confirmed a purchase, choose Restore with the same Microsoft Store and Wintodo accounts. You don’t need to buy it again.</value></data>
+  <data name="Cloud_StoreOtherAccount" xml:space="preserve"><value>This subscription is linked to a different account. Sign in with the Wintodo and Microsoft Store accounts you used for that purchase.</value></data>
   <data name="Cloud_SignInAgain" xml:space="preserve"><value>Sign in with the Cloud account that owns these calendars.</value></data>
   <data name="Cloud_DeviceLimit" xml:space="preserve"><value>This account has reached its device limit. Revoke an unused device before connecting another.</value></data>
   <data name="Cloud_AccessDenied" xml:space="preserve"><value>Wintodo Cloud denied access. If you’re testing the private pilot, connect to an approved network and try again.</value></data>

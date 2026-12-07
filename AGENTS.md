@@ -125,8 +125,9 @@ searching with coding. More: [docs/guides/ai-tooling.md](docs/guides/ai-tooling.
   reflection-based JSON (source-generated `JsonSerializerContext` only). Native AOT ships.
 - `[ObservableProperty]` on **partial properties**, not the field-backed form.
 - `DispatcherQueue` for UI marshalling. Never `Dispatcher`, `CoreDispatcher`, `Window.Current`.
-- No `Windows.UI.Xaml.*`. The only UWP-era APIs allowed: `Windows.UI.Notifications`
-  (scheduled toasts) and `Windows.Security.Credentials` (`PasswordVault`).
+- No `Windows.UI.Xaml.*`. The approved UWP-era APIs are `Windows.UI.Notifications`
+  (scheduled toasts), `Windows.Security.Credentials` (`PasswordVault`), and only the
+  `Windows.Services.Store` calls in the Windows Cloud billing adapter ([ADR-031](docs/adr/ADR-031-native-windows-cloud-billing.md)).
 - Anything time-dependent takes `IClock`. No `DateTimeOffset.Now` outside the clock.
 - Check every new dependency against the banned list in `PLAN.md` §3 and confirm it
   is AOT-clean.

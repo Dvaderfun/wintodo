@@ -39,6 +39,8 @@ public sealed partial class ShellViewModel
     [NotifyCanExecuteChangedFor(nameof(DisconnectCalDavCommand))]
     [NotifyCanExecuteChangedFor(nameof(SyncNowCommand))]
     [NotifyCanExecuteChangedFor(nameof(ConnectCloudCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RestoreCloudStoreCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SubscribeCloudStoreCommand))]
     public partial bool IsSyncBusy { get; set; }
 
     [ObservableProperty]
@@ -46,6 +48,8 @@ public sealed partial class ShellViewModel
     [NotifyCanExecuteChangedFor(nameof(DisconnectCalDavCommand))]
     [NotifyCanExecuteChangedFor(nameof(SyncNowCommand))]
     [NotifyCanExecuteChangedFor(nameof(ConnectCloudCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RestoreCloudStoreCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SubscribeCloudStoreCommand))]
     [NotifyPropertyChangedFor(nameof(ShowCloudAccount))]
     public partial bool IsSyncConnected { get; set; }
 

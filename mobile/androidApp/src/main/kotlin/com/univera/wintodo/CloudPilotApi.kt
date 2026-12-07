@@ -27,6 +27,11 @@ private fun https(value: String) = value.toHttpUrl().also {
 private fun sameOrigin(a: HttpUrl, b: HttpUrl) = a.scheme == b.scheme && a.host == b.host && a.port == b.port
 
 internal val CLOUD_CALLBACK = BuildConfig.APPLICATION_ID + "://oauth/cloud"
+internal val cloudRegistration: CloudPilotConfig? by lazy {
+    BuildConfig.CLOUD_ISSUER.takeIf { it.isNotEmpty() }?.let {
+        CloudPilotConfig(it,BuildConfig.CLOUD_CLIENTID,BuildConfig.CLOUD_SCOPE,BuildConfig.CLOUD_ORIGIN)
+    }
+}
 internal class CloudPilotConfig(val issuer: String, val clientId: String, val scope: String, origin: String) {
     val broker = https(issuer)
     val service = https(origin)

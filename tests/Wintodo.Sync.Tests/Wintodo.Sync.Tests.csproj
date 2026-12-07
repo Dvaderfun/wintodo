@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="..\..\src\Wintodo.App\Services\CloudStoreCheckout.cs" Link="Qualification\CloudStoreCheckout.cs" />
     <None Include="..\fixtures\ical\task-move-missing-revision.ics"
           Link="fixtures\ical\task-move-missing-revision.ics" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

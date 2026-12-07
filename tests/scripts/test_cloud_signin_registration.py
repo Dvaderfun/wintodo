@@ -3,6 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
+from urllib.parse import parse_qs, urlsplit
 
 
 script = Path(__file__).resolve().parents[2] / "scripts" / "Prepare-CloudRegistration.py"
@@ -78,3 +79,46 @@ class CloudRegistrationTests(unittest.TestCase):
                        {"jwks_uri": "http://identity.example.invalid/keys"}, {"code_challenge_methods_supported": ["plain"]}):
             with self.subTest(claims=claims), self.assertRaises(ValueError):
                 self.prepare(claims)
+
+    def test_dev_accepts_only_its_exact_production_client_and_callback(self):
+        host = "wintodo.univera.app"
+        origin = "https://" + host
+        for platform, callback in (("windows", "http://localhost:49152/"),
+                                   ("android", "com.univera.wintodo.debug://oauth/cloud")):
+            with self.subTest(platform=platform):
+                client_id = f"wintodo-production-{platform}"
+                calls = []
+
+                def get(url, read_body):
+                    request = urlsplit(url)
+                    calls.append(request.path)
+                    self.assertEqual(request.hostname, host)
+                    if request.path == "/.well-known/oauth-authorization-server":
+                        return 200, {}, json.dumps({
+                            "issuer": origin, "authorization_endpoint": origin + "/authorize",
+                            "token_endpoint": origin + "/token", "scopes_supported": ["CloudSync.Access"],
+                            "code_challenge_methods_supported": ["S256"], "response_types_supported": ["code"],
+                            "token_endpoint_auth_methods_supported": ["none"],
+                            "grant_types_supported": ["authorization_code"],
+                        }).encode()
+                    if request.path == "/v1/account/status":
+                        return 401, {"WWW-Authenticate": 'Bearer realm="Wintodo Cloud"'}, b""
+                    self.assertFalse(read_body)
+                    query = parse_qs(request.query)
+                    self.assertEqual(query["client_id"], [client_id])
+                    self.assertEqual(query["redirect_uri"], [callback])
+                    self.assertEqual(query["code_challenge_method"], ["S256"])
+                    self.assertEqual(len(query["code_challenge"][0]), 43)
+                    return 200, {"Content-Type": "text/html; charset=utf-8"}, b""
+
+                config = registration.prepare_production_dev(platform, get)
+                self.assertEqual((config["ApiOrigin"], config["ClientId"]), (origin + "/", client_id))
+                self.assertEqual(calls, ["/.well-known/oauth-authorization-server", "/v1/account/status", "/authorize"])
+
+    def test_unavailable_production_does_not_fall_back_to_staging(self):
+        def get(url, read_body):
+            self.assertEqual(url, "https://wintodo.univera.app/.well-known/oauth-authorization-server")
+            return 503, {}, b""
+
+        with self.assertRaises(ValueError):
+            registration.prepare_production_dev("android", get)

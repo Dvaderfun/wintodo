@@ -1,8 +1,10 @@
 <resources>
     <string name="dav_cloud_name">Wintodo Cloud Sync</string>
-    <string name="dav_cloud_owner">Cloud account …%1$s</string>
+    <string name="dav_cloud_owner">Cloud account …%1$s on %2$s</string>
     <string name="dav_account_destination">%1$s on %2$s</string>
     <string name="dav_cloud_check">Sign in to Wintodo Cloud Sync to check access or reconnect this device. Your tasks are still on this phone.</string>
+    <string name="dav_cloud_registration_unavailable">Cloud sync is paused. Open a version of Wintodo configured for this Cloud service to resume. Your tasks stay on this phone.</string>
+    <string name="settings_sync_paused">Cloud sync is paused</string>
     <string name="dav_cloud_local_disconnect">Disconnect on this phone</string>
     <string name="dav_cloud_disconnect_hint">Stop syncing and remove the password from this phone? Your tasks stay here. To revoke the credential on the server too, sign in and choose Manage Cloud devices.</string>
     <string name="dav_accounts">Accounts &amp; sync</string>

@@ -72,6 +72,9 @@ public sealed partial class SettingsView : UserControl
             _dialogOwner.PublishListRequested -= ConfirmPublishListAsync;
             _dialogOwner.DisconnectAccountRequested -= ConfirmDisconnectAsync;
             _dialogOwner.StartCloudTrialRequested -= ConfirmCloudTrialAsync;
+#if WINTODO_STORE_QUALIFICATION
+            _dialogOwner.ChooseStoreSubscription -= ChooseStoreSubscriptionAsync;
+#endif
             _dialogOwner.ChooseCloudDeviceToRevoke -= ChooseDeviceToRevokeAsync;
         }
         _dialogOwner = owner;
@@ -80,6 +83,9 @@ public sealed partial class SettingsView : UserControl
         owner.PublishListRequested += ConfirmPublishListAsync;
         owner.DisconnectAccountRequested += ConfirmDisconnectAsync;
         owner.StartCloudTrialRequested += ConfirmCloudTrialAsync;
+#if WINTODO_STORE_QUALIFICATION
+        owner.ChooseStoreSubscription += ChooseStoreSubscriptionAsync;
+#endif
         owner.ChooseCloudDeviceToRevoke += ChooseDeviceToRevokeAsync;
     }
 
@@ -186,6 +192,29 @@ public sealed partial class SettingsView : UserControl
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
+#if WINTODO_STORE_QUALIFICATION
+    private async Task<CloudStoreTerm?> ChooseStoreSubscriptionAsync(CloudStorePlans plans)
+    {
+        if (!IsLoaded || XamlRoot is null) return null;
+        var r = new ResourceLoader();
+        var dialog = new SyncConfirmationDialog("Todo.Dialog.Cloud.Store")
+        {
+            XamlRoot = XamlRoot, Title = r.GetString("Cloud_StoreChoiceTitle"),
+            Content = new TextBlock { Text = string.Format(DisplayCulture.Current, r.GetString("Cloud_StoreChoiceBody"),
+                plans.MonthlyInitialPrice, plans.AnnualInitialPrice), TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = string.Format(DisplayCulture.Current, r.GetString("Cloud_StoreMonthly"), plans.MonthlyPrice),
+            SecondaryButtonText = string.Format(DisplayCulture.Current, r.GetString("Cloud_StoreAnnual"), plans.AnnualPrice),
+            CloseButtonText = r.GetString("Cloud_Cancel"), DefaultButton = ContentDialogButton.Close,
+        };
+        return (await dialog.ShowAsync()) switch
+        {
+            ContentDialogResult.Primary => CloudStoreTerm.Month,
+            ContentDialogResult.Secondary => CloudStoreTerm.Year,
+            _ => null,
+        };
+    }
+#endif
+
     private async Task<int?> ChooseDeviceToRevokeAsync(IReadOnlyList<string> devices)
     {
         var r = new ResourceLoader();
@@ -214,6 +243,8 @@ public sealed partial class SettingsView : UserControl
             string id = AutomationProperties.GetAutomationId(this);
             if (GetTemplateChild("PrimaryButton") is Button primary)
                 AutomationProperties.SetAutomationId(primary, id + ".Confirm");
+            if (GetTemplateChild("SecondaryButton") is Button secondary)
+                AutomationProperties.SetAutomationId(secondary, id + ".Alternate");
             if (GetTemplateChild("CloseButton") is Button close)
                 AutomationProperties.SetAutomationId(close, id + ".Cancel");
         }

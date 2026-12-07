@@ -10,7 +10,11 @@ describes client ownership. Windows and Android each offer a custom CalDAV serve
 browser sign-in to Cloud. Wintodo's account service handles Microsoft and Google
 sign-in; native clients use code with PKCE to obtain its short-lived account
 session. The private API checks access and issues a CalDAV password for each
-device; both choices then use that client's CalDAV engine.
+device; both choices then use that client's CalDAV engine. Windows and Android
+DEV builders verify the production registration before packaging. Windows
+additionally has a [restricted Store qualification build](docs/guides/windows-store-qualification.md):
+Microsoft handles checkout, and the Cloud service verifies the subscription
+before granting access. Ordinary Store and DEV builds cannot open checkout.
 The implementation below is the Windows app.
 
 Packaged WinUI 3 desktop app (Windows App SDK 2.7.0, .NET 10 LTS, C# 14), shipped

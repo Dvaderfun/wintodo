@@ -69,7 +69,7 @@ class PixelDavPublicationGate {
         val login = DavLogin.fromInput(endpoint,"fixture",password)
         val open = { record: DavLogin -> AndroidDavClient(record.endpoint,record.username,record.password,transport) }
         val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
-        val accounts = DavAccounts(phone,DavAccountVault(context),scope,{}, {},open)
+        val accounts = DavAccounts(phone,DavAccountVault(context),scope,{}, {},openClient = open)
         try {
             ui.activityRule.scenario.onActivity { it.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
             ui.setContent { SyncGateTheme { DavAccountsScreen(accounts) {} } }

@@ -9,6 +9,9 @@ import java.util.ArrayDeque
 import kotlin.test.*
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 
@@ -51,6 +54,46 @@ class AndroidDavClientTest {
             (if (more) "<U:more xmlns:U=\"urn:univera:wintodo:caldav\"/>" else "") + "</D:multistatus>"
     private fun entry(href: String, props: String) = "<D:response><D:href>$href</D:href><D:propstat><D:prop>$props</D:prop>" +
         "<D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
+
+    @Test fun customDownloadBudgetCountsPagedMetadataButDoesNotCapManagedSync() = runBlocking {
+        val owner = "acc_" + "a".repeat(32)
+        val origin = "https://sync.example.invalid"
+        val folder = "/dav/$owner/tasks/"
+        val one = "$origin${folder}one.ics"
+        val two = "$origin${folder}two.ics"
+        val previous = DavCheckpoint("sync:before", mapOf(one to "\"one\"", two to "\"two\""))
+        // Fifteen resource reads use 60 MiB. The first valid listing page
+        // contains only metadata but consumes the rest of the custom budget.
+        val responseBytes = 4 * 1024 * 1024
+        val resource = ByteArray(responseBytes) { ' '.code.toByte() }
+        fun member(name: String) = entry(folder + "$name.ics", "<D:getetag>&quot;$name&quot;</D:getetag>")
+        val first = multi(member("one"), more = true).padEnd(responseBytes).encodeToByteArray()
+        val last = multi(member("two"), token = "after").encodeToByteArray()
+        for (managed in listOf(false, true)) {
+            val cursors = mutableListOf<String?>()
+            val http = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("test")
+                if (request.method == "GET") response.code(200).header("ETag", "\"one\"").body(resource.toResponseBody())
+                else {
+                    assertEquals("REPORT", request.method)
+                    assertEquals("1", request.header("Wintodo-DAV-Paging"))
+                    val cursor = request.header("Wintodo-DAV-Cursor")
+                    cursors += cursor
+                    response.code(207).body((if (cursor == null) first else last).toResponseBody())
+                    if (cursor == null) response.header("Wintodo-DAV-Next", "after-one")
+                }
+                response.build()
+            }.build()
+            AndroidDavClient("$origin/dav/", owner, "synthetic", http, managed).use { client ->
+                val remote = client.collection(origin + folder)
+                repeat(15) { assertEquals(responseBytes, remote.get(one)?.body?.length) }
+                if (managed) assertEquals(previous.copy(token = "sync:after"), remote.snapshot(previous))
+                else assertEquals(DavFailureKind.PROTOCOL, assertFailsWith<DavFailure> { remote.snapshot(previous) }.kind)
+            }
+            assertEquals(listOf(null, "after-one"), cursors)
+        }
+    }
 
     @Test fun discoversThroughWellKnownAndPrincipalAndOnlyOffersTaskCalendars() = runBlocking {
         Server().use { s ->

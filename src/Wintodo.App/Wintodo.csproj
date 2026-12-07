@@ -20,6 +20,19 @@
   <ItemGroup Condition="'$(WintodoCloudRegistrationFile)' != ''">
     <Content Include="$(WintodoCloudRegistrationFile)" Link="Assets\WintodoCloud.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(WintodoStoreQualification)' == 'true'">
+    <DefineConstants>$(DefineConstants);WINTODO_STORE_QUALIFICATION</DefineConstants>
+  </PropertyGroup>
+  <Target Name="RequireDedicatedStoreQualification" BeforeTargets="PrepareForBuild"
+          Condition="'$(WintodoStoreQualification)' == 'true'">
+    <Error Condition="'$(Configuration)' != 'Release' Or '$(WintodoCloudRegistrationFile)' == '' Or $([System.String]::Copy(';$(DefineConstants);').Contains(';WINTODO_PRIVATE_PREVIEW;'))"
+           Text="Use the Store-associated Release qualification build with the verified production Cloud registration, separate from DEV." />
+  </Target>
+  <Target Name="RequirePrivatePreviewForReleaseCloudRegistration" BeforeTargets="PrepareForBuild"
+          Condition="'$(Configuration)' == 'Release' And '$(WintodoCloudRegistrationFile)' != '' And '$(WintodoStoreQualification)' != 'true'">
+    <Error Condition="!$([System.String]::Copy(';$(DefineConstants);').Contains(';WINTODO_PRIVATE_PREVIEW;'))"
+           Text="A Cloud registration may only be bundled into the private DEV Release package." />
+  </Target>
 
   <ItemGroup>
     <Content Include="Assets\SplashScreen.scale-200.png" />

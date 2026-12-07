@@ -52,6 +52,12 @@ def payload(architecture="x64"):
     return files
 
 
+def store_identity(doc):
+    identity = doc.find("f:Identity", inspector.NS)
+    identity.set("Name", inspector.STORE_NAME)
+    identity.set("Publisher", inspector.STORE_PUBLISHER)
+
+
 class ReleasePackageTests(unittest.TestCase):
     def scan(self, files=None, architecture="x64", mutate=None, **expectations):
         files = payload(architecture) if files is None else files
@@ -146,6 +152,55 @@ class ReleasePackageTests(unittest.TestCase):
                     result = self.scan(files, approved_cloud_registration=approved)
                     self.assert_failure(result, "invalid_cloud_registration_approval")
                     self.assertNotIn("do-not-print-this", json.dumps(result))
+
+    def test_unconfigured_store_payload_rejects_a_cloud_registration_asset(self):
+        files = payload()
+        self.assertEqual("PASS", self.scan(files, require_cloud_disabled=True)["status"])
+        files["Assets/WintodoCloud.json"] = b"{}"
+        self.assert_failure(self.scan(files, require_cloud_disabled=True), "cloud_registration_present")
+
+    def test_qualification_requires_the_actual_store_identity_and_exact_live_asset(self):
+        registration = json.dumps(inspector.PRODUCTION_WINDOWS).encode()
+        for arch in inspector.MACHINES:
+            with self.subTest(arch=arch):
+                files = payload(arch)
+                self.assert_failure(self.scan(files.copy(), arch, store_identity, qualification_registration=registration),
+                                    "invalid_store_qualification_registration")
+                files["Assets/WintodoCloud.json"] = registration
+                self.assertEqual("PASS", self.scan(files.copy(), arch, store_identity, qualification_registration=registration)["status"])
+                self.assert_failure(self.scan(files.copy(), arch, store_identity, require_cloud_disabled=True),
+                                    "cloud_registration_present")
+                self.assert_failure(self.scan(files, arch, qualification_registration=registration),
+                                    "store_qualification_identity_mismatch")
+                self.assert_failure(self.scan(files, arch, store_identity, qualification_registration=registration + b"\n"),
+                                    "invalid_store_qualification_registration")
+
+    def test_general_approval_never_admits_a_store_package_or_overrides_disabled_policy(self):
+        raw = json.dumps(inspector.PRODUCTION_WINDOWS).encode()
+        files = payload()
+        files["Assets/WintodoCloud.json"] = raw
+        with tempfile.TemporaryDirectory() as directory:
+            approved = Path(directory) / "registration.json"
+            approved.write_bytes(raw)
+            self.assert_failure(self.scan(files.copy(), mutate=store_identity, approved_cloud_registration=approved),
+                                "store_requires_qualification_registration")
+            self.assert_failure(self.scan(files.copy(), require_cloud_disabled=True, approved_cloud_registration=approved),
+                                "incompatible_cloud_policies")
+            self.assert_failure(self.scan(files.copy(), approved_cloud_registration=approved, qualification_registration=raw),
+                                "incompatible_cloud_policies")
+
+    def test_qualification_rejects_wrong_origins_clients_and_extra_or_duplicate_fields(self):
+        files = payload()
+        config = inspector.PRODUCTION_WINDOWS
+        invalid = [json.dumps(dict(config, **override)).encode() for override in (
+            {"ApiOrigin": "https://different.example.invalid/"}, {"ClientId": "wintodo-production-android"},
+            {"AuthorizationEndpoint": "https://example.invalid/authorize"}, {"TokenEndpoint": "https://example.invalid/token"},
+            {"Scope": "offline_access"}, {"unreviewed": "extra"})]
+        invalid += [b'{"Scope":"old",' + json.dumps(config).encode()[1:], b"[]", b"{}" + b" " * 8192]
+        for raw in invalid:
+            with self.subTest(raw=raw[:48]):
+                files["Assets/WintodoCloud.json"] = raw
+                self.assert_failure(self.scan(files, mutate=store_identity, qualification_registration=raw))
 
     def test_wrong_native_or_managed_binary(self):
         for name in inspector.RUNTIME_FILES:
