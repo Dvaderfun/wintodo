@@ -29,9 +29,9 @@ job and the separate update PRs and reports on GitHub.
 | Plan | Scope |
 |---|---|
 | [Deployment readiness and GitHub release](plans/deployment-readiness.md) | Audit remediation, data/API security, privacy, CI/CD, signing and final deployment gates (`DEP-01`–`DEP-20`) |
-| [Owner release decisions](plans/deployment-owner-decisions.md) | Selected name/artwork, future public source, fresh first release/version and remaining signer/publisher/licence values |
-| [Signing and licensing research](plans/deployment-signing-licensing-recommendation.md) | Selected Store signing and prior source-available policy (superseded by ADR-027), with researched alternatives |
-| [Store-first preparation](plans/deployment-store-first-preparation.md) | Exact Univera LLC Partner Center identity handoff, rights evidence and Store-signed deployment requirements |
+| [Windows release decisions](plans/deployment-owner-decisions.md) | Public distribution terms, package identity, and update checks |
+| [Windows signing and licensing references](plans/deployment-signing-licensing-recommendation.md) | Store signing and the licence for this version |
+| [Microsoft Store package handoff](plans/deployment-store-first-preparation.md) | Public package identity and installed-update verification |
 | [MPL-2.0 source licence](../LICENSE) | First-party source code and documentation under Mozilla Public License 2.0 (ADR-027) |
 | [Trademarks and brand assets](../TRADEMARKS.md) | Official Wintodo name, Glide icon/logo, Store identity, and excluded asset rules |
 | [Contributing guide](../CONTRIBUTING.md) | Inbound = outbound MPL-2.0 contribution terms and build/test commands |

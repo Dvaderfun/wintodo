@@ -148,7 +148,7 @@ Store signature and installed version `1.0.1.0` with
 [larger small-size Glide artwork](adr/ADR-024-glide-taskbar-sizing.md).
 The [English Store gallery](releases/store/en-US/README.md) pairs complete
 Windows captures with separate promos and a text-free checklist illustration.
-The [first submission readback](plans/deployment-store-first-preparation.md#partner-center-draft--20-november-2026) records the completed draft sections and PEGI 3 / ESRB Everyone ratings. The [public launch](adr/ADR-022-public-free-store-launch.md) is free and discoverable without a tester group; publication is manual. The [privacy policy](releases/PRIVACY.md) is published. The owner accepted the eight backgrounds for staging; their redistribution rights remain unverified. Native dependency review, ref protection and customer update tests remain open.
+The first release was [free and publicly discoverable](adr/ADR-022-public-free-store-launch.md); its [privacy policy](releases/PRIVACY.md) is published. At this point the background redistribution rights, native dependency review, ref protection and customer update tests remained open.
 
 | Milestone | Status | Open gate rows |
 |---|---|---|
@@ -5977,19 +5977,9 @@ instead. This was a Debug capture, not a signed installation. Eight background
 rights, the remaining legal/native/protection work, Store certification and
 the owner's installed x64/native ARM64 tests are still open.
 
-### 2026-11-19 — M10: Partner Center draft populated
+### 2026-11-19 to 20 — M10: prepared the Store submission
 
-[Submission 1](plans/deployment-store-first-preparation.md#partner-center-draft--19-november-2026) remains **In draft**. Partner Center shows both `1.0.0.0` architectures and both English listings as complete. The package form was reopened to verify that only Desktop is selected. The `en` import placed screenshots 4 and 5 out of order; the listing editor was used to set the import and iCalendar screenshots and their captions in the intended slots. The final server CSV contained all 27 prepared fields for each locale, and both reopened galleries matched the five source screenshots in order.
-
-The saved audience is private, with no automatic public date or selected tester group. The manual publication hold, Productivity category and English certification notes were read back. Pricing and Properties are incomplete; age ratings have not been started. No certification, publication, signed installation or runtime gate was run. The uploaded candidates are from `aa59ff4`, not a final reviewed `main` build.
-
-### 2026-11-20 — M10: free public launch settings and IARC preview
-
-The owner selected a free public launch without a tester group and approved the Store privacy text. [Submission 1](plans/deployment-store-first-preparation.md#partner-center-draft--20-november-2026) returned retail price `0`, Public audience, public discoverability and the full 4,556-character privacy text after reopening. Manual publication remains selected. The refreshed overview shows four sections Complete and Age ratings In Progress. The nine factual IARC answers were checked before preview; the service showed PEGI 3 and ESRB Everyone. The publisher-only Terms of Use and age-of-majority declaration was left unchecked. No app code or package was changed, submitted or published.
-
-### 2026-11-20 — M10: publisher saved the age ratings
-
-After the owner's Save, the refreshed Wintodo overview returned **Complete** for all five required sections and enabled **Submit for certification**. The saved ratings include PEGI 3 and ESRB E. No submission was sent; manual publication remains selected. The two local upload files still match the recorded candidate hashes. Each contains all eight background JPEGs with the same bytes as the source tree. [PR #5](https://github.com/Dvaderfun/wintodo/pull/5) is still a draft: `build-and-test` passed at `6c9f8c4`, and the release matrix was skipped. Remote `main` remains at `44a4ef6` with the old test identity/version; the uploaded production-family candidates are from `aa59ff4`.
+Desktop packages and English listing assets were verified. See the [release procedure](plans/deployment-store-first-preparation.md). Publisher-console receipts are kept separately.
 
 ### 2026-11-20 — M10: first-party rights and PR #5 review
 
@@ -6008,7 +5998,7 @@ passed. Local Debug and Release x64 had zero warnings/errors. The final PR
 reports show four complete suites, zero NuGet advisories across all nine
 projects and zero source/history secret-scan findings. The
 [main package handoff](plans/deployment-store-first-preparation.md#reviewed-main-packages--20-november-2026)
-identifies the run, immutable source and the separate Partner Center readback.
+identifies the source and package verification procedure.
 
 ### 2026-11-20 — M10: enlarge Glide at taskbar sizes
 
