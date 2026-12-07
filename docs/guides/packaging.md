@@ -121,12 +121,14 @@ checks. Tag names do not change the placeholder manifest version. See
 
 [Test-ReleasePackage.py](../../scripts/Test-ReleasePackage.py) rejects
 `Assets/WintodoCloud.json` by default, including when the rest of the payload
-is allowlisted. A Cloud-enabled package needs an explicitly reviewed public
-registration supplied as `--approved-cloud-registration <JSON>` to the
-structural check. The validator checks the public field names and HTTPS
-addresses, then matches the approved file byte for byte against the package.
-Repeat the check on the final signed package. The standard CI candidate
-remains unconfigured; this flag does not authorize Cloud distribution.
+is allowlisted. The DEV builder passes its verified production registration as
+`--approved-cloud-registration <JSON>`. The checker validates the public fields
+and HTTPS addresses and compares the file with the signed package byte for byte.
+That flag cannot admit the shipping Store identity. Ordinary Store CI requires
+`--require-cloud-disabled`; the separate [restricted Store qualification
+builder](windows-store-qualification.md) requires that identity, the production
+registration and `--store-qualification-registration <JSON>`. These checks do
+not authorize distribution.
 
 Tag candidates also require the exact source/tag/main and version checks in
 [the release-ref policy](../plans/dep18-release-ref-policy.md). Configure the
