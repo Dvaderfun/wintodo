@@ -26,8 +26,15 @@
     <string name="cloud_no_devices">No devices are registered.</string>
     <string name="cloud_remove">Remove device</string>
     <string name="cloud_remove_confirm">Revoke sync access for device …%1$s? Its local tasks and your server calendars will be kept.</string>
-    <string name="cloud_error">Couldn’t finish Cloud sign-in or sync. Your local tasks are safe. Check your connection and sign in again.</string>
-    <string name="cloud_access_denied">Wintodo Cloud denied access. If you’re testing the private pilot, use an approved network and try again.</string>
+    <string name="cloud_error">Couldn’t finish Cloud sign-in. Try continuing in the browser again.</string>
+    <string name="cloud_trial_error">Couldn’t confirm whether your trial started. Check account access to see its current status.</string>
+    <string name="cloud_session_expired">Your Cloud sign-in session is no longer valid. Sign in again to check account access. Your local tasks are safe.</string>
+    <string name="cloud_device_error">Couldn’t connect this phone to Cloud. Choose task lists again to retry. Your local tasks are safe.</string>
+    <string name="cloud_lists_error">Couldn’t open your Cloud task lists. Try choosing task lists again. Your local tasks are safe.</string>
+    <string name="cloud_discovery_response_error">Wintodo couldn’t verify the server’s task list response. Try again later. Your local tasks are safe.</string>
+    <string name="cloud_devices_error">Couldn’t update your Cloud devices. Open Manage Cloud devices to check again.</string>
+    <string name="cloud_client_error">Wintodo couldn’t finish setting up sync on this phone. Your local tasks are safe.</string>
+    <string name="cloud_access_denied">This Cloud account does not have permission for that action. Check account access to review its status.</string>
     <string name="cloud_no_browser">Wintodo couldn’t open a browser. Enable a browser on this phone, then try again.</string>
     <string name="cloud_full">This Cloud account has reached its device limit. Remove an unused device before connecting another.</string>
     <string name="cloud_check_again">Check account access</string>

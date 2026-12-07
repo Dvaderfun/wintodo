@@ -9,9 +9,12 @@ import java.net.SocketException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLException
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Authenticator
@@ -28,6 +31,15 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+
+/** Own the transport on IO: closing a pooled TLS socket can send a final network packet.
+ * The caller's list/credential workflow keeps its dispatcher, including UI progress updates. */
+internal suspend fun <T> withDavClient(open: () -> AndroidDavClient, block: suspend (AndroidDavClient) -> T): T {
+    val caller = currentCoroutineContext()[ContinuationInterceptor] ?: EmptyCoroutineContext
+    return withContext(Dispatchers.IO) {
+        open().use { client -> withContext(caller) { block(client) } }
+    }
+}
 
 internal class AndroidDavClient(endpoint: String, username: String, password: String, http: OkHttpClient = OkHttpClient(),
     managed: Boolean = false) : AutoCloseable {

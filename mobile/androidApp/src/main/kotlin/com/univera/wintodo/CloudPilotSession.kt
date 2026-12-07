@@ -31,22 +31,27 @@ internal class CloudPilotSession(private val api: CloudPilotApi,
         check(prior.access == CloudAccess.TRIAL_AVAILABLE)
         return api.status(checkNotNull(bearer),prior.account,startTrial = true).copy(displayName = prior.displayName).also { status = it }
     }
-    suspend fun credential(replace: Boolean = false): DavLogin = deviceGrants.withLock { acquire(replace) }
-    private suspend fun acquire(replace: Boolean): DavLogin {
+    suspend fun credential(replace: Boolean = false, attempt: CloudAttempt = CloudAttempt(CloudStep.READ_DEVICE)): DavLogin =
+        deviceGrants.withLock { acquire(replace, attempt) }
+    private suspend fun acquire(replace: Boolean, attempt: CloudAttempt): DavLogin {
         val token = checkNotNull(bearer); val owner = checkNotNull(status)
         check(owner.access == CloudAccess.PAID_ACTIVE || owner.access == CloudAccess.TRIAL_ACTIVE)
+        attempt.step = CloudStep.READ_DEVICE
         val previous = saved(api.config.davEndpoint,owner.account)
         val name = owner.displayName ?: previous?.displayName
         if (previous != null && !replace) {
             if (previous.displayName == name) return previous
             // Refresh presentation only after signIn verified the account ID.
+            attempt.step = CloudStep.SAVE_DEVICE
             return previous.withDisplayName(name).also { store(it) }
         }
         // Once the server mints a password it cannot display it again. Cancellation or activity
         // recreation must not drop it between the successful response and the secure vault.
         return withContext(NonCancellable) {
+            attempt.step = CloudStep.ISSUE_DEVICE
             val device = api.issue(token,owner.account)
             val login = DavLogin.fromInput(api.config.davEndpoint,owner.account,device.password,device.id).withDisplayName(name)
+            attempt.step = CloudStep.SAVE_DEVICE
             try { store(login) }
             catch (e: Exception) {
                 runCatching { api.revoke(token,device.id) }

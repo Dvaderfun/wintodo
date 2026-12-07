@@ -5,7 +5,10 @@ import com.sun.net.httpserver.HttpsServer
 import com.univera.wintodo.shared.*
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.Socket
 import java.util.ArrayDeque
+import java.util.concurrent.atomic.AtomicReference
+import javax.net.SocketFactory
 import kotlin.test.*
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -54,6 +57,36 @@ class AndroidDavClientTest {
             (if (more) "<U:more xmlns:U=\"urn:univera:wintodo:caldav\"/>" else "") + "</D:multistatus>"
     private fun entry(href: String, props: String) = "<D:response><D:href>$href</D:href><D:propstat><D:prop>$props</D:prop>" +
         "<D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
+
+    @Test fun verifyingCloudHomeClosesItsPersistentTlsSocketOffTheCallingThread() = runBlocking {
+        val uiThread = Thread.currentThread()
+        val closedOn = AtomicReference<Thread>()
+        val sockets = object : SocketFactory() {
+            override fun createSocket(): Socket = object : Socket() {
+                override fun close() {
+                    closedOn.compareAndSet(null, Thread.currentThread())
+                    super.close()
+                }
+            }
+            override fun createSocket(host: String, port: Int): Socket = error("Unexpected socket overload")
+            override fun createSocket(host: InetAddress, port: Int): Socket = error("Unexpected socket overload")
+            override fun createSocket(host: String, port: Int, local: InetAddress, localPort: Int): Socket = error("Unexpected socket overload")
+            override fun createSocket(host: InetAddress, port: Int, local: InetAddress, localPort: Int): Socket = error("Unexpected socket overload")
+        }
+        Server().use { s ->
+            val owner = "acc_" + "a".repeat(32)
+            val home = "/dav/$owner/"
+            s.queue(207, multi(entry("/dav/", "<D:current-user-principal><D:href>${home}</D:href></D:current-user-principal>" +
+                "<C:calendar-home-set><D:href>${home}</D:href></C:calendar-home-set>")))
+            val http = s.client.newBuilder().socketFactory(sockets).build()
+            withDavClient({ AndroidDavClient("${s.base}/dav/", owner, "secret", http, managed = true) }) {
+                assertSame(uiThread, Thread.currentThread())
+                assertEquals(s.base + home, it.verifyManagedHome())
+                assertNull(closedOn.get(), "HTTP/1.1 must leave a live TLS socket for scoped cleanup")
+            }
+            assertNotSame(uiThread, assertNotNull(closedOn.get()), "TLS shutdown must finish off the caller's thread")
+        }
+    }
 
     @Test fun customDownloadBudgetCountsPagedMetadataButDoesNotCapManagedSync() = runBlocking {
         val owner = "acc_" + "a".repeat(32)

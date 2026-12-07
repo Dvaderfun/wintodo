@@ -1,7 +1,7 @@
 package com.univera.wintodo
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.*
@@ -22,8 +22,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.univera.wintodo.shared.DavFailure
-import com.univera.wintodo.shared.DavFailureKind
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.*
@@ -34,32 +32,30 @@ internal class ManagedCloudViewModel(val expectedOwner: String?) : ViewModel() {
     var status by mutableStateOf<CloudStatus?>(null); private set
     var error by mutableIntStateOf(0); private set
     var replace by mutableStateOf(false); private set
+    var retryLists by mutableStateOf(false); private set
     var devices by mutableStateOf<List<CloudDeviceInfo>?>(null); private set
     var thisDevice by mutableStateOf<String?>(null); private set
     private var action: Job? = null
     private var session: CloudPilotSession? = null
     private var generation = 0
 
-    private fun run(block: suspend () -> Unit) {
+    private fun run(step: CloudStep, block: suspend CloudAttempt.() -> Unit) {
         if (busy) return
         val current = ++generation
-        busy = true; error = 0; replace = false
+        busy = true; error = 0; replace = false; retryLists = false
         action = viewModelScope.launch {
-            try { block() }
+            val attempt = CloudAttempt(step)
+            try { attempt.block() }
             catch (e: TimeoutCancellationException) { if (generation == current) error = R.string.cloud_signin_interrupted }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 if (generation != current) return@launch
-                error = when {
-                    e is CloudAccountMismatch -> R.string.cloud_wrong_account
-                    e is CloudHttpError && e.status == 409 -> R.string.cloud_full
-                    e is CloudHttpError && e.status == 403 -> R.string.cloud_access_denied
-                    e is ActivityNotFoundException -> R.string.cloud_no_browser
-                    e is DavFailure && e.kind == DavFailureKind.AUTHENTICATION -> {
-                        replace = true; R.string.cloud_replace_hint
-                    }
-                    else -> R.string.cloud_error
-                }
+                val problem = cloudProblem(attempt.step, e)
+                if (BuildConfig.DEBUG) Log.w("WintodoCloud", problem.diagnostic)
+                error = problem.label
+                replace = error == R.string.cloud_replace_hint
+                retryLists = attempt.step == CloudStep.LISTS || attempt.step == CloudStep.ISSUE_DEVICE ||
+                    attempt.step == CloudStep.SAVE_DEVICE
             } finally { if (generation == current) { busy = false; browserOpen = false } }
         }
     }
@@ -67,9 +63,9 @@ internal class ManagedCloudViewModel(val expectedOwner: String?) : ViewModel() {
     fun leave() {
         generation++; action?.cancel(); action = null; session = null
         status = null; devices = null; thisDevice = null
-        replace = false; error = 0; browserOpen = false; busy = false
+        replace = false; retryLists = false; error = 0; browserOpen = false; busy = false
     }
-    fun signIn(api: CloudPilotApi, dav: DavAccounts, launch: (String) -> Unit) = run {
+    fun signIn(api: CloudPilotApi, dav: DavAccounts, launch: (String) -> Unit) = run(CloudStep.SIGN_IN) {
         status = null; devices = null; thisDevice = null
         val current = CloudPilotSession(api,dav::storedCloudLogin,dav::saveCloudLogin)
         session = current
@@ -81,29 +77,35 @@ internal class ManagedCloudViewModel(val expectedOwner: String?) : ViewModel() {
         status = current.signIn(flow,result,expectedOwner)
         connectIfActive(current,dav)
     }
-    fun trial(dav: DavAccounts) = run {
+    fun trial(dav: DavAccounts) = run(CloudStep.TRIAL) {
         val current = checkNotNull(session)
         status = current.startTrial()
         connectIfActive(current,dav)
     }
-    private suspend fun connectIfActive(current: CloudPilotSession,dav: DavAccounts) {
+    private suspend fun CloudAttempt.connectIfActive(current: CloudPilotSession,dav: DavAccounts) {
         if (status?.access in setOf(CloudAccess.TRIAL_ACTIVE,CloudAccess.PAID_ACTIVE)) {
-            openCurrent(dav,current.credential())
+            openCurrent(dav,current,checkingAccess = expectedOwner != null)
         }
     }
-    private suspend fun openCurrent(dav: DavAccounts, login: DavLogin) {
+    private suspend fun CloudAttempt.openCurrent(dav: DavAccounts, current: CloudPilotSession,
+        checkingAccess: Boolean = false, replaceDevice: Boolean = false) {
+        val login = current.credential(replaceDevice, this)
         currentCoroutineContext().ensureActive() // A newly issued password is saved even if the user closed the page.
-        dav.openCloudLists(login, checkingAccess = expectedOwner != null)
+        step = CloudStep.LISTS
+        dav.openCloudLists(login, checkingAccess = checkingAccess)
     }
-    fun chooseLists(dav: DavAccounts) = run { dav.openCloudLists(checkNotNull(session).credential()) }
-    fun reconnect(dav: DavAccounts) = run { openCurrent(dav,checkNotNull(session).credential(replace = true)) }
-    fun manage() = run {
+    fun chooseLists(dav: DavAccounts) = run(CloudStep.READ_DEVICE) { openCurrent(dav,checkNotNull(session)) }
+    fun reconnect(dav: DavAccounts) = run(CloudStep.READ_DEVICE) {
+        openCurrent(dav,checkNotNull(session),checkingAccess = expectedOwner != null,replaceDevice = true)
+    }
+    fun manage() = run(CloudStep.READ_DEVICE) {
         val current = checkNotNull(session)
         devices = null; thisDevice = null
         thisDevice = current.thisPhone()?.managedDevice
+        step = CloudStep.MANAGE_DEVICES
         devices = current.devices()
     }
-    fun remove(dav: DavAccounts, id: String) = run {
+    fun remove(dav: DavAccounts, id: String) = run(CloudStep.MANAGE_DEVICES) {
         val current = checkNotNull(session)
         devices = null
         current.revoke(id)?.let { dav.forgetLogin(it.id,id); thisDevice = null }
@@ -177,17 +179,20 @@ internal val managedSyncAvailable get() = cloudRegistration != null
         else {
             val (primaryLabel, action) = when {
                 status == null -> R.string.cloud_sign_in to signIn
+                control.error == R.string.cloud_session_expired -> R.string.cloud_check_again to signIn
                 control.replace -> R.string.cloud_reconnect to { control.reconnect(dav) }
                 control.error == R.string.cloud_full -> R.string.cloud_manage to control::manage
                 access == CloudAccess.TRIAL_AVAILABLE -> R.string.cloud_start_trial to { control.trial(dav) }
-                active && connected.isEmpty() -> R.string.dav_choose_lists to { control.chooseLists(dav) }
+                active && (connected.isEmpty() || control.retryLists) -> R.string.dav_choose_lists to { control.chooseLists(dav) }
                 else -> R.string.cloud_back_to_sync to done
             }
             Button(onClick = action, modifier = Modifier.fillMaxWidth(), enabled = enabled) { Text(stringResource(primaryLabel)) }
             if (access == CloudAccess.TRIAL_AVAILABLE) TextButton(onClick = done, enabled = enabled) {
                 Text(stringResource(R.string.cloud_not_now))
             }
-            if (status != null && (control.error != 0 || access == CloudAccess.EXPIRED))
+            if (status != null && (control.replace || control.error == R.string.cloud_access_denied ||
+                    control.error == R.string.cloud_trial_error || access == CloudAccess.EXPIRED)
+                && primaryLabel != R.string.cloud_check_again)
                 TextButton(onClick = signIn, enabled = enabled) { Text(stringResource(R.string.cloud_check_again)) }
             if (status != null && access != CloudAccess.TRIAL_AVAILABLE && primaryLabel != R.string.cloud_manage)
                 TextButton(onClick = control::manage, enabled = enabled) {

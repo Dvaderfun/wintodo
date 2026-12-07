@@ -42,6 +42,12 @@ The phone enters the synthetic credentials, publishes one existing list and
 receives a peer completion. A second independent SQLite store checks both
 original UIDs and that the unselected task never reached the provider.
 
+The publication group also exercises an already active Cloud account. A
+disposable broker and DAV response fixture drive the real Android Keystore,
+XML parser, list picker and local database. The phone downloads a task from
+the existing server **Tasks** list while its own **Tasks** list stays private.
+This check uses no provider sign-in or production service.
+
 A second check sends a synthetic browser return through Android's actual
 package-scoped callback activity and checks its state. A Compose test taps
 the configured browser button, checks the OAuth/PKCE intent and returns to

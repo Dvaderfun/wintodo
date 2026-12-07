@@ -2,6 +2,8 @@ package com.univera.wintodo
 
 import com.sun.net.httpserver.HttpsConfigurator
 import com.sun.net.httpserver.HttpsServer
+import com.univera.wintodo.shared.DavFailure
+import com.univera.wintodo.shared.DavFailureKind
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.URI
@@ -31,6 +33,7 @@ class CloudPilotTest {
         var registered = true
         var tokenEndpoint = "$origin/token"
         var directStatus = 200
+        var issueStatus = 201
         var challengeMethod = "S256"
         val requests = CopyOnWriteArrayList<String>()
         var challenge = ""
@@ -82,7 +85,7 @@ class CloudPilotTest {
                                     val rows = listed.joinToString(",") { """{"id":"$it","created_at":"2026-12-01T12:00:00Z"}""" }
                                     """{"devices":[$rows]}"""
                                 }
-                                    else { status = 201; """{"account_id":"$owner","device_id":"$device","password":"test-device-secret"}""" }
+                                    else { status = issueStatus; """{"account_id":"$owner","device_id":"$device","password":"test-device-secret"}""" }
                                 "/v1/account/devices/$device" -> { status = 204; "" }
                                 else -> error("Unexpected request")
                             }
@@ -190,9 +193,44 @@ class CloudPilotTest {
             val session = CloudPilotSession(b.api,{ _,_ -> null },{ throw java.io.IOException("test vault unavailable") })
             val flow = b.api.begin()
             session.signIn(flow,b.browser(flow))
-            assertFailsWith<java.io.IOException> { session.credential() }
+            val attempt = CloudAttempt(CloudStep.SIGN_IN)
+            val e = assertFailsWith<java.io.IOException> { session.credential(attempt = attempt) }
+            assertEquals(CloudStep.SAVE_DEVICE,attempt.step)
+            val problem = cloudProblem(attempt.step,e)
+            assertEquals(R.string.dav_vault_error,problem.label)
+            assertEquals("operation=SAVE_DEVICE category=LOCAL_IO",problem.diagnostic)
             assertTrue(b.requests.takeLast(2) == listOf("POST /v1/account/devices","DELETE /v1/account/devices/${b.device}"))
         }
+    }
+    @Test fun afterActiveStatusAnExpiredAccountSessionAndARejectedDavPasswordNeedDifferentActions() = runBlocking {
+        Broker().use { b ->
+            b.access = "trial_active"
+            val session = CloudPilotSession(b.api,{ _,_ -> null },{ fail("The service rejected this grant") })
+            val flow = b.api.begin()
+            assertEquals(CloudAccess.TRIAL_ACTIVE, session.signIn(flow,b.browser(flow)).access)
+            for ((status, label) in listOf(401 to R.string.cloud_session_expired, 409 to R.string.cloud_full,
+                    503 to R.string.dav_server_busy_error)) {
+                b.issueStatus = status
+                val attempt = CloudAttempt(CloudStep.SIGN_IN)
+                val e = assertFailsWith<CloudHttpError> { session.credential(attempt = attempt) }
+                val problem = cloudProblem(attempt.step,e)
+                assertEquals(label,problem.label)
+                assertEquals("operation=ISSUE_DEVICE category=ACCOUNT_HTTP status=$status",problem.diagnostic)
+            }
+            assertFalse(b.requests.any { it.startsWith("DELETE") })
+            assertEquals(R.string.cloud_replace_hint,
+                cloudProblem(CloudStep.LISTS,DavFailure(DavFailureKind.AUTHENTICATION)).label)
+        }
+    }
+    @Test fun failedListDiscoveryKeepsItsOwnRecoveryAndNeverLogsExceptionText() {
+        val retry = cloudProblem(CloudStep.LISTS,DavFailure(DavFailureKind.NETWORK))
+        assertEquals(R.string.dav_network_error,retry.label)
+        assertEquals("operation=LISTS category=DAV_NETWORK",retry.diagnostic)
+        assertEquals(R.string.cloud_discovery_response_error,
+            cloudProblem(CloudStep.LISTS,DavFailure(DavFailureKind.PROTOCOL)).label)
+        val unknown = cloudProblem(CloudStep.LISTS,IllegalStateException("sensitive request details"))
+        assertEquals(R.string.cloud_lists_error,unknown.label)
+        assertEquals("operation=LISTS category=UNEXPECTED",unknown.diagnostic)
     }
     @Test fun aDevicePickerCannotOfferMalformedDuplicateOrMoreThanEightDeviceIds() = runBlocking {
         Broker().use { b ->

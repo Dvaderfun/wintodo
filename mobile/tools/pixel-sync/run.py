@@ -134,7 +134,7 @@ def main():
         cleanup.callback(device, "reverse", "--remove", "tcp:" + device_port)
         cert = base64.b64encode(ssl.PEM_cert_to_DER_cert((work / "cert.pem").read_text())).decode("ascii")
         for group, name, classes, extras in [
-                ("publication", "publication and native return", ["PixelDavPublicationGate"],
+                ("publication", "publication and native return", ["PixelDavPublicationGate", "ManagedCloudListGate"],
                  ["-e", "fixturePort", device_port, "-e", "fixtureSecret", secret, "-e", "fixtureCert", cert]),
                 ("regressions", "account form, conflict review and background-job regressions",
                  ["DavAccountFormTest", "DavConflictReviewTest", "DavRefreshJobTest"], [])]:

@@ -251,6 +251,15 @@ upload consent; the confirmation names the account and server. On a brand-new or
 the managed account's canonical Tasks calendar, so future quick captures sync
 without creating a second Tasks list. An edited, populated or previously linked
 organizer always gets the list review. An expired account keeps local tasks and pending edits.
+
+If **Your Cloud access is active** appears but the lists do not open, your
+account check succeeded. Use **Choose task lists** to retry opening the list
+picker. To download a Windows list, select its **On the server** row and leave
+the **Only on this phone** row unselected, even if the names match. Use
+**Check account access** if the app says the browser session expired, or
+**Reconnect this phone** if it says the device credential was rejected. You do
+not need to disconnect the account, clear app data or start another trial.
+
 If the app is updated to target another Cloud service, the old managed
 connection pauses. Android keeps its lists, pending edits and device credential
 for the original service. Sign in to the new service as a separate account;

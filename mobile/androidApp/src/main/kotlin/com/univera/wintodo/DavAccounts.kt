@@ -51,6 +51,8 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
         if (!login.canSyncWith(registeredDavEndpoint)) throw DavRegistrationUnavailable()
         return openClient(login)
     }
+    private suspend fun <T> useClient(login: DavLogin, block: suspend (AndroidDavClient) -> T): T =
+        withDavClient({ open(login) }, block)
     private suspend fun reloadLocked() {
         // A locked, corrupt or temporarily unreadable vault throws before touching any binding.
         val accounts = readVault()
@@ -148,7 +150,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
     }
     private fun discover(login: DavLogin) = operation { findCalendars(login, discoverySession) }
     private suspend fun findCalendars(login: DavLogin, session: Int) {
-        val discovery = open(login).use { it.discoverHome() }
+        val discovery = useClient(login) { it.discoverHome() }
         val existing = repo.davCollections(login.id).map { it.href }.toSet()
         val local = if (discovery.home != null) repo.publishableDavLists() else emptyList()
         val pending = discovery.home?.let { repo.pendingDavPublications(login.id,it) }.orEmpty()
@@ -170,7 +172,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
         logins().singleOrNull { it.endpoint == endpoint && it.username == owner && it.managedDevice != null }
     suspend fun saveCloudLogin(login: DavLogin) = davAccountChanges.withLock {
         require(login.managedDevice != null)
-        open(login).use { it.verifyManagedHome() }
+        useClient(login) { it.verifyManagedHome() }
         save(readVault().filterNot { it.id == login.id } + login)
     }
     suspend fun openCloudLists(login: DavLogin, checkingAccess: Boolean = false) {
@@ -181,7 +183,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
             davAccountChanges.withLock { reloadLocked() }
             // Checking an existing setup should show its access status, not restart list selection.
             if (checkingAccess && entries.any { it.id == login.id && it.lists.isNotEmpty() })
-                open(login).use { it.verifyManagedHome() }
+                useClient(login) { it.verifyManagedHome() }
             else reviewCloudLists(login)
         }
         catch (e: Exception) { clearDiscovery(); throw e }
@@ -229,7 +231,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
                     try {
                         if (lists.isNotEmpty()) keepLogin()
                         for (list in lists) repo.bindDavCollection(login.id, list.url, list.name)
-                        if (sources.isNotEmpty()) open(login).use { client ->
+                        if (sources.isNotEmpty()) useClient(login) { client ->
                             for (source in sources) {
                                 activeListId = source.ifEmpty { null }
                                 val intent = repo.reserveDavPublication(login.id,checkNotNull(home),source)
