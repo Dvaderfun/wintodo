@@ -136,8 +136,8 @@ def main():
         for group, name, classes, extras in [
                 ("publication", "publication and native return", ["PixelDavPublicationGate", "ManagedCloudListGate"],
                  ["-e", "fixturePort", device_port, "-e", "fixtureSecret", secret, "-e", "fixtureCert", cert]),
-                ("regressions", "account form, conflict review and background-job regressions",
-                 ["DavAccountFormTest", "DavConflictReviewTest", "DavRefreshJobTest"], [])]:
+                ("regressions", "account form, conflict review, foreground and background sync",
+                 ["DavAccountFormTest", "DavConflictReviewTest", "DavRefreshJobTest", "ForegroundCloudSyncTest"], [])]:
             if args.checks not in ("all", group):
                 continue
             print("Running " + name + " on the isolated test package", flush=True)

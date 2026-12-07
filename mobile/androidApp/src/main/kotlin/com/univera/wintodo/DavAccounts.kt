@@ -3,6 +3,7 @@ package com.univera.wintodo
 import androidx.compose.runtime.*
 import com.univera.wintodo.shared.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
@@ -11,7 +12,8 @@ import java.net.URISyntaxException
 internal fun openDavClient(login: DavLogin) = AndroidDavClient(login.endpoint,login.username,login.password,managed = login.managedDevice != null)
 
 internal data class AccountEntry(val id: String, val endpoint: String, val host: String, val username: String, val lists: List<DavBinding>,
-    val managed: Boolean = false, val paused: Boolean = false, val displayName: String? = null)
+    val managed: Boolean = false, val paused: Boolean = false, val displayName: String? = null,
+    val canGroupTasks: Boolean = false, val includedInTasks: Set<String> = emptySet())
 internal data class TaskConflict(val accountId: String, val list: DavBinding, val item: DavConflict)
 internal data class DavSkippedList(val accountId: String, val list: DavBinding, val count: Int)
 
@@ -40,8 +42,14 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
     val targetHost: String get() = draft?.host.orEmpty()
     val targetDisplayName: String? get() = draft?.displayName
     val managedTarget: Boolean get() = draft?.managedDevice != null
+    val canonicalTasksUrl: String? get() = draft?.takeIf { it.managedDevice != null }?.let { login ->
+        found?.singleOrNull { it.url == login.endpoint + login.username + "/tasks/" }?.url
+    }
+    var resumesDefaultPublication by mutableStateOf(false); private set
     private var scheduled: Job? = null
     private var needsSync = false
+    private var needsRefresh = false
+    private val failedLists = mutableSetOf<String>()
     private var discoverySession = 0
 
     private suspend fun readVault() = withContext(Dispatchers.IO) { vault.read() }
@@ -57,15 +65,19 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
         // A locked, corrupt or temporarily unreadable vault throws before touching any binding.
         val accounts = readVault()
         val detached = repo.detachDavAccountsMissingFromVault(accounts.mapTo(mutableSetOf()) { it.id })
+        val managed = accounts.singleOrNull { it.managedDevice != null && it.canSyncWith(registeredDavEndpoint) }
+        val adopted = managed != null && repo.reconcileCloudDefault(managed.id,managed.username,managed.endpoint)
         entries = accounts.map {
+            val grouping = if (it == managed) repo.cloudDefaultGrouping(it.id,it.username,it.endpoint) else null
             AccountEntry(it.id, it.endpoint, it.host, it.username, repo.davCollections(it.id),
-                it.managedDevice != null, paused = !it.canSyncWith(registeredDavEndpoint), displayName = it.displayName)
+                it.managedDevice != null, paused = !it.canSyncWith(registeredDavEndpoint), displayName = it.displayName,
+                canGroupTasks = grouping != null, includedInTasks = grouping.orEmpty())
         }
         ready = true
         val hasSyncableLists = entries.any { !it.paused && it.lists.isNotEmpty() }
         if (!hasSyncableLists) lastSync = 0
         schedule(hasSyncableLists)
-        if (detached) changed()
+        if (detached || adopted) changed()
     }
     private val engine = DavSync(repo)
     private fun operation(block: suspend () -> Unit) {
@@ -75,34 +87,41 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
             try { block() }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { message = errorLabel(e) }
-            finally {
-                working = false
-                if (needsSync) { needsSync = false; queueSync() }
-            }
+            finally { finishWork() }
         }
+    }
+    private fun finishWork() {
+        working = false
+        if (needsRefresh) { needsRefresh = false; needsSync = false; foreground() }
+        else if (needsSync && draft == null) { needsSync = false; queueSync() }
     }
 
     fun foreground() {
-        if (working) { needsSync = true; return }
+        if (working) { needsRefresh = true; return }
         operation { davAccountChanges.withLock { reloadLocked() }; if (entries.isNotEmpty() && draft == null) syncEntries(entries) }
     }
     fun queueSync() {
         if (entries.none { !it.paused && it.lists.isNotEmpty() }) return
-        scheduled?.cancel()
+        if (scheduled?.isActive == true) return
         scheduled = scope.launch {
-            delay(1800)
-            if (working) needsSync = true else if (draft == null) syncNow()
+            delay(450)
+            if (working || draft != null) needsSync = true else operation {
+                val dirty = repo.dirtyDavLists()
+                syncEntries(entries.map { entry -> entry.copy(lists = entry.lists.filter { it.listId in dirty }) })
+            }
         }
     }
     fun syncNow() { if (entries.isNotEmpty()) operation { syncEntries(entries) } }
-    private suspend fun syncEntries(targets: List<AccountEntry>) {
-        if (targets.none { !it.paused && it.lists.isNotEmpty() }) return
+    private suspend fun syncEntries(targets: List<AccountEntry>): Boolean {
+        if (targets.none { !it.paused && it.lists.isNotEmpty() }) return true
         val keys = logins().associateBy { it.id }
         val issues = conflicts.toMutableList()
         val skipped = skippedLists.toMutableList()
         var error = 0
         var reloadBoard = false
         var attempted = false
+        val failures = mutableSetOf<String>()
+        val finished = mutableSetOf<String>()
         try {
             for (account in targets) {
                 val login = keys[account.id] ?: continue
@@ -110,12 +129,14 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
                 attempted = true
                 syncAccountLists(repo, login, account.lists, ::open, starting = { activeListId = it.listId }) { list, result, failure ->
                     if (result != null) {
+                        finished += list.listId
                         if (result.downloaded > 0) reloadBoard = true
                         issues.removeAll { it.list.listId == list.listId }
                         issues += result.conflicts.map { TaskConflict(account.id, list, it) }
                         skipped.removeAll { it.list.listId == list.listId }
                         if (result.skipped > 0) skipped += DavSkippedList(account.id,list,result.skipped)
                     } else if (failure != null) {
+                        failures += list.listId
                         reloadBoard = true // A previous download in this list may already have committed.
                         error = if (account.managed && failure is DavFailure && failure.kind == DavFailureKind.AUTHENTICATION)
                             R.string.dav_cloud_check else errorLabel(failure)
@@ -131,11 +152,70 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
                 else -> R.string.dav_synced
             }
             if (attempted && error == 0) lastSync = System.currentTimeMillis()
-        } finally { activeListId = null; if (reloadBoard) changed() }
+        } finally {
+            failedLists.removeAll(finished); failedLists.addAll(failures)
+            activeListId = null; if (reloadBoard) changed()
+        }
+        return error == 0
+    }
+
+    /** Only the visible Activity owns this loop. A connected account has one persistent HTTPS
+     * reader while visible; an unchanged home does not start a task sync or refresh the board. */
+    suspend fun watchCloudChanges() = snapshotFlow {
+        entries.filter { it.managed && !it.paused && it.lists.isNotEmpty() }.map { it.id }
+    }.collectLatest { connected ->
+        coroutineScope { for (id in connected) launch { watchAccount(id) } }
+    }
+
+    private suspend fun watchAccount(id: String) {
+        var interval = 5_000L
+        while (currentCoroutineContext().isActive) {
+            delay(interval)
+            try {
+                val login = logins().singleOrNull { it.id == id } ?: return
+                useClient(login) { client ->
+                    val home = client.verifyManagedHome()
+                    val observed = repo.davCollectionTokens(id).toMutableMap()
+                    var examinedUrls: Set<String>? = null
+                    while (currentCoroutineContext().isActive) {
+                        // Setup and manual sync take priority, including while the home request is in flight.
+                        if (!working && draft == null) {
+                            val remote = client.managedCollections().associateBy { it.url }
+                            val account = entries.singleOrNull { it.id == id } ?: return@useClient
+                            val selected = account.lists.filter { list ->
+                                list.listId in failedLists || remote[list.href]?.changeHint?.let { observed[list.href] != it } == true
+                            }
+                            val newListing = remote.keys != examinedUrls
+                            if (!working && draft == null && (newListing || selected.isNotEmpty())) {
+                                working = true
+                                try {
+                                    val added = if (!newListing) emptyList() else davAccountChanges.withLock {
+                                        requireCurrentCloudLogin(login)
+                                        repo.adoptNewCloudCalendars(id,home,remote.values.toList()).also {
+                                            if (it.isNotEmpty()) { reloadLocked(); changed() }
+                                        }
+                                    }
+                                    examinedUrls = remote.keys
+                                    val targets = selected + added
+                                    val ok = syncEntries(listOf(account.copy(lists = targets)))
+                                    for (list in targets) if (list.listId !in failedLists)
+                                        remote[list.href]?.changeHint?.let { observed[list.href] = it }
+                                    interval = if (ok) 5_000L else minOf(60_000L,interval * 2)
+                                } finally { finishWork() }
+                            } else interval = 5_000L
+                        }
+                        delay(interval)
+                    }
+                }
+            } catch (e: CancellationException) { throw e }
+              catch (_: Exception) { interval = minOf(60_000L,interval * 2) }
+        }
     }
     fun clearDiscovery() {
         discoverySession++; draft = null; found = null; subscribed = emptySet()
+        resumesDefaultPublication = false
         calendarHome = null; publishable = emptyList(); offerEmpty = false; suggested = emptySet(); blockedPublication = null
+        if (needsSync && !working) { needsSync = false; queueSync() }
     }
     fun clearMessage() { message = 0 }
     fun discover(server: String, user: String, password: String) {
@@ -159,6 +239,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
         val reserved = pending.filter { p -> p.source.isEmpty() || local.any { it.id == p.source } }.map { it.href }.toSet()
         val calendars = discovery.calendars.filterNot { it.url in reserved }
         if (session != discoverySession) return
+        resumesDefaultPublication = pending.any { p -> local.any { it.isDefault && it.id == p.source } }
         calendarHome = discovery.home; publishable = local
         offerEmpty = discovery.home != null && (calendars.isEmpty() || pending.any { it.source.isEmpty() })
         message = if (calendars.isEmpty()) {
@@ -187,10 +268,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
             else reviewCloudLists(login)
         }
         catch (e: Exception) { clearDiscovery(); throw e }
-        finally {
-            working = false
-            if (needsSync) { needsSync = false; queueSync() }
-        }
+        finally { finishWork() }
     }
     private suspend fun reviewCloudLists(login: DavLogin) {
         clearDiscovery()
@@ -203,6 +281,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
                 requireCurrentCloudLogin(login)
                 if (!repo.bindPristineCloudDefault(login.id,login.username,login.endpoint,found.orEmpty())) return
                 for (remote in found.orEmpty()) repo.bindDavCollection(login.id,remote.url,remote.name)
+                repo.recordCloudListReview(login.id,suggested,suggested)
                 reloadLocked(); changed()
             }
             clearDiscovery()
@@ -215,10 +294,13 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
     }
     fun connect(selected: Set<String>, publish: Set<String>, empty: Boolean, done: () -> Unit) {
         val login = draft ?: return
-        val lists = found?.filter { it.url in selected } ?: return
+        val offered = found ?: return
+        val lists = offered.filter { it.url in selected }
         val sources = if (empty && offerEmpty) listOf("") else publishable.filter { it.id in publish }.map { it.id }
         if (lists.isEmpty() && sources.isEmpty()) return
         val home = calendarHome
+        val joinSource = publishable.singleOrNull { it.isDefault && it.id in sources && !resumesDefaultPublication }?.id
+        val canonical = canonicalTasksUrl?.let { url -> found?.single { it.url == url } }
         val session = discoverySession
         operation {
             try {
@@ -229,10 +311,21 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
                         if (!saved) { save(readVault().filterNot { it.id == login.id } + login); saved = true }
                     }
                     try {
-                        if (lists.isNotEmpty()) keepLogin()
+                        if (lists.isNotEmpty() || (joinSource != null && canonical != null)) keepLogin()
+                        if (login.managedDevice != null)
+                            repo.recordCloudListReview(login.id,offered.mapTo(mutableSetOf()) { it.url },selected)
                         for (list in lists) repo.bindDavCollection(login.id, list.url, list.name)
-                        if (sources.isNotEmpty()) useClient(login) { client ->
-                            for (source in sources) {
+                        if (joinSource != null && canonical != null) {
+                            // Reviewing the private built-in list explicitly accepts this destination,
+                            // even when its server row was previously unselected.
+                            repo.bindDavCollection(login.id,canonical.url,canonical.name)
+                            check(repo.reconcileCloudDefault(login.id,login.username,login.endpoint,joinSource)) {
+                                "Default list changed while reviewing the upload"
+                            }
+                        }
+                        val separate = if (canonical == null) sources else sources.filterNot { it == joinSource }
+                        if (separate.isNotEmpty()) useClient(login) { client ->
+                            for (source in separate) {
                                 activeListId = source.ifEmpty { null }
                                 val intent = repo.reserveDavPublication(login.id,checkNotNull(home),source)
                                 try { client.createCalendar(intent) }
@@ -268,6 +361,15 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
         }
     }
     fun disconnect(id: String) = operation { forgetLogin(id) }
+    fun includeInTasks(accountId: String, listId: String, included: Boolean) = operation {
+        davAccountChanges.withLock {
+            val login = readVault().singleOrNull { it.id == accountId && it.managedDevice != null &&
+                it.canSyncWith(registeredDavEndpoint) } ?: return@withLock
+            if (repo.setCloudDefaultInclusion(login.id,login.username,login.endpoint,listId,included)) {
+                reloadLocked(); changed()
+            }
+        }
+    }
     suspend fun forgetLogin(id: String, onlyDevice: String? = null) {
         val removed = davAccountChanges.withLock {
             val before = readVault()

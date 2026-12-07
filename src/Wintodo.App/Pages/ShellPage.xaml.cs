@@ -120,6 +120,10 @@ public sealed partial class ShellPage : Page
             UpdateBackgroundSyncTimer();
             TraceTimerState("account");
         }
+        else if (args.PropertyName == nameof(ShellViewModel.SyncListSummary) && _backgroundSyncStarted && !_pollRunning)
+        {
+            UpdateBackgroundSyncTimer();
+        }
         else if (args.PropertyName == nameof(ShellViewModel.IsCreatingList)
             && ViewModel.IsCreatingList)
         {

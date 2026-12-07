@@ -13,14 +13,33 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun SyncStatusCard(title: String, detail: String, modifier: Modifier = Modifier, footer: @Composable ColumnScope.() -> Unit = {}) {
+internal fun SyncStatusCard(title: String, detail: String, modifier: Modifier = Modifier, footer: (@Composable ColumnScope.() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     Surface(modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-        color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            Text(detail, style = MaterialTheme.typography.bodyMedium)
-            footer()
+        color = colors.surfaceContainer, contentColor = colors.onSurface) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = MaterialTheme.shapes.medium, color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+                    Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_cloud_sync) }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                    Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                }
+            }
+            footer?.invoke(this)
+        }
+    }
+}
+
+@Composable
+internal fun SyncActionRow(label: String, icon: Int, enabled: Boolean, action: () -> Unit) {
+    Surface(onClick = action, enabled = enabled, shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().semantics { role = Role.Button }) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).heightIn(min = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Glyph(icon, Modifier.size(20.dp)); Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Glyph(R.drawable.ic_forward, Modifier.size(20.dp))
         }
     }
 }

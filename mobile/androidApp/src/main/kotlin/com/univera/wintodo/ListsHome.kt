@@ -207,7 +207,7 @@ private fun ClassicListsHome(board: TaskBoard, openList: (String) -> Unit, setti
     state: LazyListState, newList: (String?) -> Unit, newGroup: () -> Unit,
     groupHeading: @Composable (ListGroup, (String?) -> Unit) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val listsByGroup = remember(board) { board.collections.groupBy { it.groupId } }
+    val listsByGroup = remember(board) { board.navigationCollections.groupBy { it.groupId } }
     Page(stringResource(R.string.lists_home), action = {
         IconButton(onClick = search) { Glyph(R.drawable.ic_search, label = stringResource(R.string.search)) }
         IconButton(onClick = settings) { Glyph(R.drawable.ic_settings, label = stringResource(R.string.settings)) }

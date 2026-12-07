@@ -18,7 +18,7 @@ public sealed partial class TaskListViewModel
             _searchText,
             _clock,
             _preferences.FirstDayOfWeek,
-            _lists.Select(list => new TaskGroupList(list.Id, list.Uid, list.SortOrder)).ToArray(),
+            _lists.Select(list => new TaskGroupList(list.Id, list.Uid, list.SortOrder, list.IncludedPublishedListId)).ToArray(),
             _completedExpanded);
         if (!viewportAlreadyCaptured) VisibleItemsUpdating?.Invoke(preserveViewport);
         try
@@ -223,7 +223,7 @@ public sealed partial class TaskListViewModel
     {
         foreach (ShellListItemViewModel list in _lists)
         {
-            if (list.Id == listId)
+            if (list.ContainsList(listId))
             {
                 return list.DisplayName;
             }

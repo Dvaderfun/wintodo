@@ -110,9 +110,23 @@ public interface ISyncStore
     Task PublishLocalListAsync(long listId, long accountId, string remoteUrl,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Locally include or separate one verified connected calendar in the pinned Tasks view.</summary>
+    Task SetCloudDefaultInclusionAsync(long accountId, long listId, bool included, CancellationToken cancellationToken = default,
+        string? expectedRemoteUrl = null);
+
+    /// <summary>Join an explicitly selected private built-in list to its verified canonical Cloud calendar.</summary>
+    Task<bool> JoinCloudDefaultAsync(long privateListId, long accountId, string canonicalUrl,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<SyncChange>> GetPendingSyncChangesAsync(
         long accountId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Read only list identities with outstanding journal or move work, without loading task payloads.</summary>
+    Task<IReadOnlySet<long>> GetPendingSyncListIdsAsync(long accountId, CancellationToken cancellationToken = default);
+
+    /// <summary>Includes paused and deleted bindings so a home listing cannot re-enable them.</summary>
+    Task<IReadOnlySet<string>> GetKnownCollectionUrlsAsync(long accountId, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<RemoteTaskState>> GetRemoteTaskStatesAsync(
         long listId,

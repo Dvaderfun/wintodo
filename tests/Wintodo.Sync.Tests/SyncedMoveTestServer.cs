@@ -25,6 +25,7 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
     internal Func<MoveServerRequest, CancellationToken, Task>? AfterWrite { get; set; }
     internal Func<MoveServerRequest, HttpResponseMessage?>? RejectPut { get; set; }
     internal bool ReverseCollections { get; set; }
+    internal bool AdvertiseCollectionTokens { get; init; }
     internal bool OmitETags { get; set; }
     internal bool PreferDeleteInDelta { get; set; }
     internal Action<XElement>? ChangePublicationProofResponse { get; set; }
@@ -138,7 +139,7 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
             if (Header(request, "Depth") != "0")
                 responses.AddRange(_resources.Where(pair => pair.Key.StartsWith(observed.Url, StringComparison.Ordinal))
                     .Select(pair => Resource(pair.Key, pair.Value)));
-            return Xml(responses);
+            return Xml(responses, observed.Url);
         }
 
         if (observed.Method == "PROPFIND" && _resources.TryGetValue(observed.Url, out StoredMoveResource? stored))
@@ -156,7 +157,7 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
                     ? new XElement(Dav + "response", new XElement(Dav + "href", entry.Url),
                         new XElement(Dav + "status", "HTTP/1.1 404 Not Found"))
                     : Resource(entry.Url, _resources[entry.Url]));
-            return Xml(responses);
+            return Xml(responses, observed.Url);
         }
 
         if (observed.Method == "MKCALENDAR")
@@ -179,6 +180,7 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
     }
 
     private XElement Collection(string url, string name) => Response(url,
+        AdvertiseCollectionTokens ? new XElement(Dav + "sync-token", Token(url)) : null,
         new XElement(Dav + "displayname", name),
         _descriptions.TryGetValue(url, out string? description) ? new XElement(CalDav + "calendar-description", description) : null,
         new XElement(Dav + "resourcetype", new XElement(Dav + "collection"), new XElement(CalDav + "calendar")),
@@ -193,10 +195,14 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
         new XElement(Dav + "href", url), new XElement(Dav + "propstat", new XElement(Dav + "prop", properties),
             new XElement(Dav + "status", "HTTP/1.1 200 OK")));
 
-    private HttpResponseMessage Xml(IEnumerable<XElement> responses) => new(HttpStatusCode.MultiStatus)
+    private string Token(string? collection) => "token-" + (AdvertiseCollectionTokens && collection is not null
+        ? _journal.LastOrDefault(entry => entry.Url.StartsWith(collection, StringComparison.Ordinal))?.Version ?? 0
+        : _version).ToString(CultureInfo.InvariantCulture);
+
+    private HttpResponseMessage Xml(IEnumerable<XElement> responses, string? collection = null) => new(HttpStatusCode.MultiStatus)
     {
         Content = new StringContent(new XDocument(new XElement(Dav + "multistatus", responses,
-            new XElement(Dav + "sync-token", "token-" + _version.ToString(CultureInfo.InvariantCulture))))
+            new XElement(Dav + "sync-token", Token(collection))))
             .ToString(SaveOptions.DisableFormatting), Encoding.UTF8, "application/xml"),
     };
 

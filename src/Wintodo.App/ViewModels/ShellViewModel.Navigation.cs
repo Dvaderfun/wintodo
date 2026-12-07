@@ -313,7 +313,9 @@ public sealed partial class ShellViewModel
         UserLists.Clear();
         foreach (TodoList list in lists)
         {
-            UserLists.Add(new ShellListItemViewModel(list));
+            if (list.IncludedInCloudDefault) continue;
+            var original = list.IncludedPublishedListId is long id ? lists.First(l => l.Id == id) : null;
+            UserLists.Add(new ShellListItemViewModel(list, original));
         }
 
         DefaultList = UserLists.FirstOrDefault(list => list.IsDefault);
@@ -361,7 +363,7 @@ public sealed partial class ShellViewModel
     private ShellListItemViewModel? FindList(string uid)
     {
         return UserLists.FirstOrDefault(
-            list => string.Equals(list.Uid, uid, StringComparison.Ordinal));
+            list => list.ContainsList(uid));
     }
 
     private async void OnNavigationDataChanged()
@@ -388,7 +390,8 @@ public sealed partial class ShellViewModel
             IReadOnlyDictionary<long, int> listCounts = await listCountsTask;
             foreach (ShellListItemViewModel list in UserLists)
             {
-                list.IncompleteTaskCount = listCounts.GetValueOrDefault(list.Id);
+                list.IncompleteTaskCount = listCounts.GetValueOrDefault(list.Id) +
+                    (list.IncludedPublishedListId is long original ? listCounts.GetValueOrDefault(original) : 0);
             }
 
             ApplySmartListTaskCounts(await smartCountsTask);

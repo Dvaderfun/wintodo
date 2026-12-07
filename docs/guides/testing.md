@@ -189,6 +189,16 @@ gate first, then reopens its signed fixture through the packaged New Task
 action. It verifies that the composer has keyboard focus before any interaction,
 commits a task through UI Automation and checks the saved theme selection.
 
+To verify foreground Cloud sync on Windows, run `tests\ui\Build-SyncSignInPilot.ps1`,
+then `scripts\Invoke-VmGate.ps1 -Gate run-foreground-cloud-gate.ps1 -Include artifacts\cloud-signin-ui-pilot -NoWarmup`.
+The packaged app signs in to a synthetic guest account. With My Day open and a draft
+in the composer, a peer writes a task. The gate checks that the row appears without
+losing the draft, then submits a task from My Day and checks the date and title on
+the peer. Each direction has a 12-second deadline and requires no manual refresh.
+The peer then publishes two custom calendars named Tasks. The gate includes one
+in the pinned Tasks view on this PC, checks that the other stays separate, then
+undoes the inclusion and verifies the chosen list still contains its task.
+
 To investigate a flash, pass `'-CaptureFrames'` after the candidate directory.
 This records actual guest desktop pixels from before activation through Welcome
 or the saved list, plus a relaunch with the opposite app theme. The per-launch

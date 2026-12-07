@@ -92,9 +92,13 @@ class TaskBoard internal constructor(
     @HiddenFromObjC val homeLayout: HomeLayout = HomeLayout.LIST,
     @HiddenFromObjC val listColorMode: ListColorMode = ListColorMode.LIST_COLORS,
     @HiddenFromObjC val syncedListIds: Set<String> = emptySet(),
+    private val groupedTaskSources: Set<String> = emptySet(),
 ) {
     private val byId = tasks.associateBy { it.id }
     private val listsById = collections.associateBy { it.id }
+    private val pinnedTasks = collections.firstOrNull { it.isDefault }?.id
+    @HiddenFromObjC val navigationCollections = if (groupedTaskSources.isEmpty()) collections
+        else collections.filterNot { it.id in groupedTaskSources }
     private val roots = tasks.filter { it.parentId == null }
     private val reminders = roots.filter { !it.isCompleted && it.reminderAtMillis != null }
         .sortedWith(compareBy({ it.reminderAtMillis }, { it.id }))
@@ -144,7 +148,7 @@ class TaskBoard internal constructor(
         TaskViews.planned -> dueDate != null
         TaskViews.all -> true
         TaskViews.completed -> isCompleted
-        else -> listId == view
+        else -> listId == view || (view == pinnedTasks && listId in groupedTaskSources)
     }
 
     fun suggestions(): List<SuggestedSection> {
@@ -165,7 +169,9 @@ class TaskBoard internal constructor(
         } }
     }
 
-    fun count(view: String): Int = counts[view] ?: 0
+    private val groupedActiveCount = groupedTaskSources.sumOf { counts[it] ?: 0 }
+    fun count(view: String): Int = (counts[view] ?: 0) + if (view == pinnedTasks) groupedActiveCount else 0
+    @HiddenFromObjC fun countInCollection(id: String): Int = counts[id] ?: 0
     fun activeIn(view: String): List<TaskItem> {
         val active = roots.filter { !it.isCompleted && it.matches(view) }
         val list = collection(view)

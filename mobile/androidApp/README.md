@@ -203,6 +203,15 @@ using a list for two-way edits.
 
 ### Wintodo Cloud Sync
 
+While Wintodo is visible, it checks the Cloud account for changes about every
+five seconds. A changed, connected list refreshes the open screen, including
+My Day. A list newly published from another device also appears; previously
+declined or disconnected lists stay as they were. When upgrading an older
+installation, use **Add lists to sync** to add any calendars that already
+existed but weren't connected. An unchanged list doesn't download tasks.
+Edits on this phone are queued immediately and sent after a short delay; if the phone is offline the
+edits stay on it. When Wintodo is in the background Android schedules sync.
+
 **Add account** offers **Wintodo Cloud Sync** and **Custom CalDAV server**.
 From the repository root, build the Android DEV APK with
 `.\scripts\Build-AndroidDevPreview.ps1`. This uses the production Cloud
@@ -251,6 +260,14 @@ upload consent; the confirmation names the account and server. On a brand-new or
 the managed account's canonical Tasks calendar, so future quick captures sync
 without creating a second Tasks list. An edited, populated or previously linked
 organizer always gets the list review. An expired account keeps local tasks and pending edits.
+
+If this phone previously published its built-in Tasks under a separate address,
+opening the connected Cloud account now groups those tasks into the pinned Tasks
+view. New captures go to the Cloud built-in calendar. Existing tasks still sync
+to their original calendar. A new phone cannot tell which custom calendar used
+to be pinned on another device: expand the connected lists, open the menu for
+that exact list and choose **Show in Tasks**. Use **Show separately**
+to undo this on this phone. A shared name alone never groups lists.
 
 If **Your Cloud access is active** appears but the lists do not open, your
 account check succeeded. Use **Choose task lists** to retry opening the list

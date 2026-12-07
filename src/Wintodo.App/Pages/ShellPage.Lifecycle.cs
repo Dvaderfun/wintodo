@@ -13,6 +13,10 @@ public sealed partial class ShellPage
     private bool _isWindowMinimized;
     private bool _backgroundSyncStarted;
     private bool _timersStopped;
+    private bool _pollRunning;
+    private bool _localEditScheduled;
+    private int _foregroundFailures;
+    private static readonly TimeSpan FullSyncInterval = TimeSpan.FromMinutes(15);
 
     internal async Task InitializeAsync(Task<string>? startupNavigation, CancellationToken cancellationToken = default)
     {
@@ -33,6 +37,7 @@ public sealed partial class ShellPage
     {
         if (_timersStopped || _backgroundSyncStarted) return;
         _backgroundSyncStarted = true;
+        _taskStore.StoreChanged += OnForegroundStoreChanged;
         UpdateBackgroundSyncTimer();
         TraceTimerState("startup");
         if (ViewModel.IsSyncConnected) _ = RunBackgroundSyncAsync();
@@ -45,6 +50,8 @@ public sealed partial class ShellPage
         // Navigation briefly suppresses selection events while it awaits programmatic
         // list switches. Window visibility still owns these timers during that time.
         if (_timersStopped || !_backgroundSyncStarted) return;
+        _localEditScheduled = false;
+        UpdateBackgroundSyncTimer();
         if (minimized)
         {
             _midnightTimer?.Stop();
@@ -136,7 +143,7 @@ public sealed partial class ShellPage
 
         string uid = argument[LaunchOptions.OpenListArgumentPrefix.Length..];
         ShellListItemViewModel? list = ViewModel.UserLists.FirstOrDefault(
-            candidate => string.Equals(candidate.Uid, uid, StringComparison.Ordinal));
+            candidate => candidate.ContainsList(uid));
         if (list is not null)
         {
             await SelectNavigationAsync(
@@ -159,7 +166,7 @@ public sealed partial class ShellPage
         }
 
         ShellListItemViewModel? list = ViewModel.UserLists.FirstOrDefault(
-            candidate => candidate.Id == task.ListId);
+            candidate => candidate.ContainsList(task.ListId));
         if (list is null)
         {
             return;
@@ -179,6 +186,7 @@ public sealed partial class ShellPage
     internal void StopMidnightRefresh()
     {
         _timersStopped = true;
+        _taskStore.StoreChanged -= OnForegroundStoreChanged;
         ShellRoot.ActualThemeChanged -= OnActualThemeChanged;
         _uiSettings.ColorValuesChanged -= OnColorValuesChanged;
         ViewModel.AppearanceSettingsChanged -= OnAppearanceSettingsChanged;
@@ -231,12 +239,30 @@ public sealed partial class ShellPage
             return;
         }
 
-        if (_syncTimer is not null) return;
-        _syncTimer = DispatcherQueue.CreateTimer();
-        _syncTimer.Tick += OnSyncTimerTick;
-        _syncTimer.Interval = TimeSpan.FromMinutes(15);
-        _syncTimer.IsRepeating = true;
+        if (_syncTimer is null)
+        {
+            _syncTimer = DispatcherQueue.CreateTimer();
+            _syncTimer.Tick += OnSyncTimerTick;
+            _syncTimer.IsRepeating = false;
+        }
+        _syncTimer.Stop();
+        _syncTimer.Interval = !_isWindowMinimized && ViewModel.CanCheckForegroundCloud
+            ? _localEditScheduled && _foregroundFailures == 0 ? TimeSpan.FromMilliseconds(500)
+                : TimeSpan.FromSeconds(Math.Min(120, 5 << _foregroundFailures))
+            : FullSyncInterval;
         _syncTimer.Start();
+    }
+
+    private void OnForegroundStoreChanged(object? sender, StoreChangedEventArgs args)
+    {
+        if (args.IsRemoteChange || args.TaskUids.Count == 0) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_timersStopped || _isWindowMinimized || _localEditScheduled || _foregroundFailures != 0 ||
+                !ViewModel.IsForegroundCloudEdit(args.ListIds)) return;
+            _localEditScheduled = true;
+            if (!_pollRunning) UpdateBackgroundSyncTimer();
+        });
     }
 
     [Conditional("DEBUG")]
@@ -251,7 +277,27 @@ public sealed partial class ShellPage
         Microsoft.UI.Dispatching.DispatcherQueueTimer sender,
         object args)
     {
-        await RunBackgroundSyncAsync();
+        if (_timersStopped || _pollRunning) return;
+        _pollRunning = true;
+        _localEditScheduled = false;
+        try
+        {
+            if (ViewModel.IsSyncBusy) return;
+            if (_isWindowMinimized || !ViewModel.CanCheckForegroundCloud || _clock.UtcNow - _lastSyncAttempt >= FullSyncInterval)
+            {
+                await RunBackgroundSyncAsync();
+            }
+            else
+            {
+                bool healthy = await ViewModel.CheckForegroundCloudAsync();
+                _foregroundFailures = healthy ? 0 : Math.Min(5, _foregroundFailures + 1);
+            }
+        }
+        finally
+        {
+            _pollRunning = false;
+            UpdateBackgroundSyncTimer();
+        }
     }
 
     private async Task RunBackgroundSyncAsync(

@@ -16,6 +16,7 @@ import com.univera.wintodo.shared.DiscoveredDavCalendar
 private sealed class ListChoice(val id: String, val name: String) {
     class Server(calendar: DiscoveredDavCalendar, val needsAddress: Boolean) : ListChoice(calendar.url, calendar.name)
     class Phone(list: DavLocalList) : ListChoice(list.id, list.name) {
+        val isDefault = list.isDefault
         val count = list.taskCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 }
@@ -31,7 +32,11 @@ internal fun DavListActivity(label: String) {
 @Composable
 internal fun DavListChoices(server: List<DiscoveredDavCalendar>, phone: List<DavLocalList>, subscribed: Set<String>,
     selected: Set<String>, publish: Set<String>, enabled: Boolean, publishing: String?,
-    chooseServer: (String, Boolean) -> Unit, choosePhone: (String, Boolean) -> Unit) {
+    chooseServer: (String, Boolean) -> Unit, choosePhone: (String, Boolean) -> Unit, canonical: String? = null,
+    canJoinDefault: Boolean = canonical != null) {
+    val joiningDefault = canJoinDefault && phone.any { it.isDefault && it.id in publish }
+    val duplicates = remember(server, canonical) { server.filter { it.url != canonical }.groupBy { it.name.lowercase() }
+        .values.filter { it.size > 1 }.flatMap { group -> group.sortedBy { it.url }.mapIndexed { index, item -> item.url to index + 1 } }.toMap() }
     val rows = remember(server, phone) {
         val names = server.groupingBy { it.name }.eachCount()
         (server.map { ListChoice.Server(it, names.getValue(it.name) > 1) } + phone.map { ListChoice.Phone(it) })
@@ -40,12 +45,13 @@ internal fun DavListChoices(server: List<DiscoveredDavCalendar>, phone: List<Dav
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (row in rows) key(row is ListChoice.Phone, row.id) {
             val linked = row is ListChoice.Server && row.id in subscribed
-            val checked = linked || when (row) {
+            val implied = row is ListChoice.Server && row.id == canonical && joiningDefault
+            val checked = linked || implied || when (row) {
                 is ListChoice.Server -> row.id in selected
                 is ListChoice.Phone -> row.id in publish
             }
             Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-                Row(Modifier.fillMaxWidth().toggleable(checked, enabled = enabled && !linked, role = Role.Checkbox) { value ->
+                Row(Modifier.fillMaxWidth().toggleable(checked, enabled = enabled && !linked && !implied, role = Role.Checkbox) { value ->
                     when (row) {
                         is ListChoice.Server -> chooseServer(row.id, value)
                         is ListChoice.Phone -> choosePhone(row.id, value)
@@ -56,13 +62,20 @@ internal fun DavListChoices(server: List<DiscoveredDavCalendar>, phone: List<Dav
                             is ListChoice.Phone -> {
                                 Text(pluralStringResource(R.plurals.dav_publish_count, row.count, row.name, row.count))
                                 Text(stringResource(R.string.dav_only_on_phone), style = MaterialTheme.typography.bodySmall)
+                                if (row.isDefault && canJoinDefault) Text(stringResource(R.string.dav_cloud_join_default),
+                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                 if (publishing == row.id) DavListActivity(stringResource(R.string.dav_publishing_list))
                             }
                             is ListChoice.Server -> {
                                 Text(row.name)
                                 Text(stringResource(if (linked) R.string.dav_already_linked else R.string.dav_on_server),
                                     style = MaterialTheme.typography.bodySmall)
-                                if (row.needsAddress) Text(row.id, style = MaterialTheme.typography.bodySmall)
+                                when {
+                                    row.id == canonical -> Text(stringResource(R.string.dav_cloud_builtin), style = MaterialTheme.typography.labelMedium)
+                                    canonical != null && row.id in duplicates -> Text(stringResource(R.string.dav_custom_number, duplicates.getValue(row.id)), style = MaterialTheme.typography.labelMedium)
+                                    canonical != null && row.needsAddress -> Text(stringResource(R.string.dav_custom_list), style = MaterialTheme.typography.labelMedium)
+                                    row.needsAddress -> Text(row.id, style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                         }
                     }

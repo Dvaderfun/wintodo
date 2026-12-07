@@ -23,6 +23,9 @@ public static class CloudDavBinding
     public static bool MatchesRegistration(Account account, Uri? origin) => origin is not null &&
         new Uri(origin, "dav/").AbsoluteUri == account.ServerUrl;
 
+    public static string? CanonicalTasksUrl(Account account) => IsManaged(account) && HasExpectedHome(account)
+        ? new Uri(new Uri(account.HomeSetUrl!, UriKind.Absolute), "tasks/").AbsoluteUri : null;
+
     public static bool HasExpectedHome(Account account)
     {
         if (!CloudAccountClient.IsId(account.Username, "acc_") || !Uri.TryCreate(account.ServerUrl, UriKind.Absolute, out var dav))

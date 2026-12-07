@@ -61,7 +61,7 @@ public sealed partial class TaskListViewModel
         IsTaskListVisible = true;
         IsComposerVisible = true;
         AreListCommandsVisible = true;
-        CanReorderTasks = list.SortMode == SortMode.Manual;
+        CanReorderTasks = list.SortMode == SortMode.Manual && list.IncludedPublishedListId is null;
         CanChangeSelectedBackground = true;
         BackgroundTheme = list.BackgroundTheme;
         FixedHeaderGlyph = "\uE80F";
@@ -208,6 +208,8 @@ public sealed partial class TaskListViewModel
         long destinationListId,
         CancellationToken cancellationToken = default)
     {
+        if (FindTask(taskUid) is { } item && _lists.Any(list => list.Id == destinationListId && list.ContainsList(item.ListId)))
+            return;
         var states = await _taskStore.CaptureTaskUndoAsync([taskUid], Core.Services.TaskUndoFields.List, cancellationToken);
         await _taskStore.MoveTaskAsync(taskUid, destinationListId, cancellationToken: cancellationToken);
         RecordTaskUndo(states, "Undo_TaskMoved");

@@ -12,7 +12,7 @@ public enum TaskGroupKind
     Completed,
 }
 
-public sealed record TaskGroupList(long Id, string Uid, double SortOrder);
+public sealed record TaskGroupList(long Id, string Uid, double SortOrder, long? IncludedListId = null);
 
 public sealed record TaskGroup(
     TaskGroupKind Kind,
@@ -45,7 +45,7 @@ public static class TaskGrouping
             foreach (TaskGroupList list in lists.OrderBy(list => list.SortOrder))
             {
                 string[] matches = active.Concat(completed)
-                    .Where(task => task.ListId == list.Id).Select(task => task.Uid).ToArray();
+                    .Where(task => task.ListId == list.Id || task.ListId == list.IncludedListId).Select(task => task.Uid).ToArray();
                 if (matches.Length > 0)
                 {
                     groups.Add(new(TaskGroupKind.Search, list.Uid, matches, matches.Length,

@@ -8,9 +8,10 @@ sign-in through the verified production registration. M0–M5 passed. M6–M8, M
 and the Microsoft To Do import have automated coverage; the open checks are
 below. M11 (deep subtasks) and M12 (tags and saved filters) are outside this release.
 
-**Next Cloud gate:** Verify the production account service’s authorization metadata and native callbacks. Then use production-configured Windows and Android
-DEV builds on separate networks to verify that publishing a selected list transfers its tasks and
-steps while an unselected list stays private. Library tests passed on Radicale,
+**Next Cloud gate:** On the installed Windows and physical Android DEV apps,
+keep both clients open and verify a disposable My Day task in each direction
+without a refresh. Repeat with a newly shared custom list and check that an
+unselected local list stays private. Library tests passed on Radicale,
 Nextcloud and the private service. The packaged Windows UI and a Pixel phone
 were also tested separately. The [safe sync plan](plans/safe-sync.md#order-of-rollout)
 records those results and the remaining first-connection cases.

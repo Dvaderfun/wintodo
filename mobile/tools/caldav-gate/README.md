@@ -14,7 +14,9 @@ interrupted first publication below, passed on **Radicale 3.9.2** and
    containing an existing task and step. After the server creates the
    calendar, the test reopens SQLite before committing the local binding,
    verifies the exact calendar on retry, and checks that Windows receives
-   the same two UIDs. Neither device's unselected list may appear remotely.
+   the same two UIDs. The phone task is pinned to My Day. Windows checks the
+   date and sends a second pinned task back; Android checks its UID, list and
+   membership in My Day. Neither device's unselected list may appear remotely.
 2. Android discovers the selected list and saves a task with a step offline.
    A new repository opens the same SQLite file before going online.
 3. Windows receives the two UIDs and completes the parent. Android reads the

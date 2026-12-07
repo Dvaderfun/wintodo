@@ -116,6 +116,16 @@ if (args[0] == "verify-android-publication")
     if (parent?.ListId != list.Id || publishedStep?.ListId != list.Id || publishedStep.ParentUid != parent.Uid
         || (await store.GetListsAsync()).Any(value => value.DisplayName == "Only on phone"))
         throw new InvalidOperationException("Explicit Android publication lost a task, its step or list privacy.");
+    var phoneDay = DateOnly.ParseExact(await File.ReadAllTextAsync(Path.Combine(directory, "published-day.txt")),
+        "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    var myDay = await store.GetTasksAsync(ListQuery.ForSmartList(ListQueryKind.MyDay));
+    var today = ((IClock)clock).Today;
+    if (parent.MyDayDate != phoneDay || myDay.Any(t => t.Uid == parent.Uid) != (today == phoneDay))
+        throw new InvalidOperationException("The Android task lost its My Day membership on Windows.");
+    var reply = await store.CreateTaskAsync(new TodoTask { ListId = list.Id, Summary = "From Windows My Day", MyDayDate = today });
+    await Sync(account);
+    await File.WriteAllTextAsync(Path.Combine(directory, "windows-day-uid.txt"), reply.Uid);
+    await File.WriteAllTextAsync(Path.Combine(directory, "windows-day.txt"), today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
     Console.WriteLine("Android published one existing list; Windows received the original task and step.");
     return;
 }

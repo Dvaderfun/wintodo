@@ -8,7 +8,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.native.HiddenFromObjC
 import kotlin.uuid.Uuid
 
-@HiddenFromObjC data class DavLocalList(val id: String, val name: String, val taskCount: Long)
+@HiddenFromObjC data class DavLocalList(val id: String, val name: String, val taskCount: Long, val isDefault: Boolean = false)
 @HiddenFromObjC class DavPublicationCollision : Exception("This collection does not match the pending publication")
 
 /** Empty source means create a new empty Tasks list; a nonempty source is the user's exact local list UID. */
@@ -26,10 +26,10 @@ internal fun SQLiteConnection.migrateDavPublication() {
 }
 
 private fun SQLiteConnection.privateLists(): List<DavLocalList> =
-    prepare("""SELECT l.uid,l.name,(SELECT count(*) FROM tasks t WHERE t.list_uid=l.uid AND t.parent_uid IS NULL AND t.deleted_batch IS NULL)
+    prepare("""SELECT l.uid,l.name,(SELECT count(*) FROM tasks t WHERE t.list_uid=l.uid AND t.parent_uid IS NULL AND t.deleted_batch IS NULL),l.is_default
         FROM lists l WHERE l.deleted_batch IS NULL AND NOT EXISTS(SELECT 1 FROM dav_bindings b WHERE b.list_uid=l.uid)
         ORDER BY l.is_default DESC,l.position,l.uid""").use { row ->
-        buildList { while (row.step()) add(DavLocalList(row.getText(0),row.getText(1),row.getLong(2))) }
+        buildList { while (row.step()) add(DavLocalList(row.getText(0),row.getText(1),row.getLong(2),row.getLong(3) != 0L)) }
     }
 
 @HiddenFromObjC suspend fun TaskRepository.publishableDavLists(): List<DavLocalList> = access { _, _, _ -> privateLists() }

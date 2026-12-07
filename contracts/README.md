@@ -73,12 +73,25 @@ creates a calendar but its reply is lost, retry the reserved URL and confirm
 the independent creation marker and VTODO calendar type before using it.
 A changed or missing marker must leave the local list and server contents
 untouched. A title, an HTTP conflict, or a matching URL alone is not proof.
-For an explicitly connected **Wintodo Cloud** account on a pristine device,
-new quick captures should go to the service's canonical Tasks calendar at
-`/dav/{account_id}/tasks/`. Use the discovered URL, even if the user renamed
-that calendar on another device. An installation with existing work keeps
-its local default and requires an explicit list choice. The provider-specific
-default never changes how a BYO account connects.
+For **Wintodo Cloud**, `/dav/{account_id}/tasks/` identifies the canonical
+Tasks calendar, even after a rename. On a new device this is the pinned capture
+destination for tasks created in My Day. On a device with private tasks, sharing
+the **built-in** Tasks list explicitly joins those tasks to the canonical list.
+A custom calendar named Tasks stays independent. If an older client published
+its pinned list at a different address, show both connected calendars in one
+Tasks view on the publishing device. Existing tasks, steps and queued edits
+keep their original UIDs and addresses; new captures use the canonical calendar.
+Another device cannot infer that history from a title. Its user can include
+the exact connected calendar in Tasks, or show it separately again. This is
+a local display choice; it does not move or republish tasks. These rules do
+not change custom CalDAV accounts.
+
+With both Cloud clients open, creating a task in a connected list should make
+it appear in the same open view on the other device. My Day membership travels
+as a calendar date, so a task for today also appears in the peer’s My Day.
+Visible clients check the managed home’s calendar revisions about every five
+seconds when healthy. A revision is a hint: tasks still transfer through the
+usual conditional sync, and a failed or incomplete check cannot mark them synced.
 Run the [first-connection matrix](../docs/plans/safe-sync.md#first-connection)
 for both a private CalDAV server and Wintodo Cloud.
 

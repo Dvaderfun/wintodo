@@ -9,6 +9,10 @@ public sealed partial class SqliteTaskStore
 {
     public Task<IReadOnlyList<TodoTask>> GetTasksForExportAsync(
         long listId,
+        CancellationToken cancellationToken = default) =>
+        GetTasksForExportAsync(listId, includeGroupedCalendar: false, cancellationToken);
+
+    public Task<IReadOnlyList<TodoTask>> GetTasksForExportAsync(long listId, bool includeGroupedCalendar,
         CancellationToken cancellationToken = default)
     {
         return ExecuteReadAsync<IReadOnlyList<TodoTask>>(
@@ -29,13 +33,15 @@ public sealed partial class SqliteTaskStore
                 var tasks = new List<TodoTask>();
                 using (SqliteCommand command = connection.CreateCommand())
                 {
+                    var pair = includeGroupedCalendar ? ReadCloudDefaultPair(connection) : null;
                     command.CommandText = $"""
                         SELECT {SqliteMapper.TaskColumns}
                         FROM tasks t
-                        WHERE t.list_id = @listId AND t.is_deleted = 0
+                        WHERE t.list_id IN (@listId,@includedListId) AND t.is_deleted = 0
                         ORDER BY t.sort_order, t.id;
                         """;
                     command.Parameters.AddWithValue("@listId", listId);
+                    command.Parameters.AddWithValue("@includedListId", pair?.Canonical == listId ? pair.Original : listId);
                     using SqliteDataReader reader = command.ExecuteReader();
                     while (reader.Read())
                     {

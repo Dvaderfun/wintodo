@@ -491,7 +491,12 @@ public sealed partial class SqliteTaskStore
         switch (query.Kind)
         {
             case ListQueryKind.UserList:
-                sql.Append(" AND t.list_id = @listId");
+                if (ReadCloudDefaultPair(command.Connection!, command.Transaction) is { } pair && query.ListId == pair.Canonical)
+                {
+                    sql.Append(" AND t.list_id IN (@listId,@originalListId)");
+                    command.Parameters.AddWithValue("@originalListId", pair.Original);
+                }
+                else sql.Append(" AND t.list_id = @listId");
                 command.Parameters.AddWithValue("@listId", query.ListId!.Value);
                 break;
             case ListQueryKind.MyDay:

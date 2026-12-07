@@ -15,6 +15,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.platform.app.InstrumentationRegistry
 import com.univera.wintodo.shared.DavLocalList
+import com.univera.wintodo.shared.DavBinding
 import com.univera.wintodo.shared.DiscoveredDavCalendar
 import com.univera.wintodo.shared.TaskRepository
 import org.junit.Assert.assertEquals
@@ -26,6 +27,63 @@ import org.junit.rules.TemporaryFolder
 class DavAccountFormTest {
     @get:Rule(order = 0) val temporary = TemporaryFolder(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
     @get:Rule(order = 1) val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun sharingTheBuiltInPhoneListSelectsOnlyItsCanonicalCloudPartner() {
+        val cloud = DiscoveredDavCalendar("https://fixture.invalid/dav/test/tasks/", "Inbox")
+        val custom = DiscoveredDavCalendar("https://fixture.invalid/dav/test/trip/", "Tasks")
+        val phone = DavLocalList("built-in", "Tasks", 2, isDefault = true)
+        val uploads = mutableStateOf(emptySet<String>())
+        ui.setContent { SyncGateTheme {
+            DavListChoices(listOf(custom,cloud), listOf(phone), emptySet(), emptySet(), uploads.value, true, null,
+                chooseServer = { _,_ -> }, choosePhone = { id,on -> uploads.value = if (on) setOf(id) else emptySet() }, canonical = cloud.url)
+        } }
+        text(R.string.dav_cloud_builtin).assertIsOff()
+        text(R.string.dav_cloud_join_default).performClick()
+        text(R.string.dav_cloud_builtin).assertIsOn().assertIsNotEnabled()
+        ui.onNode(hasText("Tasks") and hasText(label(R.string.dav_on_server))).assertIsOff()
+        text(R.string.dav_cloud_join_default).performClick()
+        text(R.string.dav_cloud_builtin).assertIsOff().assertIsEnabled()
+    }
+
+    @Test fun connectedListsRemainInspectableDuringSyncAndDistinguishTheBuiltInTasks() {
+        val endpoint = "https://fixture.invalid/dav/"; val owner = "acc_" + "1".repeat(32)
+        val lists = listOf("tasks" to "Tasks", "trip" to "Tasks", "work" to "Work", "home" to "Home").map { (id,name) ->
+            DavBinding(id, "$endpoint$owner/$id/", name)
+        }
+        val entry = AccountEntry("fixture", endpoint, "fixture.invalid", owner, lists, managed = true, displayName = "Robin Example")
+        ui.setContent { SyncGateTheme { ConnectedAccountCard(entry, "work", true, {}, {}, {}, includeInTasks = { _,_ -> }) } }
+        ui.onNodeWithText(ui.activity.getString(R.string.dav_syncing_named_list, "Work")).assertIsDisplayed()
+        val count = ui.activity.resources.getQuantityString(R.plurals.settings_synced_lists,4,4)
+        ui.onNodeWithText(count).performClick()
+        text(R.string.dav_cloud_builtin).assertIsDisplayed(); text(R.string.dav_custom_list).assertIsDisplayed()
+        text(R.string.dav_syncing_list).assertIsDisplayed()
+    }
+
+    @Test fun groupingAConnectedListIsExplicitReversibleAndScopedToItsRow() {
+        val endpoint = "https://fixture.invalid/dav/"
+        val owner = "acc_" + "1".repeat(32)
+        val lists = listOf("tasks", "a", "b").map { DavBinding(it, "$endpoint$owner/$it/", "Tasks") }
+        val included = mutableStateOf(emptySet<String>())
+        val entry = AccountEntry("fixture", endpoint, "fixture.invalid", owner, lists, managed = true, canGroupTasks = true)
+        ui.setContent { SyncGateTheme {
+            ConnectedAccountCard(entry.copy(includedInTasks = included.value), null, false, {}, {}, {},
+                taskCount = { if (it == "b") 3 else 0 }, includeInTasks = { uid, on ->
+                    included.value = if (on) included.value + uid else included.value - uid
+                })
+        } }
+        val chosen = ui.activity.getString(R.string.dav_named_custom, "Tasks", 2)
+        val options = ui.onNodeWithContentDescription(ui.activity.getString(R.string.dav_list_display_options, chosen))
+        options.performClick()
+        text(R.string.cancel).performClick()
+        ui.runOnIdle { assertTrue(included.value.isEmpty()) }
+        options.performClick()
+        text(R.string.dav_include_in_tasks).performClick()
+        ui.runOnIdle { assertEquals(setOf("b"), included.value) }
+        text(R.string.dav_grouped_on_phone).assertIsDisplayed()
+        options.performClick()
+        text(R.string.dav_show_separately).performClick()
+        ui.runOnIdle { assertTrue(included.value.isEmpty()) }
+    }
 
     @Test fun likeNamedPhoneAndServerListsHaveIndependentChoicesAndPublicationStatus() {
         val remote = DiscoveredDavCalendar("https://example.invalid/tasks/", "Tasks")

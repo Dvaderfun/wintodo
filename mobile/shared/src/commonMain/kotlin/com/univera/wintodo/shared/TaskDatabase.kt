@@ -153,5 +153,6 @@ internal fun SQLiteConnection.board(today: String, zone: kotlinx.datetime.TimeZo
         listColorMode = ListColorMode.entries.find { it.name == settings["android_list_color_mode"] } ?: ListColorMode.LIST_COLORS,
         syncedListIds = prepare("SELECT list_uid FROM dav_bindings WHERE enabled=1").use { row ->
             buildSet { while (row.step()) add(row.getText(0)) }
-        })
+        }, groupedTaskSources = if (settings.keys.any { it.startsWith(cloudTaskSource) })
+            lists.firstOrNull { it.isDefault }?.let { groupedCloudSources(it.id) }.orEmpty() else emptySet())
 }

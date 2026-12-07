@@ -1022,6 +1022,13 @@
   <data name="Cloud_Title" xml:space="preserve"><value>Wintodo Cloud Sync</value></data>
   <data name="Cloud_FallbackName" xml:space="preserve"><value>Wintodo Cloud</value></data>
   <data name="Sync_PublishSameTitle" xml:space="preserve"><value>A list with this name is already on the server. Uploading creates a separate list.</value></data>
+  <data name="Sync_ShowInTasks" xml:space="preserve"><value>Show in built-in Tasks on this PC</value></data>
+  <data name="Sync_ShowSeparately" xml:space="preserve"><value>Show as a separate list on this PC</value></data>
+  <data name="Sync_TasksViewUnavailable" xml:space="preserve"><value>Couldn’t change how this list is shown. Check that both lists are still connected, then try again.</value></data>
+  <data name="Sync_CombineDefault" xml:space="preserve"><value>Your built-in Tasks and the Cloud Tasks calendar will become one list. Custom lists named Tasks stay separate. An interrupted earlier upload resumes at its original destination.</value></data>
+  <data name="Sync_DefaultDeviceRow" xml:space="preserve"><value>Built-in Tasks on this device · {0}</value></data>
+  <data name="Sync_CloudCalendarRow" xml:space="preserve"><value>Cloud Tasks calendar · {0}</value></data>
+  <data name="Sync_IncludedServerRow" xml:space="preserve"><value>Included in Tasks on this PC · {0}</value></data>
   <data name="Cloud_RegistrationUnavailable" xml:space="preserve"><value>Cloud sync is paused. Open a version of Wintodo configured for this Cloud service to resume. Your tasks stay on this device.</value></data>
   <data name="Cloud_WrongHome" xml:space="preserve"><value>Cloud sync is paused because the saved calendars do not match this account. Disconnect and reconnect to verify the account. Your tasks stay on this device.</value></data>
   <data name="Cloud_Connect" xml:space="preserve"><value>Sign in to Cloud</value></data>

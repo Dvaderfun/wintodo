@@ -50,7 +50,7 @@ $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $gateName = Split-Path -Leaf $Gate
-$cloudSignInGate = $gateName -eq 'run-sync-sign-in-gate.ps1'
+$cloudSignInGate = $gateName -in 'run-sync-sign-in-gate.ps1', 'run-foreground-cloud-gate.ps1'
 if ($cloudSignInGate -and ($VmName -cne 'WintodoTest' -or $KeepRunning)) {
     throw 'The sign-in fixture requires the disposable WintodoTest guest and automatic shutdown.'
 }

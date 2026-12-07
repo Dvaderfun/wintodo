@@ -141,7 +141,7 @@ public sealed partial class ShellPage
                 return;
             }
 
-            IReadOnlyList<TodoTask> tasks = await _taskStore.GetTasksForExportAsync(list.Id);
+            IReadOnlyList<TodoTask> tasks = await _taskStore.GetTasksForExportAsync(list.Id, includeGroupedCalendar: true);
             var model = new TodoList
             {
                 Id = list.Id,
@@ -201,6 +201,9 @@ public sealed partial class ShellPage
             temporaryPath = CreateTemporarySiblingPath(target.Path);
             var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var writer = new IcalWriter(_clock.LocalTimeZone);
+            // A complete backup keeps the underlying list UIDs and boundaries, including
+            // a former built-in calendar that is shown inside Tasks on this installation.
+            var physicalLists = await _taskStore.GetListsAsync();
             await using (var file = new FileStream(
                              temporaryPath,
                              FileMode.CreateNew,
@@ -210,20 +213,12 @@ public sealed partial class ShellPage
                              useAsync: true))
             using (var archive = new ZipArchive(file, ZipArchiveMode.Create, leaveOpen: false))
             {
-                foreach (ShellListItemViewModel list in ViewModel.UserLists)
+                foreach (TodoList list in physicalLists)
                 {
                     IReadOnlyList<TodoTask> tasks =
                         await _taskStore.GetTasksForExportAsync(list.Id);
-                    var model = new TodoList
-                    {
-                        Id = list.Id,
-                        Uid = list.Uid,
-                        DisplayName = list.DisplayName,
-                        Color = list.Color,
-                        IconEmoji = list.IconEmoji,
-                    };
                     byte[] content = writer.WriteCalendar(
-                        model,
+                        list,
                         tasks,
                         _clock.UtcNow,
                         ApplicationData.Current.LocalFolder.Path);
@@ -243,7 +238,7 @@ public sealed partial class ShellPage
                 string.Format(
                     DisplayCulture.Current,
                     _resources.GetString("ExportAll_SuccessMessage"),
-                    ViewModel.UserLists.Count),
+                    physicalLists.Count),
                 InfoBarSeverity.Success);
         }
         catch (Exception exception)

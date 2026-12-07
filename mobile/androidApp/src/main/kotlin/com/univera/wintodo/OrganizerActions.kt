@@ -141,7 +141,7 @@ private fun TextEntry(label: Int, text: String, update: (String) -> Unit, close:
 private fun MovePicker(board: TaskBoard, model: TasksViewModel, ids: List<String>, close: () -> Unit, done: () -> Unit) {
     AlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.move_to)) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            board.collections.forEach { dest -> TextButton(enabled = !model.busy && ids.any { board.task(it)?.listId != dest.id },
+            board.navigationCollections.forEach { dest -> TextButton(enabled = !model.busy && ids.any { board.task(it)?.listId != dest.id },
                 onClick = { model.submit(onSuccess = { close(); done() }) { moveTasks(ids, dest.id) } }) { Text(viewName(board, dest.id)) } }
         } }, confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.cancel)) } })
 }
@@ -181,7 +181,7 @@ internal fun TaskActions(board: TaskBoard, task: TaskItem, model: TasksViewModel
             val list = board.collection(task.listId)
             if (list?.sort == TaskSort.MANUAL && !task.isCompleted && task.parentId == null) {
                 val (canMoveUp, canMoveDown) = remember(board, list.id, task.id) {
-                    val siblings = board.activeIn(list.id)
+                    val siblings = board.activeIn(list.id).filter { it.listId == list.id }
                     val index = siblings.indexOfFirst { it.id == task.id }
                     (index > 0) to (index in 0 until siblings.lastIndex)
                 }

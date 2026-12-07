@@ -248,7 +248,15 @@ public sealed partial class TaskListViewModel : ObservableObject
     internal void SetLists(IReadOnlyList<ShellListItemViewModel> lists)
     {
         _lists = lists;
-        if (_selectedList is not null) _selectedList = lists.FirstOrDefault(list => list.Id == _selectedList.Id);
+        if (_selectedList is { } previous)
+        {
+            _selectedList = lists.FirstOrDefault(list => list.ContainsList(previous.Id));
+            if (_currentQuery is { Kind: ListQueryKind.UserList } query && _selectedList is { } current)
+            {
+                query.ListId = current.Id;
+                CanReorderTasks = current.SortMode == SortMode.Manual && current.IncludedPublishedListId is null;
+            }
+        }
         MoveTargets.Clear();
         foreach (ShellListItemViewModel list in lists)
         {

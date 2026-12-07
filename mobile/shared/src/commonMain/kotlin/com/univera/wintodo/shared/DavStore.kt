@@ -56,17 +56,20 @@ internal fun SQLiteConnection.migrateDavStore() {
                     }
                 }
                 write("UPDATE dav_bindings SET enabled=1 WHERE list_uid=?") { bindText(1,list) }; list
-            } else {
-                val id = Uuid.random().toString()
-                write("INSERT INTO lists(uid,name,position) SELECT ?,?,COALESCE(MAX(position),0)+1 FROM lists") {
-                    bindText(1,id); bindText(2,name.trim())
-                }
-                write("INSERT INTO dav_bindings(list_uid,account,collection) VALUES(?,?,?)") {
-                    bindText(1,id); bindText(2,accountId); bindText(3,href)
-                }; id
-            }
+            } else insertRemoteCalendar(accountId,href,name)
         }
     }
+
+internal fun SQLiteConnection.insertRemoteCalendar(account: String, href: String, name: String): String {
+    val id = Uuid.random().toString()
+    write("INSERT INTO lists(uid,name,position) SELECT ?,?,COALESCE(MAX(position),0)+1 FROM lists") {
+        bindText(1,id); bindText(2,name.trim())
+    }
+    write("INSERT INTO dav_bindings(list_uid,account,collection) VALUES(?,?,?)") {
+        bindText(1,id); bindText(2,account); bindText(3,href)
+    }
+    return id
+}
 
 @HiddenFromObjC suspend fun TaskRepository.davCollections(accountId: String): List<DavBinding> = access { _, _, _ ->
     prepare("""SELECT b.list_uid,b.collection,l.name FROM dav_bindings b JOIN lists l ON l.uid=b.list_uid
@@ -96,6 +99,14 @@ internal fun SQLiteConnection.davCollection(list: String) =
     prepare("SELECT collection FROM dav_bindings WHERE list_uid=? AND enabled=1").use { s ->
         s.bindText(1,list); check(s.step()) { "Collection is not connected" }; s.getText(0)
     }
+
+/** Compare a home-listing hint against the checkpoints committed by the sync engine, without
+ * reading each task or advancing the cursor from a hint. */
+@HiddenFromObjC suspend fun TaskRepository.davCollectionTokens(accountId: String): Map<String,String> = access { _, _, _ ->
+    prepare("SELECT collection,token FROM dav_bindings WHERE account=? AND enabled=1 AND token IS NOT NULL").use { s ->
+        s.bindText(1,accountId); buildMap { while (s.step()) put(s.getText(0),s.getText(1)) }
+    }
+}
 internal fun SQLiteConnection.davEnabled(list: String) =
     prepare("SELECT 1 FROM dav_bindings WHERE list_uid=? AND enabled=1").use { it.bindText(1,list); it.step() }
 internal fun SQLiteConnection.hasDetachedDavBinding(list: String) =
@@ -237,9 +248,19 @@ internal fun SQLiteConnection.missingInChildOrder(list:String, hrefs:Set<String>
         ORDER BY t.parent_uid IS NULL""").use { s ->
         s.bindText(1,list); buildList { while (s.step()) s.getText(0).let { if (it in hrefs) add(it to s.getText(1)) } }
     }
+private const val pendingDavWrite = "((d.task_uid IS NULL AND t.deleted_batch IS NULL) OR d.attempt_rev IS NOT NULL OR $revision > d.ack)"
+
+/** Local edits wake just the collections that need to send writes. */
+@HiddenFromObjC suspend fun TaskRepository.dirtyDavLists(): Set<String> = access { _, _, _ ->
+    prepare("""SELECT b.list_uid FROM dav_bindings b WHERE b.enabled=1 AND EXISTS (
+        SELECT 1 FROM tasks t LEFT JOIN dav_resources d ON d.task_uid=t.uid WHERE t.list_uid=b.list_uid AND $pendingDavWrite)""").use {
+        buildSet { while (it.step()) add(it.getText(0)) }
+    }
+}
+
 internal fun SQLiteConnection.dirtyDavItems(list:String): List<String> =
     prepare("""SELECT t.uid FROM tasks t LEFT JOIN dav_resources d ON d.task_uid=t.uid WHERE t.list_uid=?
-        AND ((d.task_uid IS NULL AND t.deleted_batch IS NULL) OR d.attempt_rev IS NOT NULL OR $revision > d.ack)
+        AND $pendingDavWrite
         ORDER BY CASE WHEN t.deleted_batch IS NOT NULL AND t.parent_uid IS NOT NULL THEN 0
         WHEN t.deleted_batch IS NOT NULL THEN 3 WHEN t.parent_uid IS NULL THEN 1 ELSE 2 END""").use { s ->
         s.bindText(1,list); buildList { while(s.step()) add(s.getText(0)) }

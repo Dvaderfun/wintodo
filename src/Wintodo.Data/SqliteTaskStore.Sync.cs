@@ -372,6 +372,8 @@ public sealed partial class SqliteTaskStore
                 }
 
                 list.IsSyncEnabled = IsListSyncEnabled(connection, list);
+                if (usePristineDeviceDefault && wasMapped && list.IsSyncEnabled && !list.IsDefault && !list.IsDeleted)
+                    ReconcileCloudDefault(connection, transaction, context, accountId, list, approvedPrivateListId: null);
                 context.AddList(list.Id);
                 return list;
             },

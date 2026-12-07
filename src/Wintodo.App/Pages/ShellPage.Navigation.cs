@@ -197,6 +197,8 @@ public sealed partial class ShellPage
             DefaultListNavigationItem,
             GetListAccessibleName(list));
         _navigationItems[list.NavigationKey] = DefaultListNavigationItem;
+        if (list.IncludedPublishedListUid is { } uid)
+            _navigationItems[UserListNavigationPrefix + uid] = DefaultListNavigationItem;
     }
 
     private NavigationViewItem CreateListNavigationItem(ShellListItemViewModel list)
@@ -495,6 +497,7 @@ public sealed partial class ShellPage
             if (selectedKey is not null)
             {
                 ShellNavigation.SelectedItem = ResolveNavigationItem(selectedKey);
+                selectedKey = (ShellNavigation.SelectedItem as NavigationViewItem)?.Tag as string;
                 _selectedList = ViewModel.UserLists.FirstOrDefault(
                     list => list.NavigationKey == selectedKey);
                 ApplyListAccent(_selectedList);

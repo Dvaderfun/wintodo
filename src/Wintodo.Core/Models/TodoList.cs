@@ -28,6 +28,11 @@ public sealed class TodoList
 
     public bool IsDefault { get; set; }
 
+    // Presentation only. DAV continues to use each list's own ID and address.
+    public long? IncludedPublishedListId { get; set; }
+    public bool IncludedInCloudDefault { get; set; }
+    public bool CanChooseCloudDefaultInclusion { get; set; }
+
     public bool IsDeleted { get; set; }
 
     public DateTimeOffset Created { get; set; }

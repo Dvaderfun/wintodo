@@ -146,7 +146,7 @@ internal val managedSyncAvailable get() = cloudRegistration != null
     val connected = dav.entries.firstOrNull {
         it.managed && it.endpoint == api.config.davEndpoint && it.username == status?.account
     }?.lists.orEmpty()
-    val until = status?.until?.let { DateFormat.getDateTimeInstance().format(Date.from(it)) }.orEmpty()
+    val until = status?.until?.let { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date.from(it)) }.orEmpty()
     val enabled = !control.busy && !dav.working
     val signIn = { control.signIn(api,dav) { address -> openBrowser(
         Intent(Intent.ACTION_VIEW,address.toUri()).addCategory(Intent.CATEGORY_BROWSABLE)) } }
@@ -167,14 +167,16 @@ internal val managedSyncAvailable get() = cloudRegistration != null
         }
         SyncStatusCard(stringResource(title), stringResource(detail,until), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
             val owner = status?.account ?: control.expectedOwner
-            if (owner != null) Text(status?.displayName ?: dav.entries.firstOrNull { it.managed && it.username == owner &&
-                it.endpoint == api.config.davEndpoint }?.displayName ?: stringResource(R.string.dav_cloud_name),
-                style = MaterialTheme.typography.labelLarge)
+            val name = status?.displayName ?: dav.entries.firstOrNull { it.managed && it.username == owner &&
+                it.endpoint == api.config.davEndpoint }?.displayName
+            if (name != null) Text(name, style = MaterialTheme.typography.labelLarge)
             if (active && connected.isNotEmpty()) Text(pluralStringResource(R.plurals.settings_synced_lists,connected.size,connected.size))
         }
         if (control.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (control.error != 0) Text(stringResource(control.error), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            color = MaterialTheme.colorScheme.error)
+        if (control.error != 0) Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+            Text(stringResource(control.error), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+        }
         if (control.browserOpen) TextButton(onClick = control::cancel) { Text(stringResource(R.string.cloud_cancel)) }
         else {
             val (primaryLabel, action) = when {
@@ -193,11 +195,9 @@ internal val managedSyncAvailable get() = cloudRegistration != null
             if (status != null && (control.replace || control.error == R.string.cloud_access_denied ||
                     control.error == R.string.cloud_trial_error || access == CloudAccess.EXPIRED)
                 && primaryLabel != R.string.cloud_check_again)
-                TextButton(onClick = signIn, enabled = enabled) { Text(stringResource(R.string.cloud_check_again)) }
+                SyncActionRow(stringResource(R.string.cloud_check_again), R.drawable.ic_account_manage, enabled, signIn)
             if (status != null && access != CloudAccess.TRIAL_AVAILABLE && primaryLabel != R.string.cloud_manage)
-                TextButton(onClick = control::manage, enabled = enabled) {
-                Text(stringResource(R.string.cloud_manage))
-            }
+                SyncActionRow(stringResource(R.string.cloud_manage), R.drawable.ic_settings, enabled, control::manage)
             control.devices?.let { devices ->
                 Text(stringResource(R.string.cloud_devices_title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                 if (devices.isEmpty()) Text(stringResource(R.string.cloud_no_devices))

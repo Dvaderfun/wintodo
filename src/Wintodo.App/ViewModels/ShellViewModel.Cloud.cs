@@ -72,6 +72,8 @@ public sealed partial class ShellViewModel
         string message = string.Format(DisplayCulture.Current, _resources.GetString("Sync_PublishMessage"),
             option.DisplayName, IsManagedCloud ? SyncAccountDisplayName : account.DisplayName,
             new Uri(account.ServerUrl).Authority, option.CountDescription);
+        if (option.List.IsDefault && CloudDavBinding.CanonicalTasksUrl(account) is not null)
+            return message + " " + _resources.GetString("Sync_CombineDefault");
         bool sameTitle = SyncLists.Cast<SyncListOptionViewModel>().Any(row =>
             row.List.AccountId == account.Id && row.List.RemoteUrl is not null &&
             string.Equals(row.DisplayName, option.DisplayName, StringComparison.OrdinalIgnoreCase));

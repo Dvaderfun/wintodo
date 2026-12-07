@@ -64,9 +64,11 @@ fun main() = runBlocking {
     val selected = local.publishableDavLists().single { it.name == publishName }
     val privateList = local.publishableDavLists().single { it.name == privateName }
     local.createTask(privateList.id, "Private")
-    val upload = local.createTask(selected.id, "Existing phone task").activeIn(selected.id).single()
+    val phoneBoard = local.captureTask(selected.id, "Existing phone task", "", null, false, true)
+    val upload = phoneBoard.activeIn(selected.id).single()
+    check(phoneBoard.activeIn(TaskViews.myDay).single().id == upload.id)
     val uploadStep = local.addStep(upload.id, "Existing phone step").steps(upload.id).single()
-    open().use { client ->
+    val publishedHref = open().use { client ->
         val home = checkNotNull(client.discoverHome().home)
         val intent = local.reserveDavPublication("fixture", home, selected.id)
         client.createCalendar(intent)
@@ -81,10 +83,22 @@ fun main() = runBlocking {
         })
         val available = client.discover()
         check(available.count { it.name == publishName } == 1 && available.none { it.name == privateName })
+        retry.href
     }
     dir.resolve("published-parent.txt").writeText(upload.id)
     dir.resolve("published-step.txt").writeText(uploadStep.id)
+    dir.resolve("published-day.txt").writeText(phoneBoard.today)
     windows("verify-android-publication")
+    open().use { client ->
+        val result = DavSync(local).sync(selected.id, client.collection(publishedHref))
+        check(result.downloaded == 1 && result.uploaded == 0 && result.skipped == 0 && result.conflicts.isEmpty())
+    }
+    val received = local.load()
+    val fromWindows = Files.readString(dir.resolve("windows-day-uid.txt"))
+    val windowsDay = Files.readString(dir.resolve("windows-day.txt"))
+    check(received.activeIn(selected.id).any { it.id == fromWindows })
+    check(received.activeIn(TaskViews.myDay).any { it.id == fromWindows } == (received.today == windowsDay))
+    println("The two clients kept each other's task UID, custom list and My Day date.")
     val list = local.bindDavCollection("fixture", chosen.url, chosen.name)
     // No transport exists while the user edits or the offline repository is reopened.
     val parent = local.createTask(list,"Offline on phone").activeIn(list).single()

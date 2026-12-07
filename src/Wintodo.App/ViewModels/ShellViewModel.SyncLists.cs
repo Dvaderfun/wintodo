@@ -4,6 +4,7 @@ using Wintodo.Core.Models;
 using Wintodo.Core.Services;
 using Wintodo.Services;
 using Wintodo.Sync;
+using Wintodo.Sync.Cloud;
 
 namespace Wintodo.ViewModels;
 
@@ -33,7 +34,7 @@ public sealed partial class ShellViewModel
         int enabledListCount = 0;
         foreach (TodoList list in lists.Where(list => !list.IsDeleted))
         {
-            if (!existing.TryGetValue(list.Uid, out var option)) option = new(list, SetListSyncEnabledAsync);
+            if (!existing.TryGetValue(list.Uid, out var option)) option = new(list, SetListSyncEnabledAsync, SetTasksViewAsync);
             RefreshSyncListOption(option, list);
             ShowTransferActivity(option);
             options.Add(option);
@@ -52,10 +53,37 @@ public sealed partial class ShellViewModel
     {
         bool linked = list.AccountId is not null && list.RemoteUrl is not null;
         string count = string.Format(DisplayCulture.Current, _resources.GetString("Sync_OpenTaskCount"), list.IncompleteTaskCount);
-        string descriptionKey = !linked ? "Sync_DeviceRow" : list.IsDefault ? "Sync_DefaultServerRow" : "Sync_ServerRow";
+        string descriptionKey = !linked ? (list.IsDefault && IsManagedCloud ? "Sync_DefaultDeviceRow" : "Sync_DeviceRow")
+            : list.IncludedInCloudDefault ? "Sync_IncludedServerRow" : list.IsDefault ? "Sync_DefaultServerRow"
+            : _syncAccount is { } account && list.RemoteUrl == CloudDavBinding.CanonicalTasksUrl(account)
+                ? "Sync_CloudCalendarRow" : "Sync_ServerRow";
         string description = string.Format(DisplayCulture.Current, _resources.GetString(descriptionKey), count);
         string name = string.Format(DisplayCulture.Current, _resources.GetString(linked ? "Sync_ServerListLabel" : "Sync_DeviceListLabel"), list.DisplayName);
         option.Refresh(list, count, description, name, !_cloudCheckRequired);
+        option.CanChangeTasksView = IsManagedCloud && !_cloudCheckRequired && list.CanChooseCloudDefaultInclusion;
+        option.TasksViewAction = option.CanChangeTasksView
+            ? _resources.GetString(list.IncludedInCloudDefault ? "Sync_ShowSeparately" : "Sync_ShowInTasks") : string.Empty;
+    }
+
+    private async Task SetTasksViewAsync(SyncListOptionViewModel row, bool included)
+    {
+        if (_syncAccount is not { } account || !IsManagedCloud || _cloudCheckRequired || row.IsChoosing ||
+            row.List.AccountId != account.Id || !row.CanChangeTasksView || !SyncLists.Contains(row)) return;
+        var ct = _cloudLifetime.Token;
+        row.IsChoosing = true;
+        try
+        {
+            await _taskStore.SetCloudDefaultInclusionAsync(account.Id, row.List.Id, included, ct, expectedRemoteUrl: row.List.RemoteUrl);
+            await RefreshNavigationAsync(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            Trace.WriteLine($"WINTODO_TASKS_VIEW_EXCEPTION={DiagnosticException.Describe(error)}");
+            SyncErrorMessage = _resources.GetString("Sync_TasksViewUnavailable");
+            IsSyncErrorOpen = true;
+        }
+        finally { row.IsChoosing = false; }
     }
 
     private void OnActiveSyncListChanged(long? id) => _dispatcherQueue.TryEnqueue(() =>

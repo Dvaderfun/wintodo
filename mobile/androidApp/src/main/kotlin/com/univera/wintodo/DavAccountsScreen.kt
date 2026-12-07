@@ -38,7 +38,7 @@ private fun DavSetupChoice(label: String, checked: Boolean, enabled: Boolean, ch
 private enum class AccountPage { Overview, Choose, Cloud, Custom, EditCloud, EditCustom }
 
 @Composable
-internal fun DavAccountsScreen(dav: DavAccounts, back: () -> Unit) {
+internal fun DavAccountsScreen(dav: DavAccounts, taskCount: (String) -> Int? = { null }, back: () -> Unit) {
     var page by rememberSaveable { mutableStateOf(AccountPage.Overview) }
     var managedAccount by rememberSaveable { mutableStateOf<String?>(null) }
     var server by rememberSaveable { mutableStateOf("") }
@@ -78,7 +78,7 @@ internal fun DavAccountsScreen(dav: DavAccounts, back: () -> Unit) {
         Column(modifier.verticalScroll(scroll).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (dav.working && dav.activeListId == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (dav.message != 0) Text(stringResource(dav.message),
+            if (dav.message != 0 && !(current == AccountPage.Overview && dav.message == R.string.dav_synced && found == null)) Text(stringResource(dav.message),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (dav.message == R.string.dav_network_error && (current == AccountPage.Custom || current == AccountPage.EditCustom ||
                     (current == AccountPage.Overview && dav.entries.any { !it.managed })))
@@ -101,7 +101,7 @@ internal fun DavAccountsScreen(dav: DavAccounts, back: () -> Unit) {
                         choosePhone = { id, on ->
                             if (on) empty = false
                             publish = if (on) publish + id else publish - id
-                        })
+                        }, canonical = dav.canonicalTasksUrl, canJoinDefault = dav.canonicalTasksUrl != null && !dav.resumesDefaultPublication)
                     if (dav.offerEmpty) DavSetupChoice(stringResource(R.string.dav_create_empty), empty, !dav.working) {
                         if (it) publish = emptySet()
                         empty = it
@@ -117,6 +117,8 @@ internal fun DavAccountsScreen(dav: DavAccounts, back: () -> Unit) {
                         text = {
                             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(stringResource(R.string.dav_upload_detail,where))
+                                if (dav.canonicalTasksUrl != null && !dav.resumesDefaultPublication && uploads.any { it.isDefault })
+                                    Text(stringResource(R.string.dav_cloud_join_review), style = MaterialTheme.typography.bodyMedium)
                                 for (list in uploads) {
                                     val count = list.taskCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                                     Text(pluralStringResource(R.plurals.dav_publish_count,count,list.name,count),
@@ -152,48 +154,34 @@ internal fun DavAccountsScreen(dav: DavAccounts, back: () -> Unit) {
                 }
                 else -> {
                     val count = dav.entries.filterNot { it.paused }.sumOf { it.lists.size }
-                    SyncStatusCard(if (count == 0) stringResource(R.string.dav_no_links) else pluralStringResource(R.plurals.settings_synced_lists,count,count),
-                        stringResource(if (count == 0) R.string.dav_no_links_hint else R.string.dav_manage_hint)) {
-                        if (count > 0) {
-                            if (dav.lastSync != 0L) Text(stringResource(R.string.dav_last_sync, DateUtils.formatDateTime(LocalContext.current,
-                                dav.lastSync, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)), style = MaterialTheme.typography.labelLarge)
-                            Button(onClick = { dav.clearMessage(); dav.syncNow() }, enabled = !dav.working) { Text(stringResource(R.string.dav_sync_now)) }
+                    val lastChecked = dav.lastSync.takeIf { it != 0L }?.let {
+                        val flags = if (DateUtils.isToday(it)) DateUtils.FORMAT_SHOW_TIME else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME
+                        stringResource(R.string.dav_last_sync, DateUtils.formatDateTime(LocalContext.current, it, flags))
+                    }
+                    val summary = when {
+                        count == 0 -> R.string.dav_no_links
+                        dav.working -> R.string.dav_syncing_list
+                        dav.conflicts.isNotEmpty() -> R.string.dav_review_changes
+                        else -> R.string.dav_sync_overview
+                    }
+                    SyncStatusCard(stringResource(summary), if (count == 0) stringResource(R.string.dav_no_links_hint)
+                        else lastChecked ?: stringResource(R.string.dav_first_check_hint)) {
+                        if (count > 0 && !dav.working) FilledTonalButton(onClick = { dav.clearMessage(); dav.syncNow() }) {
+                            Text(stringResource(R.string.dav_sync_now))
                         }
                     }
                     for (skipped in dav.skippedLists) Text(pluralStringResource(R.plurals.dav_skipped_list,
                         skipped.count, skipped.list.name, skipped.count), style = MaterialTheme.typography.bodyMedium)
-                    dav.entries.forEach { entry ->
-                        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(if (entry.managed) stringResource(R.string.dav_cloud_name) else entry.username, style = MaterialTheme.typography.titleMedium)
-                                if (!entry.managed || entry.displayName != null) Text(if (entry.managed) entry.displayName.orEmpty() else entry.host,
-                                    style = MaterialTheme.typography.bodyMedium)
-                                if (entry.paused) Text(stringResource(R.string.dav_cloud_registration_unavailable),
-                                    style = MaterialTheme.typography.bodyMedium)
-                                if (entry.lists.isEmpty()) Text(stringResource(R.string.dav_no_linked_account_lists), style = MaterialTheme.typography.bodyMedium)
-                                else {
-                                    Text(stringResource(R.string.dav_connected_lists), Modifier.semantics { heading() }, style = MaterialTheme.typography.labelLarge)
-                                    for (list in entry.lists) key(list.listId) {
-                                        Text(list.name, style = MaterialTheme.typography.bodyMedium)
-                                        if (list.listId == dav.activeListId) DavListActivity(stringResource(R.string.dav_syncing_list))
-                                    }
-                                }
-                                OutlinedButton(onClick = { dav.clearMessage(); dav.chooseMore(entry.id) }, enabled = !dav.working && !entry.paused) {
-                                    Text(stringResource(if (entry.lists.isEmpty()) R.string.dav_choose_lists else R.string.dav_choose_more_lists))
-                                }
-                                if (entry.managed) TextButton(onClick = { managedAccount = entry.id; navigate(AccountPage.EditCloud) },
-                                    enabled = !dav.working && !entry.paused) { Text(stringResource(R.string.cloud_check_again)) }
-                                else TextButton(onClick = {
-                                    server = entry.endpoint; user = entry.username; navigate(AccountPage.EditCustom)
-                                }, enabled = !dav.working) { Text(stringResource(R.string.dav_update_login)) }
-                                TextButton(onClick = { disconnect = entry }, enabled = !dav.working) {
-                                    Text(stringResource(if (entry.managed) R.string.dav_cloud_local_disconnect else R.string.dav_disconnect))
-                                }
-                            }
-                        }
-                    }
-                    OutlinedButton(onClick = { navigate(AccountPage.Choose) },
-                        enabled = !dav.working) { Text(stringResource(R.string.workspace_add_account)) }
+                    dav.entries.forEach { entry -> key(entry.id) {
+                        ConnectedAccountCard(entry, dav.activeListId, dav.working,
+                            choose = { dav.clearMessage(); dav.chooseMore(entry.id) },
+                            manage = {
+                                if (entry.managed) { managedAccount = entry.id; navigate(AccountPage.EditCloud) }
+                                else { server = entry.endpoint; user = entry.username; navigate(AccountPage.EditCustom) }
+                            }, disconnect = { disconnect = entry }, taskCount = taskCount,
+                            includeInTasks = { id, included -> dav.includeInTasks(entry.id, id, included) })
+                    } }
+                    SyncActionRow(stringResource(R.string.workspace_add_account), R.drawable.ic_plus, !dav.working) { navigate(AccountPage.Choose) }
                     dav.conflicts.forEach { issue ->
                         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.tertiaryContainer) {
                             Column(Modifier.fillMaxWidth().padding(16.dp)) {

@@ -56,8 +56,11 @@ connected-account surfaces from the synthetic fixture as PNGs.
 Omit the four Cloud properties to exercise the unregistered picker and verify
 that the OS does not route the callback to Wintodo. It does not sign in
 to a real identity provider, purchase anything, or prove the browser's
-provider consent UI. The runner also exercises the existing account form,
-conflict review and Android job regressions. Finally it removes only its
+provider consent UI. The runner also exercises the account form, conflict
+review and Android job regressions. The foreground test leaves My Day open,
+publishes a new list with a synthetic peer task, and checks that the row appears without a tap.
+A local edit then uploads without contacting the other unchanged collection.
+Finally the runner removes only its
 own reverse port, packages and disposable server. Redacted results stay in
 `artifacts/pixel-sync/`.
 

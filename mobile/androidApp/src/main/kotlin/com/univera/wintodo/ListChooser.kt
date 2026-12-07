@@ -52,7 +52,7 @@ internal fun ListChooser(board: TaskBoard, openList: (String) -> Unit, settings:
     // Opening the menu from a long, scrolled list must reveal its actions without losing the user's place.
     val scrollState = if (workspaceOpen) rememberLazyListState() else state
     val defaultList = remember(board.collections) { board.collections.firstOrNull { it.isDefault } }
-    val personal = remember(board.collections) { board.collections.filterNot { it.isDefault }.groupBy { it.groupId } }
+    val personal = remember(board.navigationCollections) { board.navigationCollections.filterNot { it.isDefault }.groupBy { it.groupId } }
     val locale = LocalConfiguration.current.locales[0]
     val numbers = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     Scaffold(containerColor = colors.surface) { insets ->

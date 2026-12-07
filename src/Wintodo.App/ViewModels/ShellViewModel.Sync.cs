@@ -205,6 +205,48 @@ public sealed partial class ShellViewModel
             : RunSyncAsync(promptConflicts: true, cancellationToken);
     }
 
+    internal bool CanCheckForegroundCloud => IsManagedCloud && !_cloudCheckRequired;
+
+    internal bool IsForegroundCloudEdit(IReadOnlyList<long> ids) => CanCheckForegroundCloud &&
+        SyncLists.Cast<SyncListOptionViewModel>().Any(row => row.List.IsSyncEnabled && ids.Contains(row.List.Id));
+
+    // Don't disable the list picker, reset a text draft or rebuild navigation just to check an idle account.
+    internal async Task<bool> CheckForegroundCloudAsync()
+    {
+        if (IsSyncBusy || _syncAccount is not { } account || !CanCheckForegroundCloud || CloudWritesPaused()) return true;
+        var ct = _cloudLifetime.Token;
+        bool ownsBusy = false;
+        try
+        {
+            var changed = await _syncService.CheckForegroundChangesAsync(account, ct);
+            if (_syncAccount != account || IsSyncBusy || CloudWritesPaused()) return true;
+            if (changed.Count == 0)
+            {
+                if (_lastSyncStatus is SyncRunStatus.Offline or SyncRunStatus.Error) SetSyncStatus(SyncRunStatus.Success);
+                return true;
+            }
+            IsSyncBusy = ownsBusy = true;
+            var result = await _syncService.SyncForegroundChangesAsync(account, changed, ct);
+            bool discovered = changed.Except(SyncLists.Cast<SyncListOptionViewModel>().Select(row => row.List.Id)).Any();
+            await ApplySyncResultAsync(result, promptConflicts: false, refreshNavigation: discovered || result.PulledCount > 0 || result.PushedCount > 0, ct);
+            // Keep unresolved conflicts available through Sync now; don't reopen a modal every five seconds.
+            return result.Status == SyncRunStatus.Success;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return true; }
+        catch (Exception e)
+        {
+            if (_syncAccount != account) return true;
+            if (e is CalDavProtocolException { StatusCode: HttpStatusCode.Unauthorized }) CloudNeedsAccessCheck();
+            else
+            {
+                SetSyncStatus(e is HttpRequestException or OperationCanceledException ? SyncRunStatus.Offline : SyncRunStatus.Error);
+                SyncErrorMessage = FriendlySyncError(e);
+            }
+            return false;
+        }
+        finally { if (ownsBusy) IsSyncBusy = false; }
+    }
+
     internal Task ResolveSyncConflictAsync(
         SyncConflict conflict,
         SyncConflictChoice choice,
@@ -260,7 +302,13 @@ public sealed partial class ShellViewModel
     {
         if (IsManagedCloud && CloudWritesPaused()) return;
         SyncRunResult result = await _syncService.SyncAllAsync(cancellationToken);
-        await RefreshNavigationAsync(cancellationToken);
+        await ApplySyncResultAsync(result, promptConflicts, refreshNavigation: true, cancellationToken);
+    }
+
+    private async Task ApplySyncResultAsync(SyncRunResult result, bool promptConflicts, bool refreshNavigation, CancellationToken cancellationToken)
+    {
+        if (refreshNavigation) await RefreshNavigationAsync(cancellationToken);
+        if (result.PulledCount > 0) await TaskList.ReloadAsync(cancellationToken);
         if (result.ServerStatusCode == HttpStatusCode.Unauthorized && IsManagedCloud)
             CloudNeedsAccessCheck();
         else if (result.IncompatibleCalendars.Count != 0)
@@ -271,7 +319,7 @@ public sealed partial class ShellViewModel
         }
         else if (result.ServerStatusCode is { } code)
             SyncErrorMessage = FriendlySyncError(new CalDavProtocolException(string.Empty, code) { WriteRejection = result.WriteRejection });
-        TaskList.RefreshOpenSuggestions();
+        if (refreshNavigation) TaskList.RefreshOpenSuggestions();
         if (promptConflicts && result.Conflicts.Count > 0)
         {
             // A choice reviewed during this transfer already has the only available ContentDialog.

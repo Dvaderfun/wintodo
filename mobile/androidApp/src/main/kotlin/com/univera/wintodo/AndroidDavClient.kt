@@ -46,6 +46,7 @@ internal class AndroidDavClient(endpoint: String, username: String, password: St
     private val wire = AndroidDavWire(endpoint, username, password, http, managed)
     private val protocol = DavProtocol(wire,if (managed) username else null)
     suspend fun verifyManagedHome() = withContext(Dispatchers.IO) { protocol.verifyManagedHome() }
+    suspend fun managedCollections() = withContext(Dispatchers.IO) { protocol.managedCollections() }
     suspend fun discover() = withContext(Dispatchers.IO) { protocol.discover() }
     suspend fun discoverHome() = withContext(Dispatchers.IO) { protocol.discoverHome() }
     suspend fun createCalendar(publication: DavPublication) = withContext(Dispatchers.IO) { protocol.createCalendar(publication) }

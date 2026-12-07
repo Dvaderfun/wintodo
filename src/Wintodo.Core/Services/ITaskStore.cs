@@ -153,6 +153,9 @@ public interface ITaskStore : ISettingsStore, ISyncStore, IImportStore, IAsyncDi
         long listId,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<TodoTask>> GetTasksForExportAsync(long listId, bool includeGroupedCalendar,
+        CancellationToken cancellationToken = default);
+
     Task<IcalImportPreview> PreviewIcalImportAsync(
         IReadOnlyList<IcalCalendar> calendars,
         CancellationToken cancellationToken = default);

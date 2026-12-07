@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { model.dav(applicationContext).watchCloudChanges() }
                 DavRefreshJob.completed.collect {
                     model.refresh()
                     model.dav(applicationContext).foreground()
@@ -151,6 +152,7 @@ internal class TasksViewModel(private val repository: TaskRepository,
     private val notices = Channel<TaskNotice>(Channel.CONFLATED)
     val taskNotices = notices.receiveAsFlow()
     private var reloadAfterWrite = false
+    private var refreshing = false
     private var accountController: DavAccounts? = null
     fun dav(context: Context): DavAccounts {
         val app = context.applicationContext
@@ -168,6 +170,7 @@ internal class TasksViewModel(private val repository: TaskRepository,
         reminderScheduleFailed = !boardCommitted(next)
     }
     private fun finishWork() {
+        refreshing = false
         busy = false
         val next = pendingActions.removeFirstOrNull()
         if (next != null) next() else if (reloadAfterWrite) { reloadAfterWrite = false; refresh() }
@@ -223,11 +226,18 @@ internal class TasksViewModel(private val repository: TaskRepository,
     fun dismissUndo(token: String) { if (recentDeletion?.token == token) recentDeletion = null }
 
     fun refresh() {
-        if (busy) reloadAfterWrite = true else submit(scheduleSync = false) { load() }
+        if (busy) reloadAfterWrite = true else {
+            refreshing = true
+            submit(scheduleSync = false) { load() }
+        }
     }
     fun submit(onSuccess: (TaskBoard) -> Unit = {}, @StringRes deletionMessage: Int = R.string.removed, scheduleSync: Boolean = true,
         block: suspend TaskRepository.() -> TaskBoard) {
-        if (busy) return
+        if (busy) {
+            // A remote edit can refresh the open board just as the user saves their own task.
+            if (refreshing && scheduleSync) pendingActions.addLast { submit(onSuccess, deletionMessage, true, block) }
+            return
+        }
         busy = true
         viewModelScope.launch {
             try {
@@ -308,7 +318,7 @@ internal fun Organizer(model: TasksViewModel, reminderTarget: String?, consumed:
                     back = { stack.backFrom(Settings) }) }
                 entry<Licenses> { LicensesScreen({ stack.backFrom(Licenses) }) { stack.openFrom(Licenses, LicenseDetail(it)) } }
                 entry<LicenseDetail> { route -> LicenseDetailScreen(route.item) { stack.backFrom(route) } }
-                entry<Accounts> { DavAccountsScreen(dav, back = { stack.backFrom(Accounts) }) }
+                entry<Accounts> { DavAccountsScreen(dav, taskCount = board::countInCollection, back = { stack.backFrom(Accounts) }) }
                 entry<CalendarExchange> { CalendarFilesScreen(board, model) { stack.backFrom(CalendarExchange) } }
             })
         }

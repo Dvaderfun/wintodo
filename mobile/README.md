@@ -31,12 +31,19 @@ For Cloud, sign in with the same account and provider as on your other
 device. If you’re offered a trial, you can choose **Not now**.
 When connecting your server, **Choose task lists** shows server and phone lists
 together. Select the server lists you want to download and any rows marked
-**Only on this phone** that you want to upload. Each phone list gets its own new calendar,
-including its tasks and steps. **Review upload** shows exactly which phone
+**Only on this phone** that you want to upload. Each custom phone list gets its own new calendar,
+including its tasks and steps. The built-in phone Tasks can join the account’s built-in Cloud Tasks.
+**Review upload** shows exactly which phone
 lists will go to that account. Tap **Upload and sync** to confirm, or
 **Back to lists** to change your choices. Nothing is selected for upload by default, and
 matching list names never merge. If the account is empty, you can instead
 create an empty synced **Tasks** list and keep everything already on the phone private.
+If an older device previously uploaded its built-in Tasks as a separate list,
+connect both lists. In **Settings → Accounts & sync**, expand the connected
+lists and open the display options beside the older list. **Show in Tasks**
+shows its tasks in built-in Tasks on this phone. Check the open-task count
+to distinguish lists with the same name. **Show separately** undoes this
+choice. Existing tasks stay in their original list on the server.
 To share just one existing task, use **More → Move** and choose a connected list.
 In both layouts, the folder-plus at the far end of the **New list** bar creates a
 group. Use the **+** beside the group's name to add its first list. My Day keeps
@@ -94,6 +101,12 @@ files do not include preferences or completion history and do not sync changes.
 **Android CalDAV:** Use your server address, username and password (or app
 password). Connected lists work offline and sync on open, after edits, with
 **Sync now**, and periodically when Android grants background network time.
+While Wintodo Cloud is open, it also checks for changes from other devices
+about every five seconds, including newly shared lists. Lists you previously
+declined stay off. My Day shows tasks marked for today from connected
+lists. The pinned Tasks list is the default for quick capture; **All** shows
+tasks across lists. Sharing a populated built-in Tasks list combines it with
+the account’s built-in Tasks, while custom lists named Tasks stay separate.
 Accounts & sync lets you compare conflicting versions, including a deletion,
 before choosing one. Disconnecting keeps your tasks on the phone. On Android
 17+, a server on your Wi-Fi may need **Allow local network access**. See the

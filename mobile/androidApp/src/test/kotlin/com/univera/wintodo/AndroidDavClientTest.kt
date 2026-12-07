@@ -144,6 +144,30 @@ class AndroidDavClientTest {
         }
     }
 
+    @Test fun managedForegroundReadsOnlyHomeTokensAndRejectsForeignOrIncompletePages(): Unit = runBlocking {
+        Server().use { s ->
+            val owner = "acc_" + "a".repeat(32)
+            val home = "/dav/$owner/"
+            val self = entry(home,"")
+            fun list(path:String, token:String, type:String = "VTODO") = entry(path,
+                "<D:resourcetype><C:calendar/></D:resourcetype><D:displayname>Tasks</D:displayname>" +
+                "<C:supported-calendar-component-set><C:comp name=\"$type\"/></C:supported-calendar-component-set><D:sync-token>$token</D:sync-token>")
+            AndroidDavClient(s.base + "/dav/",owner,"secret",s.client,managed = true).use { client ->
+                s.queue(207,multi(self,list(home + "first/","v1"),more = true),"Wintodo-DAV-Next" to "page2")
+                s.queue(207,multi(self,list(home + "second/","v3"),list(home + "events/","v2","VEVENT")))
+                assertEquals(listOf(DiscoveredDavCalendar(s.base + home + "first/","Tasks","sync:v1"),
+                    DiscoveredDavCalendar(s.base + home + "second/","Tasks","sync:v3")),client.managedCollections())
+                assertEquals(listOf(null,"page2"),s.requests.map { it.headers["wintodo-dav-cursor"]?.single() })
+                assertTrue(s.requests.all { it.path == home && it.method == "PROPFIND" && it.headers["depth"] == listOf("1")
+                    && it.body.contains("<d:sync-token/>") && !it.body.contains("calendar-data") })
+                s.queue(207,multi(self,list("/dav/other/tasks/","x")))
+                assertFailsWith<DavFailure> { client.managedCollections() }
+                s.queue(207,multi(self,list(home + "first/","v1"),more = true))
+                assertFailsWith<DavFailure> { client.managedCollections() }
+            }
+        }
+    }
+
     @Test fun managedDiscoveryVerifiesBothOwnerPathsBeforeEnumeratingAnyLists() = runBlocking {
         Server().use { s ->
             val owner = "acc_" + "a".repeat(32)

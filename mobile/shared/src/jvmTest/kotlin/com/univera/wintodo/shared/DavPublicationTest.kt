@@ -7,6 +7,110 @@ class DavPublicationTest : DavTestFixture() {
     private val endpoint = "https://cloud.invalid/dav/"
     private val canonical = DiscoveredDavCalendar(endpoint + owner + "/tasks/","Renamed on server")
 
+    @Test fun populatedDefaultJoinsOnlyOnExplicitUploadAndKeepsTheRemoteCheckpointAndPrivateNamesake() = db { repo,path ->
+        val sticky = repo.load().collections.single().id
+        val local = repo.createTask(sticky,"Offline").activeIn(sticky).single()
+        val step = repo.addStep(local.id,"Step").steps(local.id).single()
+        val discard = repo.createTask(sticky,"Discard").activeIn(sticky).single { it.title == "Discard" }
+        repo.deleteTasks(listOf(discard.id))
+        val namesake = repo.createList("Tasks").collections.single { !it.isDefault }.id
+        repo.createTask(namesake,"Private")
+        val synced = repo.bindDavCollection("a",canonical.url,canonical.name)
+        val peer = Peer()
+        val remoteHref = canonical.url + "existing.ics"
+        val etag = peer.edit(remoteHref,wire("peer","From peer"))
+        DavSync(repo).sync(synced,peer)
+        assertFalse(repo.reconcileCloudDefault("a",owner,endpoint))
+        assertFalse(repo.reconcileCloudDefault("a",owner,endpoint,namesake))
+        assertTrue(repo.reconcileCloudDefault("a",owner,endpoint,sticky))
+        val reopened = TaskRepository(path)
+        val board = reopened.load()
+        assertEquals(synced,board.collections.single { it.isDefault }.id)
+        assertFalse(board.collections.any { it.id == sticky })
+        assertEquals("Private",board.activeIn(namesake).single().title)
+        assertEquals(local.id,board.steps(local.id).single { it.id == step.id }.parentId)
+        val capture = reopened.createTask(TaskViews.all,"New capture").activeIn(synced).single { it.title == "New capture" }
+        val result = DavSync(reopened).sync(synced,peer)
+        assertTrue(result.conflicts.isEmpty())
+        assertEquals(etag,peer.rows.getValue(remoteHref).etag)
+        assertEquals(setOf("peer",local.id,step.id,capture.id),peer.rows.values.map { row ->
+            row.body.lineSequence().single { it.startsWith("UID:") }.substringAfter("UID:").trim()
+        }.toSet())
+    }
+
+    @Test fun publishedStickyAndCanonicalShareOnePinnedViewWithSeparateCalendarsAndCanonicalQuickCapture() = db { repo,path ->
+        val sticky = repo.load().collections.single().id
+        val task = repo.createTask(sticky,"Already shared").activeIn(sticky).single()
+        val intent = repo.reserveDavPublication("a",endpoint + owner + "/",sticky)
+        repo.finishDavPublication(intent)
+        val synced = repo.bindDavCollection("a",canonical.url,canonical.name)
+        assertTrue(repo.reconcileCloudDefault("a",owner,endpoint))
+        val reopened = TaskRepository(path)
+        assertFalse(reopened.reconcileCloudDefault("a",owner,endpoint))
+        assertEquals(synced,reopened.load().navigationCollections.single().id)
+        assertEquals(setOf(sticky),reopened.cloudDefaultGrouping("a",owner,endpoint))
+        assertEquals(1,reopened.load().count(synced))
+        assertEquals(task.id,reopened.load().activeIn(synced).single().id)
+        assertEquals(intent.href,reopened.davCollections("a").single { it.listId == sticky }.href)
+        assertEquals(sticky,reopened.load().task(task.id)?.listId)
+        val originDay = reopened.createTask(TaskViews.myDay,"Day from original device").activeIn(TaskViews.myDay).single()
+        assertEquals(synced,originDay.listId)
+        val oldCalendar = Peer()
+        val cloudCalendar = Peer()
+        assertEquals(1,DavSync(reopened).sync(sticky,oldCalendar).uploaded)
+        assertEquals(1,DavSync(reopened).sync(synced,cloudCalendar).uploaded)
+        db { fresh,_ ->
+            assertTrue(fresh.bindPristineCloudDefault("a",owner,endpoint,listOf(canonical,DiscoveredDavCalendar(intent.href,"Tasks"))))
+            val inbox = fresh.load().collections.single { it.isDefault }.id
+            val old = fresh.bindDavCollection("a",intent.href,"Tasks")
+            assertEquals(1,DavSync(fresh).sync(old,oldCalendar).downloaded)
+            assertEquals(1,DavSync(fresh).sync(inbox,cloudCalendar).downloaded)
+            assertEquals(originDay.id,fresh.load().activeIn(TaskViews.myDay).single().id)
+            assertEquals(old,fresh.load().task(task.id)?.listId)
+            assertEquals(2,fresh.load().navigationCollections.size)
+            assertTrue(fresh.setCloudDefaultInclusion("a",owner,endpoint,old,true))
+            assertEquals(listOf(inbox),fresh.load().navigationCollections.map { it.id })
+            assertEquals(setOf(task.id,originDay.id),fresh.load().activeIn(inbox).map { it.id }.toSet())
+            assertEquals(2,fresh.load().count(inbox))
+            assertEquals(1,fresh.load().countInCollection(inbox))
+            val peerDay = fresh.createTask(TaskViews.myDay,"Day from fresh device").activeIn(inbox).single { it.title == "Day from fresh device" }
+            assertEquals(1,DavSync(fresh).sync(inbox,cloudCalendar).uploaded)
+            assertEquals(1,DavSync(reopened).sync(synced,cloudCalendar).downloaded)
+            assertEquals(setOf(originDay.id,peerDay.id),reopened.load().activeIn(TaskViews.myDay).map { it.id }.toSet())
+            fresh.setCompleted(task.id,true)
+            assertEquals(task.id,fresh.load().completedIn(inbox).single().id)
+            assertEquals(1,DavSync(fresh).sync(old,oldCalendar).uploaded)
+            assertEquals(1,DavSync(reopened).sync(sticky,oldCalendar).downloaded)
+            assertEquals(sticky,reopened.load().completedIn(synced).single().listId)
+            assertTrue(fresh.setCloudDefaultInclusion("a",owner,endpoint,old,false))
+            assertTrue(fresh.load().completedIn(inbox).isEmpty())
+            assertEquals(setOf(inbox,old),fresh.load().navigationCollections.map { it.id }.toSet())
+        }
+    }
+
+    @Test fun groupingRequiresConnectedCanonicalAndExactLiveBindingInTheSameAccount() = db { repo,path ->
+        val local = repo.createList("Tasks").collections.last().id
+        val remote = repo.bindDavCollection("a",endpoint + owner + "/custom/","Tasks")
+        val other = repo.bindDavCollection("b",endpoint + owner + "/other/","Tasks")
+        val canonicalId = repo.bindDavCollection("a",canonical.url,canonical.name)
+        assertNull(repo.cloudDefaultGrouping("a",owner,endpoint))
+        assertFalse(repo.setCloudDefaultInclusion("a",owner,endpoint,remote,true))
+        assertTrue(repo.reconcileCloudDefault("a",owner,endpoint))
+        for (invalid in listOf(local,other,canonicalId)) assertFalse(repo.setCloudDefaultInclusion("a",owner,endpoint,invalid,true))
+        assertTrue(repo.setCloudDefaultInclusion("a",owner,endpoint,remote,true))
+        val reopened = TaskRepository(path)
+        assertEquals(setOf(remote),reopened.cloudDefaultGrouping("a",owner,endpoint))
+        assertTrue(reopened.load().navigationCollections.any { it.id == local })
+        reopened.unbindDavAccount("a")
+        assertNull(reopened.cloudDefaultGrouping("a",owner,endpoint))
+        assertFalse(reopened.setCloudDefaultInclusion("a",owner,endpoint,remote,true))
+        assertTrue(reopened.load().navigationCollections.any { it.id == remote })
+        reopened.bindDavCollection("a",canonical.url,canonical.name)
+        assertTrue(reopened.cloudDefaultGrouping("a",owner,endpoint)!!.isEmpty())
+        reopened.bindDavCollection("a",endpoint + owner + "/custom/","Tasks")
+        assertEquals(setOf(remote),reopened.cloudDefaultGrouping("a",owner,endpoint))
+    }
+
     @Test fun onlyTheCanonicalManagedCalendarCanUseThePristineDefaultAndFutureQuickCaptures() = db { repo, path ->
         val defaultId = repo.load().collections.single().id
         assertFalse(repo.bindPristineCloudDefault("a",owner,endpoint,listOf(DiscoveredDavCalendar(endpoint + owner + "/other/","Tasks"))))

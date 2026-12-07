@@ -333,9 +333,14 @@ Changing snooze rebuilds scheduled payloads with the selected default.
 `StartupTaskService` wraps the optional launch-at-login toggle. Credentials go
 to `PasswordVault` via `PasswordVaultCredentialStore` — never SQLite.
 
-The 15-minute CalDAV timer exists only while an account is connected, including
-when minimized. The separate local-midnight timer updates the visible task list;
-it stops while minimized and checks the date when the window is restored.
+Windows runs a full CalDAV sync every 15 minutes while an account is connected,
+including when minimized. With an active Cloud connection, an open window also
+checks the calendar home about every five seconds;
+a saved edit to a synced list schedules a check after half a second. It compares
+collection tokens, pulls changed or newly discovered lists and pushes pending
+edits through the same conflict checks as Sync now. Failures slow the checks down.
+The separate local-midnight timer updates the visible task list; it stops while
+minimized and checks the date when the window is restored.
 
 ## Known divergences from `PLAN.md`
 

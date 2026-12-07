@@ -42,6 +42,13 @@
                 <settings:SettingsCard.Description>
                     <StackPanel Spacing="4">
                         <TextBlock Text="{x:Bind RowDescription, Mode=OneWay}" TextWrapping="Wrap" />
+                        <HyperlinkButton
+                            HorizontalAlignment="Left"
+                            AutomationProperties.AutomationId="{x:Bind TasksViewAutomationId, Mode=OneTime}"
+                            AutomationProperties.HelpText="{x:Bind RowDescription, Mode=OneWay}"
+                            Command="{x:Bind ChangeTasksViewCommand, Mode=OneTime}"
+                            Content="{x:Bind TasksViewAction, Mode=OneWay}"
+                            Visibility="{x:Bind local:SettingsView.BoolToVisibility(CanChangeTasksView), Mode=OneWay}" />
                         <TextBlock
                             AutomationProperties.AutomationId="{x:Bind ActivityAutomationId, Mode=OneTime}"
                             Text="{x:Bind ActivityText, Mode=OneWay}"

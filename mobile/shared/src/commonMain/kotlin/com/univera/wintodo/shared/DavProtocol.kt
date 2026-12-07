@@ -7,7 +7,7 @@ import kotlin.native.HiddenFromObjC
     INVALID_ADDRESS, AUTHENTICATION, ACCESS_DENIED, CERTIFICATE, NETWORK, TEMPORARY_SERVER, STORAGE_LIMIT, PROTOCOL,
 }
 @HiddenFromObjC class DavFailure(val kind: DavFailureKind) : Exception(kind.name)
-@HiddenFromObjC data class DiscoveredDavCalendar(val url: String, val name: String)
+@HiddenFromObjC data class DiscoveredDavCalendar(val url: String, val name: String, val changeHint: String? = null)
 @HiddenFromObjC data class DavDiscovery(val calendars: List<DiscoveredDavCalendar>, val home: String?)
 
 /** The host supplies HTTPS, origin-constrained URL resolution and a namespace-aware XML reader. */
@@ -72,6 +72,11 @@ private fun DavReply.expect(vararg allowed: Int): DavReply {
         return calendar
     }
 
+    /** Metadata for newly published and changed Cloud calendars, never task bodies or a deletion
+     * signal. verifyManagedHome authenticates the home at the start of this foreground session. */
+    suspend fun managedCollections(): List<DiscoveredDavCalendar> =
+        listHome(managedHome ?: protocolError(), followRedirects = false, includeHints = true).calendars
+
     suspend fun discover(): List<DiscoveredDavCalendar> = discoverHome().calendars
 
     suspend fun discoverHome(): DavDiscovery {
@@ -99,8 +104,9 @@ private fun DavReply.expect(vararg allowed: Int): DavReply {
         return DiscoveredDavCalendar(url, e.name?.trim()?.takeIf { it.isNotEmpty() } ?: url.trimEnd('/').substringAfterLast('/'))
     }
 
-    private suspend fun listHome(home: String, followRedirects: Boolean): DavDiscovery {
-        val body = propfind("<d:resourcetype/><d:displayname/><c:supported-calendar-component-set/>")
+    private suspend fun listHome(home: String, followRedirects: Boolean, includeHints: Boolean = false): DavDiscovery {
+        val body = propfind("<d:resourcetype/><d:displayname/><c:supported-calendar-component-set/>" +
+            if (includeHints) "<d:sync-token/><s:getctag/>" else "")
         val response = wire.request("PROPFIND", home, pagedDepth1, body, discovery = followRedirects)
         val base = wire.collectionUrl(response.url)
         val calendars = linkedMapOf<String, DiscoveredDavCalendar>()
@@ -109,18 +115,21 @@ private fun DavReply.expect(vararg allowed: Int): DavReply {
             var hasMember = false
             for (item in items) {
                 if (item.status != null && item.status !in 200..299) {
-                    if (paged) protocolError()
+                    if (paged || includeHints) protocolError()
                     continue
                 }
                 // A paged PROPFIND repeats the directory itself, not its members.
-                if (paged) {
+                if (paged || includeHints) {
                     val href = wire.collectionUrl(wire.resolve(response.url, item.href))
                     if (href == base) continue
+                    if (includeHints) calendarAddress(home,item.href)
                     if (!pagedMembers.add(href)) protocolError()
                     hasMember = true
                 }
                 val found = calendar(response.url, item) ?: continue
-                if (found.url !in calendars) calendars[found.url] = found
+                if (found.url !in calendars) calendars[found.url] = if (includeHints)
+                    found.copy(changeHint = item.token?.takeIf(String::isNotEmpty)?.let { "sync:$it" }
+                        ?: item.ctag?.takeIf(String::isNotEmpty)?.let { "ctag:$it" }) else found
             }
             if (paged && !hasMember) protocolError()
         }

@@ -103,7 +103,7 @@ public sealed partial class CalDavSyncService : IDisposable
             await DiscoverAndRefreshCollectionsAsync(
                 account,
                 secret,
-                managedHome, cancellationToken).ConfigureAwait(false);
+                cancellationToken).ConfigureAwait(false);
             RaiseStatus(SyncRunStatus.Success, null);
             return account;
         }
@@ -177,6 +177,22 @@ public sealed partial class CalDavSyncService : IDisposable
             if (secret is not null && string.IsNullOrWhiteSpace(list.RemoteUrl))
             {
                 await EnsureDiscoveryAsync(account, secret, cancellationToken).ConfigureAwait(false);
+                if (list.IsDefault && Cloud.CloudDavBinding.CanonicalTasksUrl(account) is { } canonical)
+                {
+                    var discovered = await _client.GetCollectionsAsync(account, secret, cancellationToken).ConfigureAwait(false);
+                    var inbox = discovered.SingleOrDefault(c => c.Url.AbsoluteUri == canonical)
+                        ?? throw new InvalidDataException("The account did not advertise its built-in task calendar.");
+                    await _store.UpsertRemoteListAsync(account.Id, canonical, inbox.DisplayName, null, null,
+                        cancellationToken).ConfigureAwait(false);
+                    if (await _store.JoinCloudDefaultAsync(list.Id, account.Id, canonical, cancellationToken).ConfigureAwait(false))
+                    {
+                        // The established remote row survives with its checkpoint, ETags and pending operations.
+                        // Refresh navigation to get it; don't relabel this retired source as a connected list.
+                        list.IsDefault = false;
+                        list.IsDeleted = true;
+                        return;
+                    }
+                }
                 Uri suggested = CalDavClient.GetNewCollectionUrl(account, Guid.NewGuid().ToString("D"));
                 CalendarPublication reserved = await _store.ReserveCalendarPublicationAsync(list.Id, account.Id,
                     suggested.AbsoluteUri, cancellationToken).ConfigureAwait(false);
@@ -251,9 +267,11 @@ public sealed partial class CalDavSyncService : IDisposable
         }
     }
 
-    public async Task<SyncRunResult> SyncAccountAsync(
+    public Task<SyncRunResult> SyncAccountAsync(
         Account account,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) => SyncAccountAsync(account, null, cancellationToken);
+
+    private async Task<SyncRunResult> SyncAccountAsync(Account account, IReadOnlySet<long>? listIds, CancellationToken cancellationToken)
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(account);
@@ -261,7 +279,7 @@ public sealed partial class CalDavSyncService : IDisposable
         try
         {
             RaiseStatus(SyncRunStatus.Syncing, null);
-            SyncRunResult result = await SyncAccountCoreAsync(account, cancellationToken)
+            SyncRunResult result = await SyncAccountCoreAsync(account, cancellationToken, listIds)
                 .ConfigureAwait(false);
             RaiseStatus(result.Status, result.ErrorMessage);
             return result;
@@ -363,7 +381,8 @@ public sealed partial class CalDavSyncService : IDisposable
 
     private async Task<SyncRunResult> SyncAccountCoreAsync(
         Account account,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlySet<long>? selectedLists = null)
     {
         var result = new SyncRunResult { Status = SyncRunStatus.Success };
         try
@@ -374,14 +393,15 @@ public sealed partial class CalDavSyncService : IDisposable
             {
                 return new SyncRunResult { Status = SyncRunStatus.AttentionRequired };
             }
-            await DiscoverAndRefreshCollectionsAsync(account, secret, null, cancellationToken)
-                .ConfigureAwait(false);
+            if (selectedLists is null)
+                await DiscoverAndRefreshCollectionsAsync(account, secret, cancellationToken).ConfigureAwait(false);
             IReadOnlyList<TodoList> lists = await _store.GetSyncListsAsync(
                 account.Id,
                 includeDeleted: true,
                 cancellationToken).ConfigureAwait(false);
             var conflictedUids = new HashSet<string>(StringComparer.Ordinal);
             var accountListIds = lists.Select(value => value.Id).ToHashSet();
+            if (selectedLists is not null) lists = lists.Where(list => selectedLists.Contains(list.Id)).ToArray();
             var blockedListIds = new HashSet<long>();
             await ExecuteTaskMovesAsync(account.Id, result, conflictedUids, cancellationToken)
                 .ConfigureAwait(false);
@@ -464,7 +484,6 @@ public sealed partial class CalDavSyncService : IDisposable
     private async Task DiscoverAndRefreshCollectionsAsync(
         Account account,
         string secret,
-        Uri? managedHome,
         CancellationToken cancellationToken)
     {
         await EnsureDiscoveryAsync(account, secret, cancellationToken).ConfigureAwait(false);
@@ -472,7 +491,7 @@ public sealed partial class CalDavSyncService : IDisposable
             account,
             secret,
             cancellationToken).ConfigureAwait(false);
-        string? canonical = managedHome is null ? null : new Uri(managedHome, "tasks/").AbsoluteUri;
+        string? canonical = Cloud.CloudDavBinding.CanonicalTasksUrl(account);
         // Check the hosted default before inserting other downloaded calendars, regardless of discovery order.
         foreach (CalDavCollection collection in canonical is null ? collections.AsEnumerable() :
             collections.OrderByDescending(c => c.Url.AbsoluteUri == canonical))
@@ -795,7 +814,7 @@ public sealed partial class CalDavSyncService : IDisposable
         var refusedFamilies = new HashSet<string>(StringComparer.Ordinal);
         CalDavProtocolException? refusal = null;
         foreach (SyncChange change in changes.Where(value => value.EntityType == SyncEntityType.List
-                     && value.Operation == ChangeOperation.Create && value.List is { IsDeleted: false, RemoteUrl: null }))
+                     && value.Operation == ChangeOperation.Create && value.List is { IsDeleted: false, RemoteUrl: null } l && listsById.ContainsKey(l.Id)))
         {
             TodoList list = change.List!;
             SetActiveList(list.Id);

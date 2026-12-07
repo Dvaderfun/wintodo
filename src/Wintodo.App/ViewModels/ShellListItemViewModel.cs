@@ -5,7 +5,7 @@ namespace Wintodo.ViewModels;
 
 public sealed partial class ShellListItemViewModel : ObservableObject
 {
-    internal ShellListItemViewModel(TodoList list)
+    internal ShellListItemViewModel(TodoList list, TodoList? included = null)
     {
         Id = list.Id;
         Uid = list.Uid;
@@ -19,14 +19,22 @@ public sealed partial class ShellListItemViewModel : ObservableObject
         SortDescending = list.SortDescending;
         ShowCompleted = list.ShowCompleted;
         CompletedExpanded = list.CompletedExpanded;
-        IncompleteTaskCount = list.IncompleteTaskCount;
+        IncompleteTaskCount = list.IncompleteTaskCount + (included?.IncompleteTaskCount ?? 0);
         IsDefault = list.IsDefault;
+        IncludedPublishedListId = list.IncludedPublishedListId;
+        IncludedPublishedListUid = included?.Uid;
         IsServerList = list.AccountId.HasValue && !string.IsNullOrWhiteSpace(list.RemoteUrl);
     }
 
     public long Id { get; }
 
     public bool IsDefault { get; }
+
+    internal long? IncludedPublishedListId { get; }
+    internal string? IncludedPublishedListUid { get; }
+
+    internal bool ContainsList(long id) => id == Id || id == IncludedPublishedListId;
+    internal bool ContainsList(string uid) => uid == Uid || uid == IncludedPublishedListUid;
 
     internal bool IsServerList { get; }
 

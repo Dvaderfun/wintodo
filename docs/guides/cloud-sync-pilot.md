@@ -4,9 +4,9 @@ Use this with the [delivery plan](../plans/safe-sync.md). Cloud account access u
 
 ## Try Cloud on your phone and PC
 
-Once [restricted production is ready for the test](../PROGRESS.md#current-state),
-use production-configured Windows and Android DEV builds. Both networks need
-tester access. Changing the service origin does not transfer calendars or
+Use production-configured Windows and Android DEV builds with the same
+approved tester account. Both devices need internet access; they do not need
+to share a network. Changing the service origin does not transfer calendars or
 authorize using credentials from a previous origin.
 
 1. On Android, open **Settings → Accounts & sync**. On Windows, open **Settings → Synchronization**. Choose **Wintodo Cloud Sync**. If Android already shows an account, use **Add account** to connect another one.
@@ -110,6 +110,20 @@ sign in with the same account to check whether sync can resume. While paused,
 you can turn a list off; you can't start syncing a new one. **Disconnect**
 asks before stopping sync on this PC; **Keep syncing** is the default.
 
+With Cloud connected and both apps open, a task added in a synced list should
+appear on the other device within a few seconds on a healthy connection. My Day
+is a view: the task stays in its list and carries the date you added it to My Day.
+A list marked **Only on this PC** or **Only on this phone** stays private until
+you choose to share it.
+
+An older installation may have uploaded its built-in Tasks as a separate list.
+The originating device can recognize both calendars and show them together;
+existing tasks stay in their original calendars and new captures go to built-in
+Cloud Tasks. On a second PC, use **Settings → Synchronization → Lists to sync**
+and **Show in built-in Tasks on this PC** on the exact connected list. On Android,
+expand the account’s connected lists and select **Show in Tasks** from that list’s
+display options. You can show it separately again without affecting the server.
+
 ## Test the sign-in screens without a personal account
 
 For Windows, use the ordinary self-contained x64 Debug build, then build the separate configured layout and run both in the disposable guest:
@@ -137,6 +151,5 @@ installed build with its actual products and a cross-device restore.
 For the [Windows qualification build](windows-store-qualification.md), test
 restore without a charge and handle a cancelled or interrupted purchase without
 granting access. A restricted flight is not a free purchase sandbox. Only the
-publisher can qualify the real subscription lifecycle. The [Windows API
-decision](../adr/ADR-031-native-windows-cloud-billing.md) explains the native
+publisher can qualify the real subscription lifecycle. The [Windows API decision](../adr/ADR-031-native-windows-cloud-billing.md) explains the native
 purchase UI and why paid access always needs server verification.

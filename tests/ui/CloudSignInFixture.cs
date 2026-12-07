@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
@@ -21,6 +22,9 @@ public sealed class CloudSignInFixture : IDisposable
     readonly TcpListener broker = new TcpListener(IPAddress.Loopback, 41873), api = new TcpListener(IPAddress.Loopback, 41874);
     readonly CancellationTokenSource lifetime = new CancellationTokenSource();
     readonly object gate = new object();
+    // When a gate supplies its M13 loopback DAV fixture, exercise a complete connected account.
+    public int DavFixturePort { get; set; }
+    readonly HttpClient davPeer = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false });
     string redirect, challenge, heldState, heldChallenge;
     public volatile bool HoldRedirect = true;
     public int HeldAuthorizations, Authorizations, VerifiedExchanges, Registrations, StatusReads, TrialStarts, DeviceRequests, ApiRequests;
@@ -107,18 +111,49 @@ public sealed class CloudSignInFixture : IDisposable
         }
         if (!isBroker && Field(headers,"Authorization")=="Bearer "+Access && VerifiedExchanges>0) {
             if (method=="POST" && url.AbsolutePath=="/v1/account") { Interlocked.Increment(ref Registrations); Reply(stream,"200 OK","{\"account_id\":\""+Account+"\"}"); return; }
-            if (method=="GET" && url.AbsolutePath=="/v1/account/status") { Interlocked.Increment(ref StatusReads); Reply(stream,"200 OK","{\"account_id\":\""+Account+"\",\"state\":\"trial_available\"}"); return; }
+            if (method=="GET" && url.AbsolutePath=="/v1/account/status") {
+                Interlocked.Increment(ref StatusReads);
+                string access = DavFixturePort==0 ? "\"state\":\"trial_available\"" :
+                    "\"state\":\"trial_active\",\"access_until\":\"" + DateTime.UtcNow.AddDays(7).ToString("O") + "\"";
+                Reply(stream,"200 OK","{\"account_id\":\""+Account+"\","+access+"}"); return;
+            }
             if (url.AbsolutePath=="/v1/account/trial") Interlocked.Increment(ref TrialStarts);
-            if (url.AbsolutePath=="/v1/account/devices") Interlocked.Increment(ref DeviceRequests);
+            if (url.AbsolutePath=="/v1/account/devices") {
+                Interlocked.Increment(ref DeviceRequests);
+                if (DavFixturePort!=0 && method=="POST") {
+                    Reply(stream,"201 Created","{\"account_id\":\""+Account+"\",\"device_id\":\"dev_0123456789abcdef0123456789abcdef\",\"password\":\"synthetic-dav-secret\"}"); return;
+                }
+            }
+        }
+        if (!isBroker && DavFixturePort!=0 && url.AbsolutePath.StartsWith("/dav/",StringComparison.Ordinal) &&
+            Field(headers,"Authorization")=="Basic "+Convert.ToBase64String(Encoding.UTF8.GetBytes(Account+":synthetic-dav-secret"))) {
+            ServeDav(stream,method,url.AbsolutePath,headers,body); return;
         }
         if (!isBroker) LastFailure="unexpected account API request";
         Reply(stream,"404 Not Found","{}");
     }
-    static void Reply(Stream stream,string status,string body,string extra="")
+    void ServeDav(Stream stream, string method, string path, Dictionary<string,string> headers, string body)
+    {
+        string home="/dav/"+Account+"/";
+        string target = path=="/dav/" ? "/" : path==home && Field(headers,"Depth")=="0" ? "/principal/" :
+            path.StartsWith(home,StringComparison.Ordinal) ? "/cal/"+path.Substring(home.Length) : null;
+        if (target==null) { Reply(stream,"404 Not Found","{}"); return; }
+        using var request = new HttpRequestMessage(new HttpMethod(method),new Uri("http://127.0.0.1:"+DavFixturePort+target));
+        foreach (string name in new[]{"Depth","If-Match","If-None-Match"})
+            if (headers.TryGetValue(name,out var value)) request.Headers.TryAddWithoutValidation(name,value);
+        if (body.Length!=0) request.Content = new StringContent(body,Encoding.UTF8,method=="PUT"?"text/calendar":"application/xml");
+        using var response = davPeer.Send(request);
+        string content=response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+        string media=response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
+        if (media=="application/xml") content=content.Replace("/principal/",home).Replace("/cal/",home);
+        string tag=response.Headers.ETag?.ToString();
+        Reply(stream,(int)response.StatusCode+" "+response.ReasonPhrase,content,tag==null?"":"ETag: "+tag+"\r\n",media);
+    }
+    static void Reply(Stream stream,string status,string body,string extra="",string media="application/json")
     {
         byte[] bytes=Encoding.UTF8.GetBytes(body);
-        byte[] head=Encoding.ASCII.GetBytes("HTTP/1.1 "+status+"\r\nContent-Type: application/json\r\nCache-Control: no-store\r\nConnection: close\r\n"+extra+"Content-Length: "+bytes.Length+"\r\n\r\n");
+        byte[] head=Encoding.ASCII.GetBytes("HTTP/1.1 "+status+"\r\nContent-Type: "+media+"\r\nCache-Control: no-store\r\nConnection: close\r\n"+extra+"Content-Length: "+bytes.Length+"\r\n\r\n");
         stream.Write(head); stream.Write(bytes); stream.Flush();
     }
-    public void Dispose() { lifetime.Cancel(); broker.Stop(); api.Stop(); lifetime.Dispose(); }
+    public void Dispose() { lifetime.Cancel(); broker.Stop(); api.Stop(); davPeer.Dispose(); lifetime.Dispose(); }
 }
