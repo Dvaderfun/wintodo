@@ -29,7 +29,9 @@ if (-not (Test-Path -LiteralPath './local.properties')) {
 
 On macOS or Linux, use `./gradlew` with the same tasks. The debug APK is at
 `androidApp/build/outputs/apk/debug/androidApp-debug.apk`, with application
-ID `com.univera.wintodo.local` without a Cloud registration. Use a dedicated Android emulator for UI checks.
+ID `com.univera.wintodo.local` without a Cloud registration. For device UI
+checks, use the physical Pixel 10 Pro over wireless ADB as described in
+[the agent instructions](../../AGENTS.md#choose-the-client-first).
 The [list chooser](../docs/android-home-and-my-day.png) opens with My Day,
 Important, Planned, All, Completed and Tasks, followed by your personal lists
 and groups. Search is in the top right. The bottom bar keeps **New list** at
@@ -116,8 +118,8 @@ Keep a draft, close the editor, select and deselect a task, then reopen the
 editor. The draft should still be there and opening the keyboard should move
 the editor without shifting the rows behind it.
 
-With only a dedicated test emulator connected, run
-`./gradlew :androidApp:connectedDebugAndroidTest` from `mobile/`. The
+Use the [Pixel test procedure](../tools/pixel-sync/README.md) to install the
+isolated instrumentation package and target the paired phone's ADB serial. The
 [swipe test](src/androidTest/kotlin/com/univera/wintodo/TaskRowSwipeTest.kt)
 drives the actual organizer with a temporary database and checks that Undo
 restores the original task, its My Day membership and its checklist. The

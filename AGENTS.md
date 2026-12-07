@@ -15,6 +15,15 @@ For a change visible across devices, follow the [shared contracts](contracts/REA
 and test the affected implementations. The paid server belongs in a separate
 private repo; see [ADR-028](docs/adr/ADR-028-client-repository-topology.md).
 
+**Android test device:** Use the physical Pixel 10 Pro (P10 Pro) over wireless ADB.
+Check `adb devices -l` and target its paired TLS serial explicitly. Use the
+[isolated Pixel test package](mobile/tools/pixel-sync/README.md) for sync UI
+tests so the signed-in DEV app and its data stay intact. Do not start or use
+QEMU or an Android emulator (including headless or read-only AVDs) unless the
+developer explicitly requests or approves it for that test session. If the
+Pixel is unavailable, report the device check as pending. Ask and wait for
+approval before using an emulator.
+
 ## Windows client
 
 **Wintodo** — a native, packaged WinUI 3 task manager for Windows. v1 is a faithful

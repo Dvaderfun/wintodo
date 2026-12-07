@@ -31,10 +31,11 @@ artifacts/android-caldav-live/venv/Scripts/python.exe mobile/tools/pixel-sync/ru
 
 The runner checks both package IDs, launches an HTTPS Radicale instance
 on host loopback and reserves a fresh reverse port on the selected device.
-For a headless run on the project’s **WintodoMobileReview_API36** AVD, start
-that emulator read-only and pass `--test-emulator --serial emulator-<port>`
-instead of the paired Pixel serial. The runner checks both the emulator
-property and AVD name before installing anything.
+Use the physical Pixel by default. If the developer explicitly authorizes an
+emulator **for this test session**, the runner also accepts
+`--test-emulator --serial emulator-<port>` for the read-only
+**WintodoMobileReview_API36** AVD. An unavailable Pixel does not authorize
+starting QEMU; ask first and wait for the developer’s answer.
 Only the instrumentation's copy of Wintodo's HTTP client trusts the temporary
 certificate. No certificate is installed in the device or system trust store.
 The phone enters the synthetic credentials, publishes one existing list and
