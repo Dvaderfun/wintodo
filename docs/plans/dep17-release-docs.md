@@ -1,7 +1,7 @@
 # DEP-17 — Release documentation preparation
 
 Prepared: 2026-11-08. Source baseline: `4fa223d0210bdf744b28ccb1a2eba7c45e9866cb`.
-Status on 2026-11-20: the owner accepted the privacy policy for the Store draft. The complete text was read back from Partner Center. Installation guidance, final-package acceptance and the other release gates remain open.
+Status on 2026-11-20: the privacy policy was approved for the Windows release. Installation guidance, final-package acceptance and the other release gates remain open.
 
 ## Delivered scope
 
