@@ -98,6 +98,20 @@ public sealed partial class SqliteTaskStore
             cancellationToken);
     }
 
+    public Task SetAccountDisplayNameAsync(long accountId, string displayName, CancellationToken cancellationToken = default)
+    {
+        ValidateName(displayName, nameof(displayName));
+        return ExecuteWriteAsync((connection, transaction, _) =>
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "UPDATE accounts SET display_name = @name WHERE id = @id;";
+            command.Parameters.AddWithValue("@name", displayName);
+            command.Parameters.AddWithValue("@id", accountId);
+            if (command.ExecuteNonQuery() != 1) throw new KeyNotFoundException("Account no longer exists.");
+        }, cancellationToken);
+    }
+
     public Task DeleteAccountAsync(
         long accountId,
         CancellationToken cancellationToken = default)

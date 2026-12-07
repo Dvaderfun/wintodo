@@ -37,8 +37,9 @@ public sealed partial class ShellViewModel
         IsSyncBusy = true;
         try
         {
-            string? token = await GetCloudSignInAsync(cfg, ct);
-            if (token is null) return;
+            var signIn = await GetCloudSignInAsync(cfg, ct);
+            if (signIn is null) return;
+            string token = signIn.AccessToken;
             using var api = new CloudAccountClient(cfg.ApiOrigin!);
             string account = _syncAccount?.Username ?? await api.RegisterAsync(token, ct);
             var access = await api.GetStatusAsync(account, token, ct);

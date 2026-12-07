@@ -2,4 +2,5 @@
 <full-backup-content>
     <!-- Task data can transfer; the target phone has never armed or delivered these notifications. -->
     <exclude domain="sharedpref" path="reminder-delivery.xml" />
+    <exclude domain="sharedpref" path="dav-display-labels.xml" />
 </full-backup-content>

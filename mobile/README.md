@@ -29,9 +29,9 @@ server address, username and password). Settings shows whether sync is off,
 an account is waiting for list selection, or [how many lists are connected](docs/android-connected-sync.png).
 For Cloud, sign in with the same account and provider as on your other
 device. If you’re offered a trial, you can choose **Not now**.
-When connecting your server, choose
-which server lists to download. Under **Phone lists to upload**,
-select any local lists you also want on the server; each gets its own new calendar,
+When connecting your server, **Choose task lists** shows server and phone lists
+together. Select the server lists you want to download and any rows marked
+**Only on this phone** that you want to upload. Each phone list gets its own new calendar,
 including its tasks and steps. **Review upload** shows exactly which phone
 lists will go to that account. Tap **Upload and sync** to confirm, or
 **Back to lists** to change your choices. Nothing is selected for upload by default, and

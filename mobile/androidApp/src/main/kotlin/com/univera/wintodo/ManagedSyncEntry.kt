@@ -165,7 +165,8 @@ internal val managedSyncAvailable get() = cloudRegistration != null
         }
         SyncStatusCard(stringResource(title), stringResource(detail,until), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
             val owner = status?.account ?: control.expectedOwner
-            if (owner != null) Text(stringResource(R.string.dav_cloud_owner,owner.takeLast(8),api.config.service.host),
+            if (owner != null) Text(status?.displayName ?: dav.entries.firstOrNull { it.managed && it.username == owner &&
+                it.endpoint == api.config.davEndpoint }?.displayName ?: stringResource(R.string.dav_cloud_name),
                 style = MaterialTheme.typography.labelLarge)
             if (active && connected.isNotEmpty()) Text(pluralStringResource(R.plurals.settings_synced_lists,connected.size,connected.size))
         }

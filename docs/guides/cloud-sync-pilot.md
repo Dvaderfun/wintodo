@@ -92,15 +92,17 @@ password without removing its local task lists. Checking a Windows device
 password only reads the calendar home. The device remains identified as Cloud
 after an interrupted setup or package change. Without a matching service
 registration, sync pauses and the connected card explains how to resume.
-Settings identifies the destination by Cloud account ID and server before
-publishing a private list. Pending edits resume after account, access, principal
+Windows and Android show the name supplied by Microsoft or Google after a
+verified Cloud sign-in. If the service or provider supplies no name, the client
+uses its Wintodo Cloud label. Existing connections need no reset; the next sign-in
+can update the name. The display name never selects or authorizes a calendar. Pending edits resume after account, access, principal
 and calendar home are verified. An offline server is not a reason to
 issue a replacement password. Configured Android DEV builds
 use the same account endpoints; see the [Android registration and test instructions](../../mobile/androidApp/README.md#wintodo-cloud-sync).
 
 After setup, Windows Settings shows the current sync status, Cloud access
-and how many lists are selected. The Cloud account ID and server appear in
-the confirmation when you publish a list or disconnect. When access is active,
+and how many lists are selected. The upload confirmation names the destination
+and identifies the server. Two lists with the same title remain separate. When access is active,
 choose a server list to sync or a local list to review for upload. If Settings shows
 [Cloud sync is paused](../design/windows-cloud-paused.png), your edits stay
 on this PC. Choose **Check Cloud access** and

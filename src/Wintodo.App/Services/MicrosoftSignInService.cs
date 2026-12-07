@@ -23,18 +23,18 @@ internal static class MicrosoftSignInService
     private const int MaxRequestBytes = 16 * 1024;
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
 
-    internal static Task<string> SignInAsync(
+    internal static async Task<string> SignInAsync(
         string clientId,
         string completePageText,
         string failedPageText,
         string pageTitle,
         CancellationToken cancellationToken) =>
-        SignInAsync(clientId, new Uri(Authority + "authorize"), new Uri(Authority + "token"), Scopes,
-            completePageText, failedPageText, pageTitle, cancellationToken);
+        (await RequestTokenAsync(clientId, new Uri(Authority + "authorize"), new Uri(Authority + "token"), Scopes,
+            completePageText, failedPageText, pageTitle, cancellationToken)).AccessToken;
 
     // Cloud uses its own registered public client, broker and delegated API scope.
     // Only the native browser/PKCE and redirect handling are shared with To Do import.
-    internal static async Task<string> SignInAsync(string clientId, Uri authorize, Uri tokenEndpoint, string scope,
+    internal static async Task<TokenResponse> RequestTokenAsync(string clientId, Uri authorize, Uri tokenEndpoint, string scope,
         string completePageText, string failedPageText, string pageTitle, CancellationToken cancellationToken)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -90,7 +90,7 @@ internal static class MicrosoftSignInService
             throw new MicrosoftSignInException(MicrosoftSignInFailure.Failed);
         }
 
-        return accessToken;
+        return tokenResult.Response!;
     }
 
     private static async Task AcceptRedirectAsync(

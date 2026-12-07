@@ -485,6 +485,8 @@ public sealed class CalDavClient
         var result = new CalDavWriteResult
         {
             StatusCode = response.StatusCode,
+            WriteRejection = response.StatusCode == HttpStatusCode.Forbidden
+                ? await ReadWriteRejectionAsync(response, cancellationToken).ConfigureAwait(false) : null,
             IsSuccess = response.IsSuccessStatusCode,
             IsConflict = response.StatusCode == HttpStatusCode.PreconditionFailed,
             ETag = response.Headers.ETag?.Tag,
@@ -505,6 +507,31 @@ public sealed class CalDavClient
         }
 
         return result;
+    }
+
+    private static async Task<CalendarWriteRejection?> ReadWriteRejectionAsync(
+        HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        string? mediaType = response.Content.Headers.ContentType?.MediaType;
+        if (!string.Equals(mediaType, "application/xml", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(mediaType, "text/xml", StringComparison.OrdinalIgnoreCase)) return null;
+        const int limit = 8 * 1024;
+        try
+        {
+            await using Stream stream = await OpenBoundedBodyAsync(response, limit, cancellationToken);
+            using XmlReader reader = XmlReader.Create(stream, new XmlReaderSettings {
+                Async = true, DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = limit,
+            });
+            XElement? root = (await XDocument.LoadAsync(reader, LoadOptions.None, cancellationToken)).Root;
+            if (root?.Name != Dav + "error") return null;
+            if (root.Element(CalDav + "valid-calendar-data") is not null) return CalendarWriteRejection.InvalidData;
+            if (root.Element(CalDav + "no-uid-conflict") is not null) return CalendarWriteRejection.UidConflict;
+        }
+        catch (Exception e) when (e is XmlException or InvalidDataException or IOException or HttpRequestException)
+        {
+            // An unreadable optional diagnostic must not replace the original HTTP refusal.
+        }
+        return null;
     }
 
     private async Task<CalDavDelta?> ReadCollectionListingAsync(

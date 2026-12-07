@@ -110,14 +110,15 @@ function Set-RemoteSuggestion([string]$Uid, [switch]$Completed) {
         -ContentType 'text/calendar; charset=utf-8' -Body $calendar | Out-Null
 }
 
-function Get-SyncToggle([string]$GroupId, [string]$Name, [string]$ExpectedId) {
+function Get-SyncToggle([string]$Name, [string]$ExpectedId) {
+    $groupId = 'Todo.Settings.Sync.Lists'
     Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
     $windowPeer = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
     $viewer = Get-LayoutPeer 'Todo.Settings.ScrollViewer'
     $scroll = $viewer.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern)
     $condition = [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty, $Name)
     # SettingsExpander realizes its rows as the user scrolls. A connected account
-    # can be ready while the lower device group is still outside the viewport.
+    # can be ready while some list rows are still outside the viewport.
     $none = [System.Windows.Automation.ScrollPattern]::NoScroll
     $seen = [Collections.Generic.HashSet[string]]::new()
     foreach ($percent in @($scroll.Current.VerticalScrollPercent) + @(0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100)) {
@@ -228,11 +229,11 @@ Test-UI "Connect and discover VTODO list" {
     winapp ui wait-for 'Todo.Settings.Sync.ListSummary' -w $mainHwnd --value '1 list is set to sync automatically.' -t 5000
     winapp ui wait-for "Todo.Nav.SyncStatus" -w $mainHwnd -p IsOffscreen --value "False" -t 5000
     winapp ui wait-for "Todo.Nav.SyncStatus.Text" -w $mainHwnd --value "Up to date" -t 5000
-    $script:remoteToggle = Get-SyncToggle 'Todo.Settings.Sync.ServerLists' 'Sync server list: Tasks'
+    $script:remoteToggle = Get-SyncToggle 'Sync server list: Tasks'
     winapp ui wait-for $remoteToggle -w $mainHwnd --value "On" -t 3000
-    $script:localToggle = Get-SyncToggle 'Todo.Settings.Sync.DeviceLists' 'Upload device list: Tasks'
+    $script:localToggle = Get-SyncToggle 'Upload device list: Tasks'
     winapp ui wait-for $localToggle -w $mainHwnd --value "Off" -t 3000
-    $script:privateToggle = Get-SyncToggle 'Todo.Settings.Sync.DeviceLists' 'Upload device list: Keep private'
+    $script:privateToggle = Get-SyncToggle 'Upload device list: Keep private'
     winapp ui wait-for $privateToggle -w $mainHwnd --value "Off" -t 3000
     $serverUid = $remoteToggle.Substring('Todo.Settings.Sync.List.'.Length)
     winapp ui wait-for 'Todo.Nav.DefaultList' -w $mainHwnd -p Name --value 'Tasks (on this device)' --contains -t 3000
@@ -305,7 +306,7 @@ Test-UI "Long account keeps both Sync actions stacked and visible at 640 DIPs" {
 Test-UI "Long account keeps both Sync actions side by side and visible at 1160 DIPs" { Assert-SyncLayout 1160 }
 
 Test-UI "Per-list sync toggle changes" {
-    $remoteToggle = Get-SyncToggle 'Todo.Settings.Sync.ServerLists' 'Sync server list: Tasks' $remoteToggle
+    $remoteToggle = Get-SyncToggle 'Sync server list: Tasks' $remoteToggle
     winapp ui invoke $remoteToggle -w $mainHwnd
     winapp ui wait-for $remoteToggle -w $mainHwnd --value "Off" -t 5000
     winapp ui wait-for 'Todo.Settings.Sync.ListSummary' -w $mainHwnd --value 'Choose a list below to start syncing.' -t 5000
@@ -315,7 +316,7 @@ Test-UI "Per-list sync toggle changes" {
     winapp ui wait-for $remoteToggle -w $mainHwnd -p IsEnabled --value "True" -t 10000
 }
 Test-UI 'Canceling upload keeps both lists and their tasks private' {
-    $localToggle = Get-SyncToggle 'Todo.Settings.Sync.DeviceLists' 'Upload device list: Tasks' $localToggle
+    $localToggle = Get-SyncToggle 'Upload device list: Tasks' $localToggle
     winapp ui invoke $localToggle -w $mainHwnd
     winapp ui wait-for 'Todo.Dialog.PublishList.Cancel' -w $mainHwnd -t 5000
     Take-Screenshot '02b-publish-consent.png'
@@ -324,11 +325,27 @@ Test-UI 'Canceling upload keeps both lists and their tasks private' {
     $state = Get-FixtureState
     if ($state.created -ne 0 -or @($state.resources).Count -ne 0) { throw 'Cancel created a calendar or uploaded a task.' }
 }
-Test-UI 'Confirming uploads just the chosen list into its own calendar' {
-    $localToggle = Get-SyncToggle 'Todo.Settings.Sync.DeviceLists' 'Upload device list: Tasks' $localToggle
-    winapp ui invoke $localToggle -w $mainHwnd
-    winapp ui wait-for 'Todo.Dialog.PublishList.Upload' -w $mainHwnd -t 5000
-    winapp ui invoke 'Todo.Dialog.PublishList.Upload' -w $mainHwnd
+Test-UI 'A same-named local list can be reviewed and queued during a server list read' {
+    $localToggle = Get-SyncToggle 'Upload device list: Tasks' $localToggle
+    $localUid = $localToggle.Substring('Todo.Settings.Sync.List.'.Length)
+    $remoteUid = $remoteToggle.Substring('Todo.Settings.Sync.List.'.Length)
+    if ($localUid -eq $remoteUid) { throw 'Same-named lists must have independent switches.' }
+    winapp ui wait-for 'Todo.Settings.Sync.Now' -w $mainHwnd -p IsEnabled --value 'True' -t 10000
+    $holdRead = Join-Path $ArtifactDirectory 'hold-tasks-read'
+    [IO.File]::WriteAllText($holdRead, 'hold')
+    try {
+        winapp ui invoke 'Todo.Settings.Sync.Now' -w $mainHwnd
+        winapp ui wait-for "Todo.Settings.Sync.Progress.$remoteUid" -w $mainHwnd -t 5000
+        winapp ui wait-for $localToggle -w $mainHwnd -p IsEnabled --value 'True' -t 3000
+        winapp ui invoke $localToggle -w $mainHwnd
+        winapp ui wait-for 'Todo.Dialog.PublishList.Upload' -w $mainHwnd -t 5000
+        winapp ui invoke 'Todo.Dialog.PublishList.Upload' -w $mainHwnd
+        winapp ui wait-for "Todo.Settings.Sync.Activity.$localUid" -w $mainHwnd --value 'Waiting to sync…' -t 3000
+        winapp ui wait-for "Todo.Settings.Sync.Progress.$localUid" -w $mainHwnd --gone -t 3000
+        winapp ui wait-for "Todo.Settings.Sync.Progress.$remoteUid" -w $mainHwnd -t 3000
+    } finally {
+        [IO.File]::Delete($holdRead)
+    }
     $deadline = [DateTime]::UtcNow.AddSeconds(12)
     do {
         $state = Get-FixtureState
@@ -340,11 +357,13 @@ Test-UI 'Confirming uploads just the chosen list into its own calendar' {
         $resources[0].calendar -notmatch '(?m)^SUMMARY:Chosen local task\r?$') {
         throw 'Expected just the selected task in a newly created calendar.'
     }
-    $privateToggle = Get-SyncToggle 'Todo.Settings.Sync.DeviceLists' 'Upload device list: Keep private' $privateToggle
+    $privateToggle = Get-SyncToggle 'Upload device list: Keep private' $privateToggle
     winapp ui wait-for $privateToggle -w $mainHwnd --value 'Off' -t 3000
-    $localToggle = Get-SyncToggle 'Todo.Settings.Sync.ServerLists' 'Sync server list: Tasks' $localToggle
+    $localToggle = Get-SyncToggle 'Sync server list: Tasks' $localToggle
     winapp ui wait-for $localToggle -w $mainHwnd --value 'On' -t 5000
     winapp ui wait-for 'Todo.Settings.Sync.ListSummary' -w $mainHwnd --value '2 lists are set to sync automatically.' -t 5000
+    winapp ui wait-for 'Todo.Settings.Sync.Now' -w $mainHwnd -p IsEnabled --value 'True' -t 10000
+    winapp ui wait-for "Todo.Settings.Sync.Progress.$localUid" -w $mainHwnd --gone -t 3000
 }
 Test-UI "Manual Sync now succeeds" {
     Set-RemoteSuggestion 'suggestion-original'

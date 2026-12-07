@@ -38,13 +38,27 @@
             <Setter Property="HorizontalContentAlignment" Value="Center" />
         </Style>
         <DataTemplate x:Key="SyncListTemplate" x:DataType="viewModels:SyncListOptionViewModel">
-            <settings:SettingsCard
-                Header="{x:Bind DisplayName, Mode=OneTime}"
-                Description="{x:Bind CountDescription, Mode=OneTime}">
+            <settings:SettingsCard Header="{x:Bind DisplayName, Mode=OneWay}">
+                <settings:SettingsCard.Description>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{x:Bind RowDescription, Mode=OneWay}" TextWrapping="Wrap" />
+                        <TextBlock
+                            AutomationProperties.AutomationId="{x:Bind ActivityAutomationId, Mode=OneTime}"
+                            Text="{x:Bind ActivityText, Mode=OneWay}"
+                            TextWrapping="Wrap"
+                            Visibility="{x:Bind local:SettingsView.TextToVisibility(ActivityText), Mode=OneWay}" />
+                        <ProgressBar
+                            AutomationProperties.AutomationId="{x:Bind ProgressAutomationId, Mode=OneTime}"
+                            AutomationProperties.Name="{x:Bind ActivityText, Mode=OneWay}"
+                            IsIndeterminate="{x:Bind ShowProgress, Mode=OneWay}"
+                            Visibility="{x:Bind local:SettingsView.BoolToVisibility(ShowProgress), Mode=OneWay}" />
+                    </StackPanel>
+                </settings:SettingsCard.Description>
                 <ToggleSwitch
                     x:Uid="SettingsSyncListToggle"
                     AutomationProperties.AutomationId="{x:Bind AutomationId, Mode=OneTime}"
-                    AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneTime}"
+                    AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}"
+                    AutomationProperties.HelpText="{x:Bind RowDescription, Mode=OneWay}"
                     IsEnabled="{x:Bind IsAvailable, Mode=OneWay}"
                     IsOn="{x:Bind IsEnabled, Mode=TwoWay}" />
             </settings:SettingsCard>
@@ -392,23 +406,12 @@
                         <settings:SettingsExpander
                             x:Uid="SettingsSyncListsCard"
                             IsExpanded="True"
-                            AutomationProperties.AutomationId="Todo.Settings.Sync.ServerLists"
+                            AutomationProperties.AutomationId="Todo.Settings.Sync.Lists"
                             ItemTemplate="{StaticResource SyncListTemplate}"
-                            ItemsSource="{x:Bind ViewModel.ServerSyncLists, Mode=OneWay}"
+                            ItemsSource="{x:Bind ViewModel.SyncLists, Mode=OneWay}"
                             Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.IsSyncConnected), Mode=OneWay}">
                             <settings:SettingsExpander.HeaderIcon>
                                 <FontIcon Glyph="&#xE895;" />
-                            </settings:SettingsExpander.HeaderIcon>
-                        </settings:SettingsExpander>
-                        <settings:SettingsExpander
-                            x:Uid="SettingsSyncDeviceLists"
-                            AutomationProperties.AutomationId="Todo.Settings.Sync.DeviceLists"
-                            IsExpanded="True"
-                            ItemTemplate="{StaticResource SyncListTemplate}"
-                            ItemsSource="{x:Bind ViewModel.DeviceSyncLists, Mode=OneWay}"
-                            Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.IsSyncConnected), Mode=OneWay}">
-                            <settings:SettingsExpander.HeaderIcon>
-                                <FontIcon Glyph="&#xE8B7;" />
                             </settings:SettingsExpander.HeaderIcon>
                         </settings:SettingsExpander>
                     </StackPanel>

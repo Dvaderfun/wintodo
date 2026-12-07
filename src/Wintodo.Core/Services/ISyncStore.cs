@@ -55,6 +55,9 @@ public interface ISyncStore
         Account account,
         CancellationToken cancellationToken = default);
 
+    Task SetAccountDisplayNameAsync(long accountId, string displayName,
+        CancellationToken cancellationToken = default);
+
     Task DeleteAccountAsync(
         long accountId,
         CancellationToken cancellationToken = default);

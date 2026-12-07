@@ -16,7 +16,7 @@ public sealed class CloudSignInFixture : IDisposable
 {
     const string Client = "wintodo-ui-test", Scope = "wintodo-ui-test/CloudSync.Access";
     const string Account = "acc_0123456789abcdef0123456789abcdef", Access = "guest-fixture-only";
-    readonly string code = Guid.NewGuid().ToString("N");
+    string code;
     readonly X509Certificate2 certificate;
     readonly TcpListener broker = new TcpListener(IPAddress.Loopback, 41873), api = new TcpListener(IPAddress.Loopback, 41874);
     readonly CancellationTokenSource lifetime = new CancellationTokenSource();
@@ -92,20 +92,20 @@ public sealed class CloudSignInFixture : IDisposable
                 Reply(stream,"200 OK","{\"fixture\":\"return to the app to cancel this sign-in\"}"); return;
             }
             if (state==heldState || Field(q,"code_challenge")==heldChallenge) { LastFailure="retried stale authorization"; Reply(stream,"400 Bad Request","{}"); return; }
-            redirect=uri; challenge=Field(q,"code_challenge"); Interlocked.Increment(ref Authorizations);
+            code=Guid.NewGuid().ToString("N"); redirect=uri; challenge=Field(q,"code_challenge"); Interlocked.Increment(ref Authorizations);
             Reply(stream,"302 Found","", "Location: " + target.AbsoluteUri + "?code="+code+"&state="+Uri.EscapeDataString(state)+"\r\n"); return;
         }
         if (isBroker && method=="POST" && url.AbsolutePath=="/token") {
             var p=Form(body); string verifier=Field(p,"code_verifier");
             string digest=Convert.ToBase64String(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))).TrimEnd('=').Replace('+','-').Replace('/','_');
-            if (redirect==null || VerifiedExchanges!=0 || Field(p,"grant_type")!="authorization_code" || Field(p,"client_id")!=Client ||
+            if (redirect==null || code==null || Field(p,"grant_type")!="authorization_code" || Field(p,"client_id")!=Client ||
                 Field(p,"redirect_uri")!=redirect || Field(p,"code")!=code || verifier.Length<43 || digest!=challenge) {
                 LastFailure="token parameters or PKCE"; Reply(stream,"400 Bad Request","{\"error\":\"invalid_grant\"}"); return;
             }
-            Interlocked.Increment(ref VerifiedExchanges);
-            Reply(stream,"200 OK","{\"access_token\":\""+Access+"\",\"token_type\":\"Bearer\",\"expires_in\":300}"); return;
+            code=null; Interlocked.Increment(ref VerifiedExchanges);
+            Reply(stream,"200 OK","{\"access_token\":\""+Access+"\",\"token_type\":\"Bearer\",\"expires_in\":300,\"display_name\":\"Jamie Example\"}"); return;
         }
-        if (!isBroker && Field(headers,"Authorization")=="Bearer "+Access && VerifiedExchanges==1) {
+        if (!isBroker && Field(headers,"Authorization")=="Bearer "+Access && VerifiedExchanges>0) {
             if (method=="POST" && url.AbsolutePath=="/v1/account") { Interlocked.Increment(ref Registrations); Reply(stream,"200 OK","{\"account_id\":\""+Account+"\"}"); return; }
             if (method=="GET" && url.AbsolutePath=="/v1/account/status") { Interlocked.Increment(ref StatusReads); Reply(stream,"200 OK","{\"account_id\":\""+Account+"\",\"state\":\"trial_available\"}"); return; }
             if (url.AbsolutePath=="/v1/account/trial") Interlocked.Increment(ref TrialStarts);

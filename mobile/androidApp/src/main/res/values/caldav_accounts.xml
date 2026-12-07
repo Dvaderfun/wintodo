@@ -1,6 +1,5 @@
 <resources>
     <string name="dav_cloud_name">Wintodo Cloud Sync</string>
-    <string name="dav_cloud_owner">Cloud account …%1$s on %2$s</string>
     <string name="dav_account_destination">%1$s on %2$s</string>
     <string name="dav_cloud_check">Sign in to Wintodo Cloud Sync to check access or reconnect this device. Your tasks are still on this phone.</string>
     <string name="dav_cloud_registration_unavailable">Cloud sync is paused. Open a version of Wintodo configured for this Cloud service to resume. Your tasks stay on this phone.</string>
@@ -20,10 +19,10 @@
     <string name="dav_password">Password or app password</string>
     <string name="dav_find">Find task lists</string>
     <string name="dav_choose_lists">Choose task lists</string>
-    <string name="dav_choose_hint">Connected lists update in both places. Lists you leave on this phone stay private.</string>
-    <string name="dav_download_lists">Server lists to show on this phone</string>
-    <string name="dav_publish_lists">Phone lists to upload</string>
-    <string name="dav_publish_hint">Optional · Each phone list you select will be added to %1$s as a separate list, even if the names match.</string>
+    <string name="dav_choose_hint">Choose lists to sync. You’ll review any phone lists before they are uploaded as separate calendars, even if names match.</string>
+    <string name="dav_only_on_phone">Only on this phone</string>
+    <string name="dav_publishing_list">Creating server list…</string>
+    <string name="dav_syncing_list">Syncing…</string>
     <string name="dav_review_upload">Review upload</string>
     <string name="dav_upload_title">Upload these phone lists?</string>
     <string name="dav_upload_detail">Their tasks, steps and future edits will sync with %1$s. If you include Tasks, new tasks saved there will sync too.</string>
@@ -37,7 +36,7 @@
     <string name="dav_publication_collision">The server already has a calendar at the reserved address, but Wintodo couldn’t verify that it created it. Your phone list hasn’t been uploaded. Check the server calendar before continuing.</string>
     <string name="dav_use_new_address">Use a new calendar address instead</string>
     <string name="dav_publication_reset">The old server calendar was left alone. Select the phone list again to publish it at a new address.</string>
-    <string name="dav_already_linked">Already connected</string>
+    <string name="dav_already_linked">Already syncing · Remains connected</string>
     <string name="dav_confirm">Connect and sync</string>
     <string name="dav_manage_hint">Connected lists sync on open, after edits and when Android allows background sync. You can edit them offline.</string>
     <string name="dav_no_links">No lists connected yet</string>

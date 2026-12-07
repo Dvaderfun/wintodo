@@ -27,6 +27,37 @@ private fun textValue(value: String): String = buildString {
 private fun escaped(v: String) = v.replace("\\","\\\\").replace("\r\n","\n").replace('\r','\n')
     .replace("\n","\\n").replace(",","\\,").replace(";","\\;")
 
+// As in the desktop iCalendar writer, encode only a marked SUMMARY or DESCRIPTION.
+// The current visible text is authoritative, including after a third-party edit.
+private const val controlParameter = "X-WINTODO-CONTROLS"
+private const val controlEscape = '\u241b'
+private fun forbiddenText(c: Char) = c < ' ' && c !in "\r\n\t" || c == '\u007f' || c == '\ufffe' || c == '\uffff'
+private fun controlField(key: String) = key == "SUMMARY" || key == "DESCRIPTION"
+private fun encodeControls(text: String) = buildString {
+    for (c in text) when {
+        forbiddenText(c) -> { append(controlEscape); append(c.code.toString(16).uppercase().padStart(4,'0')) }
+        c == controlEscape -> { append(c); append(c) }
+        else -> append(c)
+    }
+}
+private fun CalendarLine.decodedText(): String {
+    val text = textValue(value)
+    if (!controlField(name) || controlEscape !in text || parameter(controlParameter) != "1") return text
+    return buildString {
+        var i = 0
+        while (i < text.length) {
+            val c = text[i++]
+            if (c == controlEscape && text.getOrNull(i) == controlEscape) { append(c); i++; continue }
+            if (c == controlEscape && i + 4 <= text.length) {
+                val hex = text.substring(i,i+4)
+                val code = hex.takeIf { h -> h.all { it in "0123456789abcdefABCDEF" } }?.toInt(16)?.toChar()
+                if (code != null && forbiddenText(code)) { append(code); i += 4; continue }
+            }
+            append(c)
+        }
+    }
+}
+
 // RFC 5545 folds octets, not UTF-16 units. Never split a Unicode scalar.
 private fun fold(line: String) = buildString {
     var octets = 0
@@ -61,7 +92,7 @@ internal class Properties(val lines: List<CalendarLine>) {
         return hits.firstOrNull()
     }
     fun get(key: String) = line(key)?.value
-    fun text(key: String) = get(key)?.let(::textValue)
+    fun text(key: String) = line(key)?.decodedText()
     fun raw() = lines.joinToString("") { it.raw }
 }
 
@@ -277,8 +308,17 @@ internal class CalendarWriter(private val template: Properties) {
     fun replaceAlarm(block: String?) { alarm = block }
     fun set(key: String, value: String?, defaultHead: String = key, text: Boolean = false) {
         val old = template.line(key)
-        if ((if (text) old?.value?.let(::textValue) else old?.value) == value) return
-        edits[key] = value?.let { fold((old?.head ?: defaultHead) + ":" + if (text) escaped(it) else it) + crlf }
+        val controls = text && controlField(key)
+        if ((if (text) old?.decodedText() else old?.value) == value &&
+            !(controls && old?.value?.any(::forbiddenText) == true)) return
+        edits[key] = value?.let { v ->
+            var head = old?.head ?: defaultHead
+            val marked = controls && old?.parameter(controlParameter) == "1"
+            val needsEncoding = controls && v.any(::forbiddenText)
+            if (needsEncoding && !marked) head += ";$controlParameter=1"
+            val wire = if (marked || needsEncoding) encodeControls(v) else v
+            fold(head + ":" + if (text) escaped(wire) else wire) + crlf
+        }
     }
     fun render(): String {
         val out = mutableListOf<String>()

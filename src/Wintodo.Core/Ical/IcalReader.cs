@@ -215,10 +215,10 @@ public sealed class IcalReader
                 task.Uid = UnescapeText(property.Value).Trim();
                 break;
             case "SUMMARY":
-                task.Summary = UnescapeText(property.Value);
+                task.Summary = IcalControlText.Read(property.Value, property.GetParameter(IcalControlText.Parameter));
                 break;
             case "DESCRIPTION":
-                task.Description = UnescapeText(property.Value);
+                task.Description = IcalControlText.Read(property.Value, property.GetParameter(IcalControlText.Parameter));
                 break;
             case "STATUS":
                 task.Status = ParseStatus(property.Value, line);
@@ -357,7 +357,7 @@ public sealed class IcalReader
                 alarm.HasTrigger = true;
                 break;
             case "DESCRIPTION":
-                alarm.Alarm.Description = UnescapeText(property.Value);
+                alarm.Alarm.Description = IcalControlText.Read(property.Value, property.GetParameter(IcalControlText.Parameter));
                 break;
             default:
                 alarm.Unknown.Add(line.Raw);

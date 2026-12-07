@@ -2,8 +2,10 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="reminder-delivery.xml" />
+        <exclude domain="sharedpref" path="dav-display-labels.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="reminder-delivery.xml" />
+        <exclude domain="sharedpref" path="dav-display-labels.xml" />
     </device-transfer>
 </data-extraction-rules>

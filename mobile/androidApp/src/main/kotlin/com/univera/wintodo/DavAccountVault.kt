@@ -25,11 +25,14 @@ import kotlinx.coroutines.sync.Mutex
 internal val davAccountChanges = Mutex()
 
 // Do not generate a data-class toString containing the password.
-internal class DavLogin(val endpoint: String, val username: String, val password: String, val managedDevice: String? = null) {
+internal class DavLogin(val endpoint: String, val username: String, val password: String, val managedDevice: String? = null, val displayName: String? = null) {
     val id: String = MessageDigest.getInstance("SHA-256")
         .digest((endpoint + "\u0000" + username).toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
     val host: String get() = URI(endpoint).authority
     fun canSyncWith(registeredDavEndpoint: String?) = managedDevice == null || endpoint == registeredDavEndpoint
+
+    fun withDisplayName(name: String?) = DavLogin(endpoint, username, password, managedDevice,
+        if (managedDevice == null) null else cloudPresentationName(name))
 
     companion object {
         fun fromInput(server: String, user: String, password: String, device: String? = null): DavLogin {
@@ -50,6 +53,8 @@ internal class DavLogin(val endpoint: String, val username: String, val password
 
 /** Android Keystore holds the non-exportable key; only authenticated ciphertext goes in noBackupFilesDir. */
 internal class DavAccountVault(context: Context) {
+    // Cosmetic labels stay on this installation; legacy clients can still read the unchanged credential vault.
+    private val labels = context.getSharedPreferences("dav-display-labels", Context.MODE_PRIVATE)
     private val file = AtomicFile(File(context.noBackupFilesDir, "dav-accounts.v1"))
     private fun key(create: Boolean): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -75,13 +80,21 @@ internal class DavAccountVault(context: Context) {
             if (input.channel.size() !in 30L..(1024L * 1024)) throw IOException("Invalid account file")
             input.readBytes()
         }
-        return DavVaultFormat.decode(bytes, key(create = false))
+        return DavVaultFormat.decode(bytes, key(create = false)).map { login ->
+            if (login.managedDevice == null) login else login.withDisplayName(labels.getString(login.id, null))
+        }
     }
     fun write(accounts: List<DavLogin>) {
         val bytes = DavVaultFormat.encode(accounts, key(create = true))
         val out = file.startWrite()
         try { out.write(bytes); file.finishWrite(out) }
         catch (e: Exception) { file.failWrite(out); throw e }
+        // A cosmetic write is independent of the successfully committed device credential.
+        labels.edit().apply {
+            clear()
+            for (login in accounts) if (login.managedDevice != null && login.displayName != null)
+                putString(login.id, login.displayName)
+        }.apply()
     }
 }
 

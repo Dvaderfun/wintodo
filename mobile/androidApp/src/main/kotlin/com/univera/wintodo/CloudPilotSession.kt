@@ -17,9 +17,10 @@ internal class CloudPilotSession(private val api: CloudPilotApi,
 
     suspend fun signIn(flow: CloudSignIn, callback: URI, expectedOwner: String? = null): CloudStatus {
         bearer = null; status = null
-        val token = api.exchange(flow,callback)
+        val reply = api.exchange(flow,callback)
+        val token = reply.access
         val owner = expectedOwner ?: api.register(token)
-        return try { api.status(token,owner) }
+        return try { api.status(token,owner).copy(displayName = reply.displayName) }
         catch (e: CloudHttpError) {
             if (expectedOwner != null && e.status == 404) throw CloudAccountMismatch()
             throw e
@@ -28,19 +29,24 @@ internal class CloudPilotSession(private val api: CloudPilotApi,
     suspend fun startTrial(): CloudStatus {
         val prior = checkNotNull(status)
         check(prior.access == CloudAccess.TRIAL_AVAILABLE)
-        return api.status(checkNotNull(bearer),prior.account,startTrial = true).also { status = it }
+        return api.status(checkNotNull(bearer),prior.account,startTrial = true).copy(displayName = prior.displayName).also { status = it }
     }
     suspend fun credential(replace: Boolean = false): DavLogin = deviceGrants.withLock { acquire(replace) }
     private suspend fun acquire(replace: Boolean): DavLogin {
         val token = checkNotNull(bearer); val owner = checkNotNull(status)
         check(owner.access == CloudAccess.PAID_ACTIVE || owner.access == CloudAccess.TRIAL_ACTIVE)
         val previous = saved(api.config.davEndpoint,owner.account)
-        if (previous != null && !replace) return previous
+        val name = owner.displayName ?: previous?.displayName
+        if (previous != null && !replace) {
+            if (previous.displayName == name) return previous
+            // Refresh presentation only after signIn verified the account ID.
+            return previous.withDisplayName(name).also { store(it) }
+        }
         // Once the server mints a password it cannot display it again. Cancellation or activity
         // recreation must not drop it between the successful response and the secure vault.
         return withContext(NonCancellable) {
             val device = api.issue(token,owner.account)
-            val login = DavLogin.fromInput(api.config.davEndpoint,owner.account,device.password,device.id)
+            val login = DavLogin.fromInput(api.config.davEndpoint,owner.account,device.password,device.id).withDisplayName(name)
             try { store(login) }
             catch (e: Exception) {
                 runCatching { api.revoke(token,device.id) }

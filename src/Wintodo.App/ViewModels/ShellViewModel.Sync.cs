@@ -82,17 +82,12 @@ public sealed partial class ShellViewModel
     [ObservableProperty]
     public partial string SyncErrorMessage { get; set; } = string.Empty;
 
-    [ObservableProperty]
-    public partial IList<object> ServerSyncLists { get; set; } = [];
-
-    [ObservableProperty]
-    public partial IList<object> DeviceSyncLists { get; set; } = [];
-
     private void InitializeSync(CalDavSyncService syncService)
     {
         _syncService = syncService;
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
         _syncService.StatusChanged += OnSyncStatusChanged;
+        _syncService.ActiveListChanged += OnActiveSyncListChanged;
         SetSyncStatus(SyncRunStatus.Idle);
     }
 
@@ -101,8 +96,8 @@ public sealed partial class ShellViewModel
         IReadOnlyList<Account> accounts = await _taskStore.GetAccountsAsync(cancellationToken);
         _syncAccount = accounts.FirstOrDefault();
         IsSyncConnected = _syncAccount is not null;
-        SyncAccountDisplayName = _syncAccount?.DisplayName ?? string.Empty;
         await RestoreCloudAccessAsync(cancellationToken);
+        if (!IsManagedCloud) SyncAccountDisplayName = _syncAccount?.DisplayName ?? string.Empty;
         bool hasPendingMoves = await _taskStore.HasPendingTaskMovesAsync(cancellationToken);
         if (hasPendingMoves && _syncAccount is null)
         {
@@ -113,32 +108,6 @@ public sealed partial class ShellViewModel
             SetSyncStatus(hasPendingMoves ? SyncRunStatus.AttentionRequired
                 : _syncAccount?.LastSync is null ? SyncRunStatus.Idle : SyncRunStatus.Success);
         }
-    }
-
-    private void LoadSyncListOptions(IReadOnlyList<TodoList> lists)
-    {
-        var server = new List<object>();
-        var device = new List<object>();
-        int enabledListCount = 0;
-        foreach (TodoList list in lists.Where(list => !list.IsDeleted))
-        {
-            bool onServer = list.AccountId is not null && list.RemoteUrl is not null;
-            string count = string.Format(DisplayCulture.Current, _resources.GetString("Sync_OpenTaskCount"),
-                list.IncompleteTaskCount);
-            string label = string.Format(DisplayCulture.Current, _resources.GetString(
-                onServer ? "Sync_ServerListLabel" : "Sync_DeviceListLabel"), list.DisplayName);
-            (onServer ? server : device).Add(new SyncListOptionViewModel(list, count, label, !_cloudCheckRequired, SetListSyncEnabledAsync));
-            if (onServer && list.IsSyncEnabled) enabledListCount++;
-        }
-        ServerSyncLists = server;
-        DeviceSyncLists = device;
-        if (_enabledListCount != enabledListCount)
-        {
-            _enabledListCount = enabledListCount;
-            OnPropertyChanged(nameof(SyncListSummary));
-        }
-        if (_lastSyncStatus is SyncRunStatus.Success or SyncRunStatus.Idle)
-            SetSyncStatus(_lastSyncStatus);
     }
 
     [RelayCommand(CanExecute = nameof(CanConnectCalDav))]
@@ -255,6 +224,7 @@ public sealed partial class ShellViewModel
         _cloudLifetime.Cancel();
         _cloudLifetime.Dispose();
         _syncService.StatusChanged -= OnSyncStatusChanged;
+        _syncService.ActiveListChanged -= OnActiveSyncListChanged;
         _taskStore.StoreChanged -= OnUndoStoreChanged;
         TaskList.DisposeUndo();
     }
@@ -284,72 +254,6 @@ public sealed partial class ShellViewModel
         }
     }
 
-    private async Task SetListSyncEnabledAsync(
-        SyncListOptionViewModel option,
-        bool isEnabled)
-    {
-        if (_syncAccount is null || IsSyncBusy)
-        {
-            option.SetWithoutCallback(!isEnabled);
-            return;
-        }
-
-        IsSyncBusy = true;
-        bool choiceSaved = false;
-        try
-        {
-            if (isEnabled && IsManagedCloud && CloudWritesPaused()) { option.SetWithoutCallback(false); return; }
-            if (isEnabled && option.List.RemoteUrl is null)
-            {
-                string message = string.Format(DisplayCulture.Current, _resources.GetString("Sync_PublishMessage"),
-                    option.DisplayName, IsManagedCloud ? _syncAccount.Username : _syncAccount.DisplayName, new Uri(_syncAccount.ServerUrl).Authority,
-                    option.CountDescription);
-                if (PublishListRequested is null || !await PublishListRequested.Invoke(message))
-                {
-                    option.SetWithoutCallback(false);
-                    return;
-                }
-                // Access can expire while the user reviews the destination.
-                if (IsManagedCloud && CloudWritesPaused()) { option.SetWithoutCallback(false); return; }
-            }
-            await _syncService.SetListSyncEnabledAsync(
-                _syncAccount,
-                option.List,
-                isEnabled);
-            choiceSaved = true;
-            await RefreshNavigationAsync();
-            if (isEnabled)
-            {
-                await ExecuteSyncAndRefreshAsync(promptConflicts: true, CancellationToken.None);
-            }
-        }
-        catch (PendingTaskMoveException) when (!choiceSaved)
-        {
-            option.SetWithoutCallback(!isEnabled);
-            ShowPendingTaskMoveGuidance();
-        }
-        catch (Exception exception)
-        {
-            // This command has no caller cancellation token. A transport timeout can
-            // arrive as OperationCanceledException and must also restore the toggle.
-            Trace.WriteLine($"WINTODO_SYNC_LIST_EXCEPTION={DiagnosticException.Describe(exception)}");
-            if (!choiceSaved) option.SetWithoutCallback(!isEnabled);
-            else
-            {
-                // Discovery and first sync can fail after the choice is durable. Never
-                // present an enabled upload as private because the refresh failed.
-                try { LoadSyncListOptions(await _taskStore.GetListsAsync()); }
-                catch (Exception readError) { Trace.WriteLine($"WINTODO_SYNC_LIST_RELOAD={DiagnosticException.Describe(readError)}"); }
-            }
-            SetSyncStatus(SyncRunStatus.Error);
-            SyncErrorMessage = choiceSaved ? _resources.GetString("Sync_ListChoiceSavedRetry") : FriendlySyncError(exception);
-        }
-        finally
-        {
-            IsSyncBusy = false;
-        }
-    }
-
     private async Task ExecuteSyncAndRefreshAsync(
         bool promptConflicts,
         CancellationToken cancellationToken)
@@ -366,10 +270,12 @@ public sealed partial class ShellViewModel
             IsSyncErrorOpen = true;
         }
         else if (result.ServerStatusCode is { } code)
-            SyncErrorMessage = FriendlySyncError(new CalDavProtocolException(string.Empty, code));
+            SyncErrorMessage = FriendlySyncError(new CalDavProtocolException(string.Empty, code) { WriteRejection = result.WriteRejection });
         TaskList.RefreshOpenSuggestions();
         if (promptConflicts && result.Conflicts.Count > 0)
         {
+            // A choice reviewed during this transfer already has the only available ContentDialog.
+            if (_uploadReview is { } review) await review.Task.WaitAsync(cancellationToken);
             SyncConflictsRequested?.Invoke(result.Conflicts);
         }
     }
@@ -439,6 +345,8 @@ public sealed partial class ShellViewModel
         return _resources.GetString(exception switch
         {
             CalDavProtocolException { StatusCode: HttpStatusCode.Unauthorized } => "Sync_CheckCredentials",
+            CalDavProtocolException { WriteRejection: CalendarWriteRejection.InvalidData } => "Sync_ServerRejectedTask",
+            CalDavProtocolException { WriteRejection: CalendarWriteRejection.UidConflict } => "Sync_ServerConflictingTask",
             CalDavProtocolException { StatusCode: HttpStatusCode.Forbidden } => "Sync_CheckPermission",
             CalDavProtocolException { StatusCode: HttpStatusCode.InsufficientStorage } when IsManagedCloud => "Sync_CloudCapacity",
             CalDavProtocolException { StatusCode: HttpStatusCode.InsufficientStorage } => "Sync_CheckCapacity",

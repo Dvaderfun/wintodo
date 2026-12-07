@@ -14,6 +14,7 @@ public sealed partial class CalDavSyncService : IDisposable
     private readonly IcalReader _reader;
     private readonly IcalWriter _writer;
     private readonly SemaphoreSlim _syncGate = new(1, 1);
+    private long? _activeListId;
     private int _disposed;
 
     public CalDavSyncService(
@@ -35,6 +36,17 @@ public sealed partial class CalDavSyncService : IDisposable
     }
 
     public event EventHandler<SyncStatusChangedEventArgs>? StatusChanged;
+
+    // Local database identity only. The transfer gate serializes these transitions;
+    // a list is active only while its actual pull or push is being processed.
+    public event Action<long?>? ActiveListChanged;
+
+    private void SetActiveList(long? id)
+    {
+        if (_activeListId == id) return;
+        _activeListId = id;
+        ActiveListChanged?.Invoke(id);
+    }
 
     public Task<Account> ConnectAsync(
         string displayName,
@@ -211,11 +223,12 @@ public sealed partial class CalDavSyncService : IDisposable
                 aggregate.PushedCount += result.PushedCount;
                 aggregate.Conflicts.AddRange(result.Conflicts);
                 aggregate.IncompatibleCalendars.UnionWith(result.IncompatibleCalendars);
-                if (result.Status != SyncRunStatus.Success)
+                if (result.Status > aggregate.Status)
                 {
                     aggregate.Status = result.Status;
-                    aggregate.ErrorMessage ??= result.ErrorMessage;
-                    aggregate.ServerStatusCode ??= result.ServerStatusCode;
+                    aggregate.ErrorMessage = result.ErrorMessage;
+                    aggregate.ServerStatusCode = result.ServerStatusCode;
+                    aggregate.WriteRejection = result.WriteRejection;
                 }
             }
 
@@ -352,6 +365,7 @@ public sealed partial class CalDavSyncService : IDisposable
         Account account,
         CancellationToken cancellationToken)
     {
+        var result = new SyncRunResult { Status = SyncRunStatus.Success };
         try
         {
             string? secret = await _credentialStore.GetSecretAsync(account.CredentialKey,
@@ -366,7 +380,6 @@ public sealed partial class CalDavSyncService : IDisposable
                 account.Id,
                 includeDeleted: true,
                 cancellationToken).ConfigureAwait(false);
-            var result = new SyncRunResult { Status = SyncRunStatus.Success };
             var conflictedUids = new HashSet<string>(StringComparer.Ordinal);
             var accountListIds = lists.Select(value => value.Id).ToHashSet();
             var blockedListIds = new HashSet<long>();
@@ -374,6 +387,7 @@ public sealed partial class CalDavSyncService : IDisposable
                 .ConfigureAwait(false);
             foreach (TodoList list in lists.Where(value => !value.IsDeleted && value.RemoteUrl is not null))
             {
+                SetActiveList(list.Id);
                 await PullListAsync(
                     account,
                     secret,
@@ -385,6 +399,7 @@ public sealed partial class CalDavSyncService : IDisposable
                     cancellationToken).ConfigureAwait(false);
             }
 
+            SetActiveList(null);
             await PushChangesAsync(
                 account,
                 secret,
@@ -392,6 +407,7 @@ public sealed partial class CalDavSyncService : IDisposable
                 result,
                 conflictedUids,
                 cancellationToken).ConfigureAwait(false);
+            SetActiveList(null);
             foreach (SyncConflict conflict in result.Conflicts.Where(value => value.TaskMoveId is null))
             {
                 IReadOnlyList<TodoTask> family = await _store.GetTaskFamilyForSyncAsync(conflict.LocalTask.Uid,
@@ -400,12 +416,12 @@ public sealed partial class CalDavSyncService : IDisposable
                 TodoTask? current = family.FirstOrDefault(task => task.Uid == conflict.LocalTask.Uid);
                 if (current is not null) conflict.LocalTask = current;
             }
-            await _store.SetAccountLastSyncAsync(account.Id, _clock.UtcNow, cancellationToken)
-                .ConfigureAwait(false);
-            account.LastSync = _clock.UtcNow;
-            if (result.Conflicts.Count > 0)
+            if (result.Status != SyncRunStatus.Error)
             {
-                result.Status = SyncRunStatus.AttentionRequired;
+                await _store.SetAccountLastSyncAsync(account.Id, _clock.UtcNow, cancellationToken)
+                    .ConfigureAwait(false);
+                account.LastSync = _clock.UtcNow;
+                if (result.Conflicts.Count > 0) result.Status = SyncRunStatus.AttentionRequired;
             }
 
             return result;
@@ -428,13 +444,21 @@ public sealed partial class CalDavSyncService : IDisposable
         }
         catch (CalDavProtocolException exception)
         {
-            return new SyncRunResult
-            {
-                Status = SyncRunStatus.Error,
-                ServerStatusCode = exception.StatusCode,
-                ErrorMessage = DiagnosticException.Describe(exception, exception.StatusCode),
-            };
+            SetProtocolFailure(result, exception);
+            return result;
         }
+        finally
+        {
+            SetActiveList(null);
+        }
+    }
+
+    private static void SetProtocolFailure(SyncRunResult result, CalDavProtocolException exception)
+    {
+        result.Status = SyncRunStatus.Error;
+        result.ServerStatusCode = exception.StatusCode;
+        result.WriteRejection = exception.WriteRejection;
+        result.ErrorMessage = DiagnosticException.Describe(exception, exception.StatusCode);
     }
 
     private async Task DiscoverAndRefreshCollectionsAsync(
@@ -766,10 +790,15 @@ public sealed partial class CalDavSyncService : IDisposable
             account.Id,
             cancellationToken).ConfigureAwait(false);
         Dictionary<long, TodoList> listsById = lists.ToDictionary(list => list.Id);
+        var deniedLists = new HashSet<long>();
+        var listsWithRefusedWrites = new HashSet<long>();
+        var refusedFamilies = new HashSet<string>(StringComparer.Ordinal);
+        CalDavProtocolException? refusal = null;
         foreach (SyncChange change in changes.Where(value => value.EntityType == SyncEntityType.List
                      && value.Operation == ChangeOperation.Create && value.List is { IsDeleted: false, RemoteUrl: null }))
         {
             TodoList list = change.List!;
+            SetActiveList(list.Id);
             Uri url = await _client.CreateCollectionAsync(account, secret, list.Uid, list.DisplayName,
                 cancellationToken).ConfigureAwait(false);
             await _store.MarkListChangeSyncedAsync(change.Id, list.Uid, url.AbsoluteUri,
@@ -786,7 +815,8 @@ public sealed partial class CalDavSyncService : IDisposable
             {
                 TodoTask task = change.Task
                     ?? throw new InvalidOperationException("A task sync change has no task.");
-                if (conflictedUids.Contains(task.Uid)
+                if (deniedLists.Contains(task.ListId) || refusedFamilies.Contains(task.ParentUid ?? task.Uid)
+                    || conflictedUids.Contains(task.Uid)
                     || task.ParentUid is not null && conflictedUids.Contains(task.ParentUid)
                     || !listsById.TryGetValue(task.ListId, out TodoList? list)
                     || string.IsNullOrWhiteSpace(list.RemoteUrl))
@@ -794,27 +824,34 @@ public sealed partial class CalDavSyncService : IDisposable
                     continue;
                 }
 
-                await PushTaskAsync(
-                    account,
-                    secret,
-                    list,
-                    change,
-                    task,
-                    result,
-                    conflictedUids,
-                    cancellationToken).ConfigureAwait(false);
+                SetActiveList(list.Id);
+                try
+                {
+                    await PushTaskAsync(account, secret, list, change, task, result, conflictedUids,
+                        cancellationToken).ConfigureAwait(false);
+                }
+                catch (CalDavProtocolException exception) when (exception.StatusCode == HttpStatusCode.Forbidden)
+                {
+                    // A data precondition applies to this task. Keep its family queued together;
+                    // a plain 403 can apply to the whole calendar. Never delete the list over either.
+                    listsWithRefusedWrites.Add(list.Id);
+                    if (exception.WriteRejection is null) deniedLists.Add(list.Id);
+                    else refusedFamilies.Add(task.ParentUid ?? task.Uid);
+                    refusal ??= exception;
+                }
                 continue;
             }
 
             TodoList changedList = change.List
                 ?? throw new InvalidOperationException("A list sync change has no list.");
             if (change.Operation == ChangeOperation.Create) continue;
-            if (!listsById.ContainsKey(changedList.Id)
+            if (listsWithRefusedWrites.Contains(changedList.Id) || !listsById.ContainsKey(changedList.Id)
                 || string.IsNullOrWhiteSpace(changedList.RemoteUrl))
             {
                 continue;
             }
 
+            SetActiveList(changedList.Id);
             Uri collectionUrl = new(changedList.RemoteUrl, UriKind.Absolute);
             if (change.Operation == ChangeOperation.Delete || changedList.IsDeleted)
             {
@@ -846,6 +883,7 @@ public sealed partial class CalDavSyncService : IDisposable
 
             result.PushedCount++;
         }
+        if (refusal is not null) SetProtocolFailure(result, refusal);
     }
 
     private async Task PushTaskAsync(
@@ -1136,7 +1174,7 @@ public sealed partial class CalDavSyncService : IDisposable
         {
             throw new CalDavProtocolException(
                 $"{operation} '{resourceUrl}' failed with HTTP {(int)result.StatusCode}.",
-                result.StatusCode);
+                result.StatusCode) { WriteRejection = result.WriteRejection };
         }
     }
 

@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -13,7 +14,10 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.platform.app.InstrumentationRegistry
+import com.univera.wintodo.shared.DavLocalList
+import com.univera.wintodo.shared.DiscoveredDavCalendar
 import com.univera.wintodo.shared.TaskRepository
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -22,6 +26,31 @@ import org.junit.rules.TemporaryFolder
 class DavAccountFormTest {
     @get:Rule(order = 0) val temporary = TemporaryFolder(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
     @get:Rule(order = 1) val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun likeNamedPhoneAndServerListsHaveIndependentChoicesAndPublicationStatus() {
+        val remote = DiscoveredDavCalendar("https://example.invalid/tasks/", "Tasks")
+        val linked = DiscoveredDavCalendar("https://example.invalid/connected/", "Existing")
+        val local = DavLocalList("phone-tasks", "Tasks", 2)
+        val download = mutableStateOf(emptySet<String>())
+        val upload = mutableStateOf(emptySet<String>())
+        val publishing = mutableStateOf<String?>(null)
+        ui.setContent { SyncGateTheme {
+            DavListChoices(listOf(remote, linked), listOf(local), setOf(linked.url),
+                download.value, upload.value, publishing.value == null, publishing.value,
+                chooseServer = { id, on -> download.value = if (on) download.value + id else download.value - id },
+                choosePhone = { id, on -> upload.value = if (on) upload.value + id else upload.value - id })
+        } }
+        val serverRow = text(R.string.dav_on_server)
+        val phoneRow = text(R.string.dav_only_on_phone)
+        text(R.string.dav_already_linked).assertIsOn().assertIsNotEnabled()
+        serverRow.assertIsOff().performClick()
+        phoneRow.assertIsOff()
+        ui.runOnIdle { assertEquals(setOf(remote.url), download.value); assertTrue(upload.value.isEmpty()) }
+        phoneRow.performClick()
+        ui.runOnIdle { assertEquals(setOf(local.id), upload.value); publishing.value = local.id }
+        phoneRow.assertIsOn().assertTextContains(label(R.string.dav_publishing_list))
+        serverRow.assertIsOn().assertTextContains(label(R.string.dav_on_server))
+    }
 
     @Test fun settingsRejectsAnInsecureAddressAndReturnsToSettings() {
         openWorkspaceMenu()

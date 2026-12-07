@@ -44,7 +44,14 @@ internal class CloudPilotConfig(val issuer: String, val clientId: String, val sc
 }
 
 internal enum class CloudAccess { TRIAL_AVAILABLE, TRIAL_ACTIVE, PAID_ACTIVE, EXPIRED }
-internal data class CloudStatus(val account: String, val access: CloudAccess, val until: Instant?)
+internal data class CloudStatus(val account: String, val access: CloudAccess, val until: Instant?, val displayName: String? = null)
+internal fun cloudPresentationName(value: String?): String? {
+    if (value == null || value.any { it.isISOControl() || it == '\u061c' || it in '\u200e'..'\u200f' ||
+            it in '\u2028'..'\u202e' || it in '\u2066'..'\u2069' }) return null
+    return value.trim().takeIf { it.length in 1..128 }
+}
+
+internal class CloudToken(val access: String, val displayName: String?)
 // Deliberately no data class / toString for objects that carry a verifier or credential.
 internal class CloudSignIn(val browser: HttpUrl, val tokenUrl: HttpUrl, val state: String, val verifier: String) {
     fun callback(uri: URI): Map<String,String>? = runCatching {
@@ -107,7 +114,7 @@ internal class CloudPilotApi(val config: CloudPilotConfig, transport: OkHttpClie
         return CloudSignIn(url,token,state,verifier)
     }
 
-    suspend fun exchange(signIn: CloudSignIn, callback: URI): String {
+    suspend fun exchange(signIn: CloudSignIn, callback: URI): CloudToken {
         val fields = checkNotNull(signIn.callback(callback))
         check("error" !in fields && (fields["iss"] == null || fields["iss"] == config.issuer))
         val code = fields.getValue("code").also { check(safe(it,4096)) }
@@ -115,7 +122,8 @@ internal class CloudPilotApi(val config: CloudPilotConfig, transport: OkHttpClie
             .add("code",code).add("redirect_uri",CLOUD_CALLBACK).add("code_verifier",signIn.verifier).build()
         val result = json(Request.Builder().url(signIn.tokenUrl).post(form).build(),200)
         check(result.field("token_type").equals("Bearer",true))
-        return result.field("access_token").also { check(safe(it,32768) && ' ' !in it) }
+        val name = (result["display_name"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        return CloudToken(result.field("access_token").also { check(safe(it,32768) && ' ' !in it) },cloudPresentationName(name))
     }
 
     private suspend fun account(method: String, path: String, token: String, expected: Int): JsonObject {

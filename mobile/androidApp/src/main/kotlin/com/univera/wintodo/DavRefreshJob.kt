@@ -76,10 +76,12 @@ class DavRefreshJob : JobService() {
 
 internal suspend fun syncAccountLists(repo: TaskRepository, login: DavLogin, lists: List<DavBinding>,
     open: (DavLogin) -> AndroidDavClient = ::openDavClient,
+    starting: (DavBinding) -> Unit = {},
     observed: (DavBinding, DavSyncResult?, Exception?) -> Unit) = withContext(Dispatchers.IO) {
     val engine = DavSync(repo)
     open(login).use { client ->
         for (list in lists) {
+            starting(list)
             val result = try {
                 engine.sync(list.listId, client.collection(list.href))
             } catch (e: CancellationException) { throw e }

@@ -979,14 +979,15 @@ content width and sit side by side at wider sizes. Disconnect names the
 account, explains what stays on each device, and defaults to **Keep syncing**.
 Single actions on other settings cards share a 152 DIP minimum width.
 
-After connection, **Lists on your server** shows calendars discovered on that
-account. **Lists not linked to this account** shows local lists and their open-task
-counts. Their toggles show **Sync On** or **Sync Off**. Switching a private
-list on opens an upload confirmation naming the
-list, account and server; Keep on this device is the default. A matching name
-is never consent. With no enabled calendar, show **No lists are syncing**.
-The Cloud sign-in action requires a publisher-supplied Cloud registration.
-It uses the same two list groups and upload confirmation.
+After connection, **Lists to sync** shows local and server lists together. Each
+row identifies where its list lives, gives its open-task count, and has a
+**Sync On** or **Sync Off** switch. Switching a private list on opens an
+upload confirmation naming the list, account and server; **Keep on this
+device** is the default. A matching name is never consent to merge lists.
+During a transfer, other switches still accept choices. An accepted change
+that must wait says so on its row. An indeterminate progress bar marks the
+row being updated or transferred. With no enabled calendar, show **No lists
+are syncing**. Cloud and custom CalDAV connections use the same list picker.
 
 The navigation footer shows sync status only when a CalDAV account exists.
 It appears after connecting and remains visible for syncing, offline and error

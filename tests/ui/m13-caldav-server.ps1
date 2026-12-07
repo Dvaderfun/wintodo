@@ -15,6 +15,7 @@ $resources = @{}
 $collections = @{ '/cal/tasks/' = 'Tasks' }
 $createCount = 0
 $discoveryLog = Join-Path (Split-Path -Parent $ReadyFile) 'fixture-discovery.log'
+$holdRead = Join-Path (Split-Path -Parent $ReadyFile) 'hold-tasks-read'
 
 function Get-MultiStatus {
     param([string]$Inner)
@@ -47,6 +48,13 @@ try {
         $response = $context.Response
         $path = $request.Url.AbsolutePath
         $method = $request.HttpMethod
+        if ($path -eq '/cal/tasks/' -and $method -in @('REPORT', 'PROPFIND') -and [IO.File]::Exists($holdRead)) {
+            # This guest gate holds a real list read until the test confirms the other row.
+            $wait = [Diagnostics.Stopwatch]::StartNew()
+            while ([IO.File]::Exists($holdRead) -and $wait.Elapsed.TotalSeconds -lt 25) {
+                Start-Sleep -Milliseconds 50
+            }
+        }
         $isDiscovery = $method -eq 'PROPFIND' -and $path -in '/', '/principal/', '/cal/'
         if ($isDiscovery) {
             $source = if ($request.Headers['X-Wintodo-Fixture-Probe'] -ceq '1') { 'probe' } else { 'app' }

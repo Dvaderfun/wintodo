@@ -1,4 +1,5 @@
 using System.Net;
+using Wintodo.Core.Models;
 
 namespace Wintodo.Sync;
 
@@ -15,6 +16,7 @@ public sealed class CalDavProtocolException : Exception
     }
 
     public HttpStatusCode StatusCode { get; }
+    public CalendarWriteRejection? WriteRejection { get; init; }
 
     public string? ResponseBody { get; }
 }

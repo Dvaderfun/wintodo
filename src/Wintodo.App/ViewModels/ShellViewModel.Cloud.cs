@@ -27,7 +27,7 @@ public sealed partial class ShellViewModel
     public bool IsCloudBrowserOpen => _cloudBrowser is not null;
     public string SyncAccountHeading => _resources.GetString(IsManagedCloud ? "Cloud_Title" : "Sync_ConnectedTitle");
     public string SyncAccountGlyph => IsManagedCloud ? "\uE753" : "\uE774";
-    public bool ShowSyncAccountDetails => !IsManagedCloud;
+    public bool ShowSyncAccountDetails => !IsManagedCloud || SyncAccountDisplayName != CloudFallbackName;
     public string CloudCardHeading => _resources.GetString(IsManagedCloud ? "Cloud_AccessTitle" : "Cloud_Title");
     public string CloudCardGlyph => IsManagedCloud ? "\uE72E" : "\uE753";
     public string CloudAccountHint => _resources.GetString(IsCloudBrowserOpen ? "Cloud_BrowserHint" :
@@ -65,8 +65,30 @@ public sealed partial class ShellViewModel
 
     private static string CloudSetting(Account account, string key) => $"cloud.{account.CredentialKey}.{key}";
 
-    private string CloudAccountLabel(string id, Uri server) => string.Format(DisplayCulture.Current,
-        _resources.GetString("Cloud_AccountLabel"), id, server.Authority);
+    private string CloudFallbackName => _resources.GetString("Cloud_FallbackName");
+
+    private string PublishListMessage(Account account, SyncListOptionViewModel option)
+    {
+        string message = string.Format(DisplayCulture.Current, _resources.GetString("Sync_PublishMessage"),
+            option.DisplayName, IsManagedCloud ? SyncAccountDisplayName : account.DisplayName,
+            new Uri(account.ServerUrl).Authority, option.CountDescription);
+        bool sameTitle = SyncLists.Cast<SyncListOptionViewModel>().Any(row =>
+            row.List.AccountId == account.Id && row.List.RemoteUrl is not null &&
+            string.Equals(row.DisplayName, option.DisplayName, StringComparison.OrdinalIgnoreCase));
+        return sameTitle ? message + " " + _resources.GetString("Sync_PublishSameTitle") : message;
+    }
+
+    private async Task ShowVerifiedCloudNameAsync(Account account, string? name, CancellationToken ct)
+    {
+        string label = name ?? CloudProfileLabel.ForSavedAccount(account) ?? CloudFallbackName;
+        if (account.DisplayName != label)
+        {
+            await _taskStore.SetAccountDisplayNameAsync(account.Id, label, ct);
+            account.DisplayName = label;
+        }
+        SyncAccountDisplayName = label;
+        CloudIdentityChanged();
+    }
 
     private string? CloudConfigurationProblem()
     {
@@ -85,7 +107,7 @@ public sealed partial class ShellViewModel
         // the same SQLite row as the account and keep a separate ID only after replacing the password.
         _cloudDevice = await _taskStore.GetSettingAsync(CloudSetting(account, "device"), ct) ?? CloudDavBinding.InitialDeviceId(account);
         if (!IsManagedCloud) return;
-        SyncAccountDisplayName = CloudAccountLabel(account.Username, new Uri(account.ServerUrl));
+        SyncAccountDisplayName = CloudProfileLabel.ForSavedAccount(account) ?? CloudFallbackName;
         CloudIdentityChanged();
         if (CloudConfigurationProblem() is not null) { CloudNeedsAccessCheck(); return; }
         string? raw = await _taskStore.GetSettingAsync(CloudSetting(account, "until"), ct);
@@ -114,7 +136,7 @@ public sealed partial class ShellViewModel
     {
         if (_cloudCheckRequired == required) return;
         _cloudCheckRequired = required;
-        foreach (SyncListOptionViewModel option in ServerSyncLists.Concat(DeviceSyncLists))
+        foreach (SyncListOptionViewModel option in SyncLists)
             option.CanEnableSync = !required;
         OnPropertyChanged(nameof(SyncListSummary));
         OnPropertyChanged(nameof(CloudAccountHint));
@@ -141,14 +163,14 @@ public sealed partial class ShellViewModel
         OnPropertyChanged(nameof(CloudAccountHint));
     }
 
-    private async Task<string?> GetCloudSignInAsync(CloudRegistration cfg, CancellationToken ct)
+    private async Task<Microsoft.Security.Authentication.OAuth.TokenResponse?> GetCloudSignInAsync(CloudRegistration cfg, CancellationToken ct)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
         using var browser = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
         SetCloudBrowser(browser);
         try
         {
-            string token = await MicrosoftSignInService.SignInAsync(cfg.ClientId!, cfg.AuthorizationEndpoint!,
+            var token = await MicrosoftSignInService.RequestTokenAsync(cfg.ClientId!, cfg.AuthorizationEndpoint!,
                 cfg.TokenEndpoint!, cfg.Scope!, _resources.GetString("Cloud_SignInCompletePage"),
                 _resources.GetString("Cloud_SignInFailedPage"), _resources.GetString("Cloud_Title"), browser.Token);
             browser.Token.ThrowIfCancellationRequested();
@@ -173,13 +195,18 @@ public sealed partial class ShellViewModel
         try
         {
             if (!IsManagedCloud) CloudAccessText = string.Empty;
-            string? token = await GetCloudSignInAsync(cfg, ct);
-            if (token is null) return;
+            var signIn = await GetCloudSignInAsync(cfg, ct);
+            if (signIn is null) return;
+            string token = signIn.AccessToken;
+            string? name = signIn.AdditionalParams.TryGetValue("display_name", out var label)
+                ? CloudProfileLabel.FromTokenParameter(label.Stringify()) : null;
             if (!IsManagedCloud) CloudAccessText = _resources.GetString("Cloud_CheckingAccess");
             using var api = new CloudAccountClient(cfg.ApiOrigin!);
             Account? current = _syncAccount;
             string id = current?.Username ?? await api.RegisterAsync(token, ct);
             CloudAccess access = await api.GetStatusAsync(id, token, ct);
+            // Only a status reply for the bound account can update its cached presentation.
+            if (current is not null) await ShowVerifiedCloudNameAsync(current, name, ct);
             if (current is null && access.State == CloudAccessState.TrialAvailable)
             {
                 if (StartCloudTrialRequested is null || !await StartCloudTrialRequested.Invoke())
@@ -206,7 +233,7 @@ public sealed partial class ShellViewModel
                 try
                 {
                     if (_cloudDevice is null || !await _syncService.HasValidDevicePasswordAsync(current, ct))
-                        await IssueCloudDeviceAsync(api, token, id, current, cfg.ApiOrigin!, ct);
+                        await IssueCloudDeviceAsync(api, token, id, name, current, cfg.ApiOrigin!, ct);
                 }
                 catch (InvalidDataException)
                 {
@@ -218,7 +245,7 @@ public sealed partial class ShellViewModel
             else
             {
                 CloudAccessText = _resources.GetString("Cloud_ConnectingDevice");
-                await IssueCloudDeviceAsync(api, token, id, null, cfg.ApiOrigin!, ct);
+                await IssueCloudDeviceAsync(api, token, id, name, null, cfg.ApiOrigin!, ct);
             }
 
             await _taskStore.SetSettingAsync(CloudSetting(_syncAccount!, "until"),
@@ -249,7 +276,7 @@ public sealed partial class ShellViewModel
     }
 
     private async Task IssueCloudDeviceAsync(CloudAccountClient api, string token, string id,
-        Account? current, Uri origin, CancellationToken ct)
+        string? name, Account? current, Uri origin, CancellationToken ct)
     {
         CloudDevice device;
         try { device = await api.IssueDeviceAsync(id, token, ct); }
@@ -269,7 +296,7 @@ public sealed partial class ShellViewModel
         try
         {
             if (current is null)
-                _syncAccount = await _syncService.ConnectCloudAsync(CloudAccountLabel(id, origin),
+                _syncAccount = await _syncService.ConnectCloudAsync(name ?? CloudFallbackName,
                     origin, id, device.Id, device.Password, ct);
             else
             {
@@ -288,7 +315,7 @@ public sealed partial class ShellViewModel
         }
         _cloudDevice = device.Id;
         IsSyncConnected = true;
-        SyncAccountDisplayName = CloudAccountLabel(id, origin);
+        SyncAccountDisplayName = name ?? (current is null ? null : CloudProfileLabel.ForSavedAccount(current)) ?? CloudFallbackName;
         CloudIdentityChanged();
     }
 }

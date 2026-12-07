@@ -144,11 +144,11 @@ public sealed class IcalWriter
         AppendLine(output, "BEGIN:VTODO");
         AppendLine(output, "UID:" + EscapeText(task.Uid));
         AppendLine(output, "DTSTAMP:" + FormatUtc(timestamp));
-        AppendLine(output, "SUMMARY:" + EscapeText(task.Summary));
+        IcalControlText.Append(output, "SUMMARY", task.Summary);
 
         if (ShouldWrite(present, "DESCRIPTION", task.Description is not null))
         {
-            AppendLine(output, "DESCRIPTION:" + EscapeText(task.Description ?? string.Empty));
+            IcalControlText.Append(output, "DESCRIPTION", task.Description ?? string.Empty);
         }
 
         if (ShouldWrite(present, "STATUS", alwaysForLocalTask: true))
@@ -313,7 +313,7 @@ public sealed class IcalWriter
 
         if (alarm.Description is not null)
         {
-            AppendLine(output, "DESCRIPTION:" + EscapeText(alarm.Description));
+            IcalControlText.Append(output, "DESCRIPTION", alarm.Description);
         }
 
         string context = string.IsNullOrWhiteSpace(alarm.Uid)

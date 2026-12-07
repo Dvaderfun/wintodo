@@ -77,7 +77,7 @@ internal fun DavAccountsScreen(dav: DavAccounts, back: () -> Unit) {
         val scroll = key(current, found != null) { rememberScrollState() }
         Column(modifier.verticalScroll(scroll).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (dav.working) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (dav.working && dav.activeListId == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (dav.message != 0) Text(stringResource(dav.message),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (dav.message == R.string.dav_network_error && (current == AccountPage.Custom || current == AccountPage.EditCustom ||
@@ -93,49 +93,18 @@ internal fun DavAccountsScreen(dav: DavAccounts, back: () -> Unit) {
                     var empty by remember(found) { mutableStateOf(false) }
                     var reviewingUpload by remember(found) { mutableStateOf(false) }
                     val uploads = dav.publishable.filter { it.id in publish }
-                    val where = if (dav.managedTarget) stringResource(R.string.dav_cloud_owner,dav.targetUser.takeLast(8),dav.targetHost)
+                    val where = if (dav.managedTarget) (dav.targetDisplayName ?: stringResource(R.string.dav_cloud_name))
                         else stringResource(R.string.dav_account_destination,dav.targetUser,dav.targetHost)
-                    val nameCounts = remember(found) { found.groupingBy { it.name }.eachCount() }
                     Text(stringResource(R.string.dav_choose_hint), style = MaterialTheme.typography.bodyMedium)
-                    if (found.isNotEmpty()) Text(stringResource(R.string.dav_download_lists), Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.titleMedium)
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        for (calendar in found) {
-                            val linked = calendar.url in dav.subscribed
-                            val checked = linked || calendar.url in selected
-                            Surface(shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.surfaceContainer) {
-                                Row(Modifier.fillMaxWidth().toggleable(checked, enabled = !dav.working && !linked, role = Role.Checkbox,
-                                    onValueChange = { selected = if (it) selected + calendar.url else selected - calendar.url })
-                                    .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(calendar.name)
-                                        if (nameCounts.getValue(calendar.name) > 1) Text(calendar.url, style = MaterialTheme.typography.bodySmall)
-                                        if (linked) Text(stringResource(R.string.dav_already_linked), style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    Checkbox(checked, null)
-                                }
-                            }
-                        }
-                    }
-                    val home = dav.calendarHome
-                    if (home != null) {
-                        if (dav.publishable.isNotEmpty()) {
-                            Text(stringResource(R.string.dav_publish_lists), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                            Text(stringResource(R.string.dav_publish_hint, where), style = MaterialTheme.typography.bodyMedium)
-                        }
-                        for (local in dav.publishable) {
-                            val count = local.taskCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                            DavSetupChoice(pluralStringResource(R.plurals.dav_publish_count, count, local.name, count),
-                                local.id in publish, !dav.working) {
-                                if (it) empty = false
-                                publish = if (it) publish + local.id else publish - local.id
-                            }
-                        }
-                        if (dav.offerEmpty) DavSetupChoice(stringResource(R.string.dav_create_empty), empty, !dav.working) {
-                            if (it) publish = emptySet()
-                            empty = it
-                        }
+                    DavListChoices(found, dav.publishable, dav.subscribed, selected, publish, !dav.working, dav.activeListId,
+                        chooseServer = { id, on -> selected = if (on) selected + id else selected - id },
+                        choosePhone = { id, on ->
+                            if (on) empty = false
+                            publish = if (on) publish + id else publish - id
+                        })
+                    if (dav.offerEmpty) DavSetupChoice(stringResource(R.string.dav_create_empty), empty, !dav.working) {
+                        if (it) publish = emptySet()
+                        empty = it
                     }
                     val canConfirm = selected.isNotEmpty() || found.any { it.url in dav.subscribed } || uploads.isNotEmpty() || (dav.offerEmpty && empty)
                     val connect = {
@@ -197,14 +166,17 @@ internal fun DavAccountsScreen(dav: DavAccounts, back: () -> Unit) {
                         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(if (entry.managed) stringResource(R.string.dav_cloud_name) else entry.username, style = MaterialTheme.typography.titleMedium)
-                                Text(if (entry.managed) stringResource(R.string.dav_cloud_owner,entry.username.takeLast(8),entry.host)
-                                    else entry.host, style = MaterialTheme.typography.bodyMedium)
+                                if (!entry.managed || entry.displayName != null) Text(if (entry.managed) entry.displayName.orEmpty() else entry.host,
+                                    style = MaterialTheme.typography.bodyMedium)
                                 if (entry.paused) Text(stringResource(R.string.dav_cloud_registration_unavailable),
                                     style = MaterialTheme.typography.bodyMedium)
                                 if (entry.lists.isEmpty()) Text(stringResource(R.string.dav_no_linked_account_lists), style = MaterialTheme.typography.bodyMedium)
                                 else {
                                     Text(stringResource(R.string.dav_connected_lists), Modifier.semantics { heading() }, style = MaterialTheme.typography.labelLarge)
-                                    Text(entry.lists.joinToString("\n") { it.name }, style = MaterialTheme.typography.bodyMedium)
+                                    for (list in entry.lists) key(list.listId) {
+                                        Text(list.name, style = MaterialTheme.typography.bodyMedium)
+                                        if (list.listId == dav.activeListId) DavListActivity(stringResource(R.string.dav_syncing_list))
+                                    }
                                 }
                                 OutlinedButton(onClick = { dav.clearMessage(); dav.chooseMore(entry.id) }, enabled = !dav.working && !entry.paused) {
                                     Text(stringResource(if (entry.lists.isEmpty()) R.string.dav_choose_lists else R.string.dav_choose_more_lists))

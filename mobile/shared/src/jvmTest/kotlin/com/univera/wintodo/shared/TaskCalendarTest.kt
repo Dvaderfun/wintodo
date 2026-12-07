@@ -17,6 +17,19 @@ class TaskCalendarTest {
         val clock = object : Clock { override fun now() = this@TaskCalendarTest.now }
         try { runBlocking { test(TaskRepository(path.toString(), clock) { TimeZone.UTC }) } } finally { Files.deleteIfExists(path) }
     }
+    @Test fun importedDesktopControlsSurviveEditsWithoutRawXmlControlsOrStaleText() {
+        val source = Files.readString(root.resolve("tests/fixtures/ical/imported-note-controls.ics"))
+        val task = readCalendar(source,now).tasks.single()
+        assertEquals("Start\u0002end, literal ␛0002",task.notes)
+        val note = "Replaced\u000b\u0000\ufffe\u007f, literal ␛0002\t\n"
+        val writer = CalendarWriter(task.properties)
+        writer.set("DESCRIPTION", note, text=true)
+        val wire = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\n" + writer.render() + "END:VTODO\r\nEND:VCALENDAR\r\n"
+        assertFalse(wire.any { it in "\u0002\u000b\u0000\ufffe\u007f" })
+        assertEquals(note,readCalendar(wire,now).tasks.single().notes)
+        assertEquals("ReplacedZ, literal ␛0002\t\n",readCalendar(wire.replace("␛000B␛0000␛FFFE␛007F","Z"),now).tasks.single().notes)
+        assertTrue(readCalendar(source.replace(";X-WINTODO-CONTROLS=1",""),now).tasks.single().notes.startsWith("Start␛0002end"))
+    }
     @Test fun sharedDesktopCaseSurvivesRealImportEditExportAndASecondDatabase() = database { repo ->
         val spec = Json.parseToJsonElement(Files.readString(root.resolve("contracts/cases/rename-with-step.json"))).jsonObject
         fun JsonObject.str(key: String) = getValue(key).jsonPrimitive.content

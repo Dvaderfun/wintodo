@@ -13,6 +13,9 @@ client documentation. They contain no personal data:
 - `apple-reminders.ics` follows a published Apple Reminders VTODO export:
   <https://gist.github.com/n8henrie/d2288416b28dd90d3b1c>
 - `malformed.ics` is an intentionally invalid local regression fixture.
+- `imported-note-controls.ics` is a synthetic note containing a printable
+  representation of U+0002 and a literal escape symbol, for the Windows and
+  mobile round-trip tests. No real task content is included.
 - `mobile-recurring-reminder.ics` is a synthetic weekly master after one
   completion, with an absolute DISPLAY alarm and opaque properties on both
   components. The Kotlin store reproduces the file and Windows Core reads it.

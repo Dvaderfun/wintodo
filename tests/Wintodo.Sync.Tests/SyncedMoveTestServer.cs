@@ -23,7 +23,7 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
     internal List<MoveServerRequest> Requests { get; } = [];
     internal Func<MoveServerRequest, CancellationToken, Task>? BeforeRequest { get; set; }
     internal Func<MoveServerRequest, CancellationToken, Task>? AfterWrite { get; set; }
-    internal Func<MoveServerRequest, HttpStatusCode?>? RejectPut { get; set; }
+    internal Func<MoveServerRequest, HttpResponseMessage?>? RejectPut { get; set; }
     internal bool ReverseCollections { get; set; }
     internal bool OmitETags { get; set; }
     internal bool PreferDeleteInDelta { get; set; }
@@ -84,7 +84,7 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
 
         if (observed.Method == "PUT")
         {
-            if (RejectPut?.Invoke(observed) is { } failure) return new HttpResponseMessage(failure);
+            if (RejectPut?.Invoke(observed) is { } failure) return failure;
             _resources.TryGetValue(observed.Url, out StoredMoveResource? previous);
             if (observed.IfNoneMatch == "*" && previous is not null
                 || observed.IfMatch is not null && previous?.ETag != observed.IfMatch)

@@ -25,6 +25,7 @@ class CloudPilotTest {
         val api = CloudPilotApi(CloudPilotConfig(origin,"test-mobile","CloudSync.Access",origin),http)
         val owner = "acc_" + "a".repeat(32)
         val device = "dev_" + "b".repeat(32)
+        var displayName = "Тест Example"
         var listed = listOf(device)
         var access = "trial_available"
         var registered = true
@@ -63,7 +64,8 @@ class CloudPilotTest {
                             val actual = Base64.getUrlEncoder().withoutPadding().encodeToString(
                                 MessageDigest.getInstance("SHA-256").digest(f.getValue("code_verifier").toByteArray()))
                             check(f["code"] == "one-time" && f["redirect_uri"] == CLOUD_CALLBACK && actual == challenge)
-                            """{"token_type":"Bearer","access_token":"test-api-access"}"""
+                            val name = if (displayName.isEmpty()) "" else ""","display_name":"$displayName""""
+                            """{"token_type":"Bearer","access_token":"test-api-access"$name}"""
                         }
                         else -> {
                             check(x.requestHeaders.getFirst("Authorization") == "Bearer test-api-access")
@@ -113,18 +115,25 @@ class CloudPilotTest {
             assertFailsWith<IllegalStateException> { session.credential() }
             assertEquals(CloudAccess.TRIAL_ACTIVE,session.startTrial().access)
             val first = session.credential()
-            assertEquals(b.owner,first.username); assertEquals(b.device,first.managedDevice)
+            assertEquals(b.displayName,first.displayName); assertEquals(b.owner,first.username); assertEquals(b.device,first.managedDevice)
             assertEquals("test-device-secret",first.password); assertEquals(b.origin + "/dav/", first.endpoint)
             assertSame(first,session.credential())
             b.access = "paid_active"
+            b.displayName = "" // A legacy server sends no profile on recheck.
             val secondSignIn = b.api.begin()
             assertEquals(CloudAccess.PAID_ACTIVE,session.signIn(secondSignIn,b.browser(secondSignIn)).access)
             assertSame(first,session.credential())
+            b.displayName = "Jamie Example"
+            val rename = b.api.begin()
+            assertEquals(b.displayName, session.signIn(rename,b.browser(rename),b.owner).displayName)
+            val refreshed = session.credential()
+            assertEquals(b.displayName, refreshed.displayName)
+            assertEquals(first.id, refreshed.id); assertEquals(first.password, refreshed.password)
             assertEquals(1,b.requests.count { it == "POST /v1/account/trial" })
             assertEquals(1,b.requests.count { it == "POST /v1/account/devices" })
             val connected = session.devices().single()
             assertEquals(first.managedDevice,connected.id)
-            assertSame(first,session.revoke(connected.id))
+            assertSame(refreshed,session.revoke(connected.id))
             assertTrue(b.requests.last().startsWith("DELETE /v1/account/devices/"))
         }
     }

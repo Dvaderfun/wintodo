@@ -978,10 +978,14 @@
   <data name="SettingsSyncDisconnectButton.Content" xml:space="preserve"><value>Disconnect</value></data>
   <data name="SettingsSyncListToggle.OnContent" xml:space="preserve"><value>Sync On</value></data>
   <data name="SettingsSyncListToggle.OffContent" xml:space="preserve"><value>Sync Off</value></data>
-  <data name="SettingsSyncListsCard.Header" xml:space="preserve"><value>Lists on your server</value></data>
-  <data name="SettingsSyncListsCard.Description" xml:space="preserve"><value>Turn a list off to pause syncing it on this device.</value></data>
-  <data name="SettingsSyncDeviceLists.Header" xml:space="preserve"><value>Lists not linked to this account</value></data>
-  <data name="SettingsSyncDeviceLists.Description" xml:space="preserve"><value>Turn on a list to review what will be uploaded. Other lists stay on this PC.</value></data>
+  <data name="SettingsSyncListsCard.Header" xml:space="preserve"><value>Lists to sync</value></data>
+  <data name="SettingsSyncListsCard.Description" xml:space="preserve"><value>Choose which lists sync on this PC. You’ll be asked before a local list is uploaded.</value></data>
+  <data name="Sync_DeviceRow" xml:space="preserve"><value>Only on this PC · {0}</value></data>
+  <data name="Sync_ServerRow" xml:space="preserve"><value>On the server · {0}</value></data>
+  <data name="Sync_DefaultServerRow" xml:space="preserve"><value>On the server · Default list on this PC · {0}</value></data>
+  <data name="Sync_QueuedEnable" xml:space="preserve"><value>Waiting to sync…</value></data>
+  <data name="Sync_QueuedPause" xml:space="preserve"><value>Waiting to pause…</value></data>
+  <data name="Sync_ApplyingChoice" xml:space="preserve"><value>Updating sync settings…</value></data>
   <data name="PublishListDialog.Title" xml:space="preserve"><value>Upload this list?</value></data>
   <data name="PublishListDialog.PrimaryButtonText" xml:space="preserve"><value>Upload and sync</value></data>
   <data name="PublishListDialog.CloseButtonText" xml:space="preserve"><value>Keep on this device</value></data>
@@ -992,7 +996,9 @@
   <data name="Sync_StatusNoLists" xml:space="preserve"><value>No lists are syncing</value></data>
   <data name="Sync_StatusWaiting" xml:space="preserve"><value>Waiting for first sync</value></data>
   <data name="Sync_CheckCredentials" xml:space="preserve"><value>Check your username and password. Some servers require an app password.</value></data>
-  <data name="Sync_CheckPermission" xml:space="preserve"><value>Your account does not have permission for this action. Check the calendar permissions on your server.</value></data>
+  <data name="Sync_CheckPermission" xml:space="preserve"><value>The server refused this action. Check that you can edit this list, then try again. Your local tasks are safe.</value></data>
+  <data name="Sync_ServerRejectedTask" xml:space="preserve"><value>The server could not read a task. Its changes are still saved on this device.</value></data>
+  <data name="Sync_ServerConflictingTask" xml:space="preserve"><value>A task has a conflicting ID on the server. Your local changes are still saved; no server task was overwritten.</value></data>
   <data name="Sync_CheckCapacity" xml:space="preserve"><value>Your CalDAV server reported a storage limit. Some changes may not have synced. Your local tasks are safe.</value></data>
   <data name="Sync_CloudCapacity" xml:space="preserve"><value>Wintodo Cloud Sync reached a storage limit. Some changes may not have synced. Your local tasks are safe.</value></data>
   <data name="Sync_CheckAddress" xml:space="preserve"><value>Enter the full HTTPS address of your CalDAV server.</value></data>
@@ -1014,7 +1020,8 @@
   <data name="Cloud_SignInCompletePage" xml:space="preserve"><value>You can close this tab. Return to Wintodo to review your Cloud access.</value></data>
   <data name="Cloud_SignInFailedPage" xml:space="preserve"><value>Wintodo Cloud sign-in didn’t finish. Return to Wintodo to try again.</value></data>
   <data name="Cloud_Title" xml:space="preserve"><value>Wintodo Cloud Sync</value></data>
-  <data name="Cloud_AccountLabel" xml:space="preserve"><value>Cloud account {0} on {1}</value></data>
+  <data name="Cloud_FallbackName" xml:space="preserve"><value>Wintodo Cloud</value></data>
+  <data name="Sync_PublishSameTitle" xml:space="preserve"><value>A list with this name is already on the server. Uploading creates a separate list.</value></data>
   <data name="Cloud_RegistrationUnavailable" xml:space="preserve"><value>Cloud sync is paused. Open a version of Wintodo configured for this Cloud service to resume. Your tasks stay on this device.</value></data>
   <data name="Cloud_WrongHome" xml:space="preserve"><value>Cloud sync is paused because the saved calendars do not match this account. Disconnect and reconnect to verify the account. Your tasks stay on this device.</value></data>
   <data name="Cloud_Connect" xml:space="preserve"><value>Sign in to Cloud</value></data>

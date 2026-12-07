@@ -37,6 +37,11 @@ the result, including the folded vendor field inside the alarm. This covers an
 unbounded weekly rule and one DISPLAY alarm; it does not certify finite rules,
 relative alarms, OS delivery or live sync.
 
+The [imported note fixture](../tests/fixtures/ical/imported-note-controls.ics) contains
+both an encoded control character and literal text resembling its encoding. The
+Windows and mobile calendar tests read both, edit the note, then verify that the
+output remains valid for CalDAV and that edits by another client survive.
+
 List files use `X-WINTODO-LIST-COLOR` for a chosen desktop list color. Mobile
 recognizes all 12 desktop names and preserves an unrecognized color property
 when the user leaves the color alone. Android's choice between list accents

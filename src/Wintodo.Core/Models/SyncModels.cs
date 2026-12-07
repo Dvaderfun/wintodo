@@ -115,9 +115,13 @@ public sealed class TaskMoveConflictSnapshot
     public bool RemoteMissing { get; set; }
 }
 
+/// <summary>Known calendar-data preconditions reported for a task write. No remote text or resource address is retained.</summary>
+public enum CalendarWriteRejection { InvalidData, UidConflict }
+
 public sealed class SyncRunResult
 {
     public System.Net.HttpStatusCode? ServerStatusCode { get; set; }
+    public CalendarWriteRejection? WriteRejection { get; set; }
 
     /// <summary>Lists containing a tracked resource that cannot be safely written as a task.</summary>
     public HashSet<string> IncompatibleCalendars { get; } = new(StringComparer.Ordinal);

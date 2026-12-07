@@ -554,6 +554,15 @@ property presence.
 | `X-WINTODO-LIST-ICON` | `lists.icon_emoji` | One emoji grapheme; only on export of a whole list |
 | **anything else** | `ical_unknown` | Verbatim, re-emitted in original order |
 
+Imported titles and notes can contain characters that iCalendar TEXT or CalDAV XML cannot
+carry literally. In `SUMMARY` and `DESCRIPTION` (including a reminder description),
+Windows and mobile use the property parameter `X-WINTODO-CONTROLS=1` when encoding
+them. Within a marked value, `␛` (U+241B) followed by four hexadecimal digits stands
+for U+0000–001F except tab, CR and LF, or U+007F, U+FFFE or U+FFFF. A literal `␛` is
+doubled. Normal iCalendar escaping and line folding still apply. Unmarked values are
+ordinary text. A client that ignores the parameter sees printable text; there is no
+second copy of the note that could override an edit made by another client.
+
 Microsoft To Do imports (ADR-016) keep Graph values Wintodo doesn't model as
 extension properties in `ical_unknown`:
 

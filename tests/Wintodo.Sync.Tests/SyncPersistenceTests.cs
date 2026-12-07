@@ -84,7 +84,7 @@ public sealed partial class SyncPersistenceTests
         await using MoveTestFixture fixture = await MoveTestFixture.CreateAsync();
         string calendar = fixture.Source.RemoteUrl!;
         fixture.Server.RejectPut = _ => fixture.Server.Tasks(calendar).Count == 1
-            ? HttpStatusCode.InsufficientStorage : null;
+            ? new HttpResponseMessage(HttpStatusCode.InsufficientStorage) : null;
         TodoTask first = await fixture.Store.CreateTaskAsync(
             new TodoTask { ListId = fixture.Source.Id, Summary = "First local task" }, ct);
         TodoTask second = await fixture.Store.CreateTaskAsync(

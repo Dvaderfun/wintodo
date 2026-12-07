@@ -127,7 +127,7 @@ try {
     Invoke-SuggestionsFixtureSql $database @'
 BEGIN IMMEDIATE;
 INSERT INTO accounts(display_name,server_url,username,credential_key,principal_url,home_set_url)
-SELECT 'Guest Cloud',dav,owner,'Wintodo.Cloud.dev_0123456789abcdef0123456789abcdef.fixture',dav || owner || '/',dav || owner || '/'
+SELECT 'Cloud account ' || owner || ' on 127.0.0.1:41874',dav,owner,'Wintodo.Cloud.dev_0123456789abcdef0123456789abcdef.fixture',dav || owner || '/',dav || owner || '/'
 FROM (SELECT 'https://127.0.0.1:41874/dav/' AS dav,'acc_0123456789abcdef0123456789abcdef' AS owner);
 INSERT INTO lists(uid,display_name,sort_order,created_utc,modified_utc,account_id,remote_url)
 SELECT 'fixture-linked-list','Shared errands',1,'2026-12-01T00:00:00.0000000Z','2026-12-01T00:00:00.0000000Z',id,home_set_url || 'tasks/' FROM accounts;
@@ -172,6 +172,15 @@ COMMIT;
     Ui @('wait-for',$linkedToggle,'-p','IsEnabled','--value','False')
     if ($server.ApiRequests -ne $requestsBeforeRestart) { throw 'Expired access or cancelling its recheck sent an account or DAV request.' }
     Pass 'An expired connected PC keeps its list, shows recovery guidance, and permits turning a list off without starting a transfer or enabling a new list.'
+
+    $server.HoldRedirect = $false
+    Ui @('invoke','Todo.Settings.Cloud.Connect')
+    Ui @('wait-for','Todo.Settings.Sync.Account','-p','Name','--value','Jamie Example','-t','75000')
+    Ui @('wait-for','Todo.Settings.Cloud.Connect','-p','IsEnabled','--value','True','-t','10000')
+    $profileMatches = Invoke-SuggestionsFixtureSql $database "SELECT COUNT(*) FROM accounts WHERE display_name='Jamie Example' AND username='acc_0123456789abcdef0123456789abcdef'"
+    if ($server.VerifiedExchanges -ne 2 -or $server.StatusReads -ne 2 -or $profileMatches -ne 1 -or
+        $server.DeviceRequests -ne 0 -or $server.TrialStarts -ne 0) { throw 'Rechecking the bound account did not save its verified label independently of identity and access.' }
+    Pass 'The Windows OAuth SDK delivered the profile on recheck; the connection shows the provider name, keeps its DAV login and grants no access.'
 } catch {
     $failure = $_
     try { Save-CloudFailureEvidence } catch { Write-Warning "Could not capture gate diagnostics: $($_.Exception.Message)" }

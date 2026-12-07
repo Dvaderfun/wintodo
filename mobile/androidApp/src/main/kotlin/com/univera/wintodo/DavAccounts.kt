@@ -11,7 +11,7 @@ import java.net.URISyntaxException
 internal fun openDavClient(login: DavLogin) = AndroidDavClient(login.endpoint,login.username,login.password,managed = login.managedDevice != null)
 
 internal data class AccountEntry(val id: String, val endpoint: String, val host: String, val username: String, val lists: List<DavBinding>,
-    val managed: Boolean = false, val paused: Boolean = false)
+    val managed: Boolean = false, val paused: Boolean = false, val displayName: String? = null)
 internal data class TaskConflict(val accountId: String, val list: DavBinding, val item: DavConflict)
 internal data class DavSkippedList(val accountId: String, val list: DavBinding, val count: Int)
 
@@ -23,6 +23,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
     var entries by mutableStateOf(emptyList<AccountEntry>()); private set
     var ready by mutableStateOf(false); private set
     var working by mutableStateOf(false); private set
+    var activeListId by mutableStateOf<String?>(null); private set
     var found by mutableStateOf<List<DiscoveredDavCalendar>?>(null); private set
     var subscribed by mutableStateOf(emptySet<String>()); private set
     var publishable by mutableStateOf(emptyList<DavLocalList>()); private set
@@ -37,6 +38,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
     private var draft: DavLogin? = null
     val targetUser: String get() = draft?.username.orEmpty()
     val targetHost: String get() = draft?.host.orEmpty()
+    val targetDisplayName: String? get() = draft?.displayName
     val managedTarget: Boolean get() = draft?.managedDevice != null
     private var scheduled: Job? = null
     private var needsSync = false
@@ -55,7 +57,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
         val detached = repo.detachDavAccountsMissingFromVault(accounts.mapTo(mutableSetOf()) { it.id })
         entries = accounts.map {
             AccountEntry(it.id, it.endpoint, it.host, it.username, repo.davCollections(it.id),
-                it.managedDevice != null, paused = !it.canSyncWith(registeredDavEndpoint))
+                it.managedDevice != null, paused = !it.canSyncWith(registeredDavEndpoint), displayName = it.displayName)
         }
         ready = true
         val hasSyncableLists = entries.any { !it.paused && it.lists.isNotEmpty() }
@@ -104,7 +106,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
                 val login = keys[account.id] ?: continue
                 if (account.lists.isEmpty() || !login.canSyncWith(registeredDavEndpoint)) continue
                 attempted = true
-                syncAccountLists(repo, login, account.lists, ::open) { list, result, failure ->
+                syncAccountLists(repo, login, account.lists, ::open, starting = { activeListId = it.listId }) { list, result, failure ->
                     if (result != null) {
                         if (result.downloaded > 0) reloadBoard = true
                         issues.removeAll { it.list.listId == list.listId }
@@ -127,7 +129,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
                 else -> R.string.dav_synced
             }
             if (attempted && error == 0) lastSync = System.currentTimeMillis()
-        } finally { if (reloadBoard) changed() }
+        } finally { activeListId = null; if (reloadBoard) changed() }
     }
     fun clearDiscovery() {
         discoverySession++; draft = null; found = null; subscribed = emptySet()
@@ -229,6 +231,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
                         for (list in lists) repo.bindDavCollection(login.id, list.url, list.name)
                         if (sources.isNotEmpty()) open(login).use { client ->
                             for (source in sources) {
+                                activeListId = source.ifEmpty { null }
                                 val intent = repo.reserveDavPublication(login.id,checkNotNull(home),source)
                                 try { client.createCalendar(intent) }
                                 catch (e: DavPublicationCollision) { blockedPublication = intent; throw e }
@@ -237,7 +240,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
                                 if (source.isEmpty()) offerEmpty = false
                             }
                         }
-                    } finally { reloadLocked(); changed() }
+                    } finally { activeListId = null; reloadLocked(); changed() }
                 }
             } catch (e: Exception) {
                 // A previous selection may already have succeeded. Remove it from the choices
