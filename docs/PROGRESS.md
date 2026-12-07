@@ -11,9 +11,13 @@ below. M11 (deep subtasks) and M12 (tags and saved filters) are outside this rel
 **Next Cloud gate:** On the installed Windows and physical Android DEV apps,
 keep both clients open and verify a disposable My Day task in each direction
 without a refresh. Repeat with a newly shared custom list and check that an
-unselected local list stays private. Library tests passed on Radicale,
-Nextcloud and the private service. The packaged Windows UI and a Pixel phone
-were also tested separately. The [safe sync plan](plans/safe-sync.md#order-of-rollout)
+unselected local list stays private. On December 8, the packaged Windows VM
+received a synthetic peer's My Day task in 5.1 s without losing the draft;
+its own new task reached the fixture in 1.0 s. Showing and then separating
+one of two same-named custom calendars also passed. The Windows and Android
+libraries kept My Day dates, UIDs and list identities in both directions
+against Radicale. The updated physical Pixel and hosted pair are still pending.
+Earlier library tests passed on Nextcloud and the private service. The [safe sync plan](plans/safe-sync.md#order-of-rollout)
 records those results and the remaining first-connection cases.
 
 **Cloud signup and billing are not public.** With a

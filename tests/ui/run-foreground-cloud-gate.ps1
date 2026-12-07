@@ -50,6 +50,11 @@ function Select-TasksView([string]$ListUid, [string]$Label) {
         Start-Sleep -Milliseconds 200
         $action = Find-Peer $id
         if ($null -ne $action -and !$action.Current.IsOffscreen -and $action.Current.IsEnabled -and $action.Current.Name -ceq $Label) {
+            if ($Label -ceq 'Show as a separate list on this PC') {
+                $picture = Join-Path $dir 'connected-tasks-settings.png'
+                & winapp ui screenshot -w (Get-Process -Id $appPid).MainWindowHandle -o $picture | Out-Null
+                if ($LASTEXITCODE -ne 0 -or !(Test-Path $picture)) { throw 'The synthetic connected Settings screenshot was not saved.' }
+            }
             Ui @('invoke',$id)
             return
         }
