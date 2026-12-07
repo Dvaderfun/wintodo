@@ -16,7 +16,10 @@ received a synthetic peer's My Day task in 5.1 s without losing the draft;
 its own new task reached the fixture in 1.0 s. Showing and then separating
 one of two same-named custom calendars also passed. The Windows and Android
 libraries kept My Day dates, UIDs and list identities in both directions
-against Radicale. The updated physical Pixel and hosted pair are still pending.
+against Radicale. The updated Pixel 10 Pro passed all 16 isolated account and
+sync checks, including a newly published list appearing in open My Day, a
+phone edit reaching the synthetic peer, and grouping only the chosen Tasks
+list. The two installed apps still need the hosted check above.
 Earlier library tests passed on Nextcloud and the private service. The [safe sync plan](plans/safe-sync.md#order-of-rollout)
 records those results and the remaining first-connection cases.
 
