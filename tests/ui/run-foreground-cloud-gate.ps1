@@ -1,3 +1,4 @@
+param([switch]$CustomListRecovery)
 # Exercise the real packaged app, PasswordVault and sync timers against synthetic loopback peers.
 if ($env:WINTODO_ALLOW_LOCAL_UI -ne '1' -or
     (Get-ItemPropertyValue 'HKLM:\SOFTWARE\Microsoft\Virtual Machine\Guest\Parameters' VirtualMachineName -ErrorAction SilentlyContinue) -cne 'WintodoTest') {
@@ -89,9 +90,18 @@ try {
         Start-Sleep -Milliseconds 200
     }
     Ui @('wait-for','Todo.Nav.Settings','-t','60000')
+    if ($CustomListRecovery) {
+        . (Join-Path $PSScriptRoot 'foreground-cloud-custom-lists.ps1') -Prepare
+    }
     Ui @('invoke','Todo.Nav.Settings')
     Ui @('wait-for','Todo.Settings.Cloud.Connect','-p','IsEnabled','--value','True','-t','10000')
     Ui @('invoke','Todo.Settings.Cloud.Connect')
+    if ($CustomListRecovery) {
+        . (Join-Path $PSScriptRoot 'foreground-cloud-custom-lists.ps1')
+        $report.status = 'PASS'
+        Write-Host 'The packaged app published only the selected list. Its offline completion and the new peer task converged after restart.'
+        return
+    }
     Ui @('wait-for','Todo.Settings.Sync.Now','-p','IsEnabled','--value','True','-t','75000')
     Ui @('wait-for','Todo.Settings.Sync.ListSummary','-p','Name','--value','1 list is set to sync automatically.')
     if ($broker.DeviceRequests -ne 1) { throw 'The synthetic connected device was not issued.' }

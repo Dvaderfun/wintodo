@@ -24,6 +24,9 @@ public sealed class CloudSignInFixture : IDisposable
     readonly object gate = new object();
     // When a gate supplies its M13 loopback DAV fixture, exercise a complete connected account.
     public int DavFixturePort { get; set; }
+    // Drop only this app's DAV connections. The gate's independent peer can still edit the server.
+    public volatile bool DavOffline;
+    public int DroppedDavRequests;
     readonly HttpClient davPeer = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false });
     string redirect, challenge, heldState, heldChallenge;
     public volatile bool HoldRedirect = true;
@@ -127,6 +130,7 @@ public sealed class CloudSignInFixture : IDisposable
         }
         if (!isBroker && DavFixturePort!=0 && url.AbsolutePath.StartsWith("/dav/",StringComparison.Ordinal) &&
             Field(headers,"Authorization")=="Basic "+Convert.ToBase64String(Encoding.UTF8.GetBytes(Account+":synthetic-dav-secret"))) {
+            if (DavOffline) { Interlocked.Increment(ref DroppedDavRequests); return; }
             ServeDav(stream,method,url.AbsolutePath,headers,body); return;
         }
         if (!isBroker) LastFailure="unexpected account API request";

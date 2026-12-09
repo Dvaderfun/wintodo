@@ -14,6 +14,14 @@ without manual refresh. **Next Cloud gate:** publish a new custom list and
 check that its tasks reach the other device while an unselected local list
 stays private.
 
+The December 10 Windows/Android library run passed selective sharing,
+offline restart with peer edits, and a fresh 359-resource download against
+the released server code on disposable SQL. The packaged Windows VM also
+published only the chosen list, kept its offline completion through restart,
+and received a peer task on reconnect without manual refresh. The expanded
+Android UI check is built; its physical Pixel run is pending. These tests
+do not close the installed-client production check.
+
 In a separate test, the packaged Windows VM
 received a synthetic peer's My Day task in 5.1 s without losing the draft;
 its own new task reached the fixture in 1.0 s. Showing and then separating
