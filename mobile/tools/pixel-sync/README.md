@@ -29,6 +29,26 @@ the installed SDK's `adb devices -l`. Use the workspace's existing Radicale
 artifacts/android-caldav-live/venv/Scripts/python.exe mobile/tools/pixel-sync/run.py --serial '<paired-TLS-serial>' --adb artifacts/mobile-local/sdk/platform-tools/adb.exe --aapt2 artifacts/mobile-local/sdk/build-tools/36.0.0/aapt2.exe
 ```
 
+If you have the Pixel's current **IP address and port**, add
+`--connect-endpoint '<IP:port>'` to that command. Use the value on the main
+**Wireless debugging** screen, not the pairing dialog. The runner matches it
+against the previously paired TLS service and pins that service's online ADB
+transport for installation, testing, and cleanup. It never installs over a
+bare IP serial. The SDK does not expose TLS or paired peer identity on an
+IP-only row in `adb devices -l`; receiving a model name there is insufficient.
+
+If the paired name is missing, use the same SDK's `adb mdns check`, then
+`adb mdns services` and `adb devices -l`. On the unlocked Pixel, confirm
+this workstation is under **Paired devices** and that both devices are on a
+Wi-Fi network that permits local multicast. If necessary, toggle **Wireless
+debugging** off and on and read the new port. Match the advertised
+`_adb-tls-connect._tcp` instance and its address against the intended Pixel;
+use the full service name from the online device row. `_adb._tcp` is the
+legacy plaintext service, and `_adb-tls-pairing._tcp` is for pairing. If
+only an IP row remains, leave the gate pending. This does not require forgetting
+the phone or signing in again. See [Android's wireless ADB guidance](https://developer.android.com/tools/adb#wireless)
+and [the ADB service definitions](https://android.googlesource.com/platform/packages/modules/adb/+/refs/heads/main/docs/dev/adb_wifi.md).
+
 The runner checks both package IDs, launches an HTTPS Radicale instance
 on host loopback and reserves a fresh reverse port on the selected device.
 Use the physical Pixel by default. If the developer explicitly authorizes an
@@ -59,7 +79,12 @@ to a real identity provider, purchase anything, or prove the browser's
 provider consent UI. The runner also exercises the account form, conflict
 review and Android job regressions. The foreground test leaves My Day open,
 publishes a new list with a synthetic peer task, and checks that the row appears without a tap.
-A local edit then uploads without contacting the other unchanged collection.
+It then opens that custom list and saves a task while the fixture refuses the phone's
+requests. The phone's Wi-Fi stays on. After the fixture reconnects, the open list must
+receive a peer edit and upload the queued task without a manual refresh. A fresh peer
+must read both tasks with their original UIDs. The test also checks that the private
+list and its task never appear in an outgoing request. This is an isolated client
+test; it does not certify the hosted service.
 Finally the runner removes only its
 own reverse port, packages and disposable server. Redacted results stay in
 `artifacts/pixel-sync/`.
