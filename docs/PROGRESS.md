@@ -23,9 +23,11 @@ Pixel 10 Pro passed all 16 [isolated Android checks](../mobile/tools/pixel-sync/
 on Android API 37 on December 10. The open app kept an unshared list local,
 queued an offline task and exchanged edits with its test peer after reconnect
 without a refresh. Both test packages were removed. These runs used test
-peers. The December 10 hosted check ended without a confirmed test task
-when the browser sign-in window expired. Custom-list sync between the two
-installed DEV apps on production remains unverified.
+peers. In a separate December 10 production check, the open Windows DEV
+app received a new server list and its updated task without manual refresh.
+It removed the task after the server deleted it; the list stayed available.
+Production receipt on the Pixel was not confirmed for this task. Explicit
+publication of a local list from an installed app still needs a hosted check.
 
 In a separate test, the packaged Windows VM
 received a synthetic peer's My Day task in 5.1 s without losing the draft;
