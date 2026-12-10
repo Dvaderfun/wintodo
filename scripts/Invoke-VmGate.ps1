@@ -21,7 +21,8 @@ Runs one UI gate (or Measure-Perf.ps1) inside the WintodoTest VM and returns its
 5. Copies the guest's tests/ui/artifacts back into tests/ui/artifacts/, the gate's
    console output to tests/ui/artifacts/vm/<gate>-<timestamp>.log, and
    docs/PERF.md if the gate changed it.
-6. Turns the VM off (state is discarded at the next restore) unless -KeepRunning.
+6. Unless -KeepRunning, turns the VM off. A successful run with its evidence copied
+   returns to 'clean' immediately. A failed run keeps its disk until the next restore.
 
 Nothing runs on the host desktop. Build first (see docs/guides/testing.md).
 
@@ -119,6 +120,7 @@ $perfPath = Join-Path $repositoryRoot 'docs\PERF.md'
 $perfHash = (Get-FileHash -LiteralPath $perfPath).Hash
 $session = $null
 $gateExitCode = 1
+$evidenceCopied = $false
 $brokerThumbprint = $null
 $brokerCertScript = Join-Path $repositoryRoot 'tests\ui\Set-GuestCloudBrokerCertificate.ps1'
 
@@ -298,7 +300,8 @@ exit `$code
 
     Write-Host 'Copying artifacts back'
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $logPath) | Out-Null
-    Copy-Item -FromSession $session -LiteralPath "$guestRoot\gate.log" -Destination $logPath -ErrorAction SilentlyContinue
+    $logErrorAction = if ($gateExitCode -eq 0) { 'Stop' } else { 'Continue' }
+    Copy-Item -FromSession $session -LiteralPath "$guestRoot\gate.log" -Destination $logPath -ErrorAction $logErrorAction
     if ($guestState.HasArtifacts) {
         Copy-Item -FromSession $session -Path "$guestRoot\tests\ui\artifacts\*" -Destination $hostArtifacts -Recurse -Force
     }
@@ -312,6 +315,7 @@ exit `$code
             Write-Host 'docs/PERF.md updated from the guest.'
         }
     }
+    $evidenceCopied = ($guestState.ExitCode -ceq '0' -and $null -ne $taskResult -and $taskResult -eq 0)
 } finally {
     if ($session) {
         if ($brokerThumbprint) {
@@ -325,12 +329,29 @@ exit `$code
         }
         Remove-PSSession $session
     }
-    if (-not $KeepRunning -and (Get-VM -Name $VmName).State -ne 'Off') {
-        Stop-VM -Name $VmName -TurnOff -Force
+    try {
+        if (-not $KeepRunning) {
+            if ((Get-VM -Name $VmName).State -ne 'Off') {
+                Stop-VM -Name $VmName -TurnOff -Force
+            }
+            if ($gateExitCode -eq 0 -and $evidenceCopied) {
+                Write-Host "Discarding successful run's guest disk changes after copying evidence"
+                Restore-VMCheckpoint -VMName $VmName -Name clean -Confirm:$false
+                # A standard checkpoint can also restore saved memory. Discard only the
+                # working VM's saved state; the checkpoint still contains its unlocked desktop.
+                if ((Get-VM -Name $VmName).State -eq 'Saved') {
+                    Remove-VMSavedState -VMName $VmName -Confirm:$false
+                }
+                if ((Get-VM -Name $VmName).State -ne 'Off') {
+                    Stop-VM -Name $VmName -TurnOff -Force
+                }
+            }
+        }
+    } finally {
+        Remove-Item -LiteralPath $payloadPath -ErrorAction SilentlyContinue
+        $mutex.ReleaseMutex()
+        $mutex.Dispose()
     }
-    Remove-Item -LiteralPath $payloadPath -ErrorAction SilentlyContinue
-    $mutex.ReleaseMutex()
-    $mutex.Dispose()
 }
 
 if (Test-Path -LiteralPath $logPath) {

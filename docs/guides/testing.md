@@ -330,11 +330,13 @@ $baseline = 'tests\ui\artifacts\completion-measure\vm\timings.json'
 5. Copies the guest's `tests/ui/artifacts` into `tests/ui/artifacts/`, the gate's
    console output into `tests/ui/artifacts/vm/<gate>-<timestamp>.log`, and
    `docs/PERF.md` if the gate changed it (unless the host copy changed meanwhile).
-6. Turns the VM off (unless `-KeepRunning`) and exits with the gate's exit code.
+6. Unless `-KeepRunning` was requested, turns the VM off. After a verified
+   success and successful evidence transfer, it also restores `clean` to free
+   the run's disk changes. A failed or interrupted run keeps its working disk
+   for inspection until the next run restores `clean`.
 
-Only one run at a time; a second concurrent run fails immediately. Gates may
-change Windows settings in the guest (contrast, animations); the next restore
-discards them.
+Only one run at a time; a second concurrent run fails immediately. Restoring
+`clean` also resets guest Windows settings such as contrast and animations.
 
 The real Share fixture is a BCL-free native C++ desktop source using the Windows
 DataTransferManager HWND interop. Build it on the host with

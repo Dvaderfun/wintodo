@@ -50,6 +50,12 @@ rollback is no longer needed. Review the checkpoint list during cleanup:
 Get-VMCheckpoint -VMName WintodoTest | Format-Table Name, CreationTime, ParentSnapshotName
 ```
 
+`Invoke-VmGate.ps1` also restores `clean` after a successful gate once the
+guest's log, artifacts and any performance report have been copied to the host.
+The VM stays off between runs. On failure the working disk is retained until
+the next gate's initial restore; use `-KeepRunning` when you need a live guest
+for inspection. No additional checkpoint is created per run.
+
 Use Hyper-V Manager to delete **only** an obsolete checkpoint, with the VM off
 and no gate running. Hyper-V merges the underlying changes; wait for it to
 finish before the next gate. Never delete `.vhdx` or `.avhdx` files directly,
