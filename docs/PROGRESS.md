@@ -18,9 +18,14 @@ The December 10 Windows/Android library run passed selective sharing,
 offline restart with peer edits, and a fresh 359-resource download against
 the released server code on disposable SQL. The packaged Windows VM also
 published only the chosen list, kept its offline completion through restart,
-and received a peer task on reconnect without manual refresh. The expanded
-Android UI check is built; its physical Pixel run is pending. These tests
-do not close the installed-client production check.
+and received a peer task on reconnect without manual refresh. The physical
+Pixel 10 Pro passed all 16 [isolated Android checks](../mobile/tools/pixel-sync/README.md)
+on Android API 37 on December 10. The open app kept an unshared list local,
+queued an offline task and exchanged edits with its test peer after reconnect
+without a refresh. Both test packages were removed. These runs used test
+peers. The December 10 hosted check ended without a confirmed test task
+when the browser sign-in window expired. Custom-list sync between the two
+installed DEV apps on production remains unverified.
 
 In a separate test, the packaged Windows VM
 received a synthetic peer's My Day task in 5.1 s without losing the draft;
