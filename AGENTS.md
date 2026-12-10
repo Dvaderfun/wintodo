@@ -55,6 +55,7 @@ dotnet test  Wintodo.sln -p:Platform=x64                # Core + Data + Sync uni
 .\scripts\Invoke-VmGate.ps1 -Gate run-m8-gate.ps1       # a UI gate, in the test VM (needs a Debug x64 build)
 .\scripts\Publish-Aot.ps1                               # Native AOT publish, x64 + ARM64
 .\scripts\Measure-Perf.ps1 -Milestone <Mx>              # perf rows into docs/PERF.md
+.\scripts\Clear-LocalArtifacts.ps1                      # preview expired local artifacts (-Apply to prune)
 winapp find-ui "<control or pattern>"                   # real WinUI samples before writing XAML
 ```
 
@@ -163,6 +164,9 @@ searching with coding. More: [docs/guides/ai-tooling.md](docs/guides/ai-tooling.
 - Use one checkout for `main` and `dev`. Switch branches with `git switch`;
   keep development work on `dev` until it is ready for `main`. If a task needs
   an isolated worktree, retire it after preserving its changes and local evidence.
+- Keep `artifacts/` and `tests/ui/artifacts/` temporary and small: remove large
+  scratch build trees when a task finishes, pin reusable local tools with `.keep`,
+  and follow [docs/guides/local-artifact-retention.md](docs/guides/local-artifact-retention.md).
 - Batch fixes: read all build errors, fix all, rebuild once.
 - Do not change the plan or an accepted decision silently. Say so, write an ADR,
   get the owner's acknowledgement, then change it.

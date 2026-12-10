@@ -56,7 +56,8 @@ function Assert-CiDependencyAuditBindingUnchanged {
 }
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
-$privateRoot = Join-Path $repositoryRoot ('artifacts/ci-security/' + [Guid]::NewGuid().ToString('N'))
+$privateBase = Join-Path $repositoryRoot 'artifacts/ci-security'
+$privateRoot = Join-Path $privateBase ([Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $privateRoot | Out-Null
 $project = if ($AppOnly) { 'src/Wintodo.App/Wintodo.csproj' } else { 'Wintodo.sln' }
 $projectSet = if ($AppOnly) { 'app' } else { 'solution' }
@@ -90,6 +91,14 @@ try {
     }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $summary) | Out-Null
     Move-Item -LiteralPath $privateSummary -Destination $summary
+    # Passing runs have already published the sanitized summary; remove private scratch without printing paths.
+    $resolved = (Resolve-Path -LiteralPath $privateRoot).Path
+    $parent = (Resolve-Path -LiteralPath $privateBase).Path
+    if ([IO.Path]::GetDirectoryName($resolved) -eq $parent -and [IO.Path]::GetFileName($resolved) -cmatch '^[0-9a-f]{32}$' -and
+        !((Get-Item -LiteralPath $resolved -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+        !(Get-ChildItem -LiteralPath $resolved -Recurse -Force -Attributes ReparsePoint | Select-Object -First 1)) {
+        Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction SilentlyContinue
+    }
     Write-Host 'CI dependency audit passed; evidence: SafeTestResults/dependencies.json'
 } catch {
     Write-Host 'CI dependency audit failed; review private report.'

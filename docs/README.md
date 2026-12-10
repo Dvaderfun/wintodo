@@ -68,6 +68,7 @@ Store and Cloud documentation must reflect the services actually available. Publ
 
 - [guides/build-and-run.md](guides/build-and-run.md) — prerequisites, build, run, debug a crash, AOT publish
 - [guides/testing.md](guides/testing.md) — unit tests, UI gate scripts, AutomationIds, writing a new gate
+- [guides/local-artifact-retention.md](guides/local-artifact-retention.md) — expire local preview and gate outputs, retain evidence, review VM checkpoints
 - [guides/diagnostics.md](guides/diagnostics.md) — safe app traces, private diagnostic limits and sanitized CI test summaries
 - [guides/network-limits.md](guides/network-limits.md) — response, attachment and import byte budgets, deadlines and staging cleanup
 - [guides/migrations.md](guides/migrations.md) — adding a SQLite schema migration

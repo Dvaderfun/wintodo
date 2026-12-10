@@ -104,6 +104,8 @@ Most `run-*-gate.ps1` scripts launch the **already-built Debug x64 output**
 `winapp run <folder> --detach --json`, points it at a throwaway database under
 `tests\ui\artifacts\<area>\run-<timestamp>\`, runs the matching suite, then
 stops the app. Artifacts (results JSON, screenshots, UI trees) are gitignored.
+Use the [local artifact retention policy](local-artifact-retention.md) to prune
+old runs and review VM checkpoints.
 
 The examples below show the gate scripts; on this machine, run each one through
 `.\scripts\Invoke-VmGate.ps1 -Gate <name>`.

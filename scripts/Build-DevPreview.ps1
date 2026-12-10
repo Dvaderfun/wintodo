@@ -15,11 +15,12 @@ param(
 
 $ErrorActionPreference = 'Stop'
 if ($env:WintodoCloudRegistrationFile) { throw 'Unset the ambient WintodoCloudRegistrationFile; DEV verifies and bundles its own production registration.' }
+. (Join-Path $PSScriptRoot 'ArtifactRetention.Common.ps1')
 $repo = Split-Path -Parent $PSScriptRoot
 function Check-Native([string]$action) { if ($LASTEXITCODE -ne 0) { throw "$action failed ($LASTEXITCODE)." } }
 $source = (git -C $repo rev-parse HEAD).Trim()
 Check-Native 'Git revision'
-$dirty = git -C $repo status --porcelain -- src scripts/dev_preview.py scripts/Build-DevPreview.ps1 scripts/Test-ReleasePackage.py scripts/Test-ReleasePrivacy.py scripts/Prepare-CloudRegistration.py Directory.Build.props Directory.Build.targets Directory.Packages.props global.json NuGet.Config
+$dirty = git -C $repo status --porcelain -- src scripts/dev_preview.py scripts/Build-DevPreview.ps1 scripts/ArtifactRetention.Common.ps1 scripts/Test-ReleasePackage.py scripts/Test-ReleasePrivacy.py scripts/Prepare-CloudRegistration.py Directory.Build.props Directory.Build.targets Directory.Packages.props global.json NuGet.Config
 Check-Native 'Check source'
 if ($dirty) { throw 'Commit the app and its build inputs first; a preview never silently drops edits.' }
 $revision = if ($PSBoundParameters.ContainsKey('PreviewRevision')) { $PreviewRevision } else {
@@ -101,6 +102,7 @@ Check-Native 'Source-path privacy check'
 $null = New-Item -ItemType Directory -Path $dest
 Copy-Item -LiteralPath $package -Destination $dest
 Copy-Item -LiteralPath (Join-Path $stage 'dev-icon.png') -Destination $dest
+Copy-Item -LiteralPath @((Join-Path $build 'structure.json'), (Join-Path $build 'privacy.json')) -Destination $dest
 [IO.File]::WriteAllBytes((Join-Path $dest 'Wintodo-DEV-public.cer'), $cert.Export([Security.Cryptography.X509Certificates.X509ContentType]::Cert))
 $homeTrust = Test-Path -LiteralPath ("Cert:\LocalMachine\TrustedPeople\"+$cert.Thumbprint)
 [ordered]@{source=$source;file=$fileName;version=$version;architecture='x64';identity='Wintodo.Hybrid.Dev';
@@ -109,3 +111,9 @@ $homeTrust = Test-Path -LiteralPath ("Cert:\LocalMachine\TrustedPeople\"+$cert.T
     sha256=(Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()} |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dest 'build.json') -Encoding utf8NoBOM
 Write-Output "Verified: $(Join-Path $dest $fileName)"
+try {
+    $work = Get-ArtifactDirectory (Join-Path $root 'work')
+    if ($null -eq (Remove-ArtifactEntry $work (Split-Path -Leaf $build))) {
+        Write-Warning "Preview scratch directory retained: $build"
+    }
+} catch { Write-Warning "Could not remove preview scratch directory ${build}: $($_.Exception.Message)" }

@@ -72,6 +72,10 @@ public CER and icon preview. Structural and privacy checks, exact icon checks,
 and readback of the compiled DEV labels run before the installer is delivered.
 The script does not install or launch either app.
 
+After a successful build the script removes its compile tree. See the
+[local artifact retention policy](local-artifact-retention.md) for old scratch
+directories, installer expiry, and how to keep a specific rollback installer.
+
 ## Verify an update
 
 Run the installed-package gate in WintodoTest with both signed packages. Stage
