@@ -16,10 +16,16 @@ import com.univera.wintodo.shared.DavFailureKind
 import com.univera.wintodo.shared.TaskRepository
 import com.univera.wintodo.shared.TaskViews
 import com.univera.wintodo.shared.bindDavCollection
+import com.univera.wintodo.shared.davCollections
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -179,5 +185,54 @@ class DavRefreshJobTest {
         assertEquals(list, account.lists.single().listId)
         assertEquals(staging.id, vault.read().single().id)
         assertEquals(queued.id, repo.load().activeIn(list).single().id)
+    }
+
+    @Test fun remotelyDeletedCollection404RemovesCleanListAndDetachesDirtyListWithoutBlockingLiveLists() = runBlocking {
+        val origin = "https://fixture.invalid"
+        val owner = "acc_" + "9".repeat(32)
+        val login = DavLogin.fromInput("$origin/dav/", owner, "fixture-only", "dev_" + "8".repeat(32))
+        val home = "/dav/$owner/"
+        val goneCleanPath = home + "gone-clean/"
+        val goneDirtyPath = home + "gone-dirty/"
+        val livePath = home + "live/"
+        val repo = TaskRepository(directory.root.resolve("deleted404.sqlite").path)
+        val cleanId = repo.bindDavCollection(login.id, origin + goneCleanPath, "Gone clean")
+        val dirtyId = repo.bindDavCollection(login.id, origin + goneDirtyPath, "Gone dirty")
+        val liveId = repo.bindDavCollection(login.id, origin + livePath, "Still live")
+        val offlineTask = repo.createTask(dirtyId, "Keep offline edit").activeIn(dirtyId).single()
+        fun row(href: String, props: String) =
+            "<d:response><d:href>$href</d:href><d:propstat><d:prop>$props</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+        fun multi(rows: String) = """<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">$rows</d:multistatus>"""
+        fun calendar(path: String, name: String) = row(path,
+            "<d:resourcetype><c:calendar/></d:resourcetype><d:displayname>$name</d:displayname>" +
+            "<c:supported-calendar-component-set><c:comp name=\"VTODO\"/></c:supported-calendar-component-set><d:sync-token>r1</d:sync-token>")
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val path = request.url.encodedPath
+            val xml = request.body?.let { Buffer().apply { it.writeTo(this) }.readUtf8() }.orEmpty()
+            val (code, payload) = when {
+                request.method == "PROPFIND" && path == "/dav/" -> 207 to multi(row(path,
+                    "<d:current-user-principal><d:href>$home</d:href></d:current-user-principal><c:calendar-home-set><d:href>$home</d:href></c:calendar-home-set>"))
+                request.method == "PROPFIND" && path == home -> 207 to multi(row(home, "") + calendar(home + "tasks/", "Tasks") + calendar(livePath, "Still live"))
+                path == goneCleanPath || path == goneDirtyPath -> 404 to ""
+                path == livePath && request.method == "PROPFIND" -> 207 to multi(row(livePath, "<d:sync-token>r1</d:sync-token>"))
+                path == livePath && "calendar-query" in xml -> 207 to multi("")
+                else -> 405 to ""
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("Fixture")
+                .code(code).body(payload.toResponseBody()).build()
+        }.build()
+        val failures = mutableListOf<Exception>()
+        syncAccountLists(repo, login, repo.davCollections(login.id),
+            open = { AndroidDavClient(it.endpoint, it.username, it.password, http, it.managedDevice != null) }) { _, _, err ->
+            if (err != null) failures += err
+        }
+        assertTrue("Expected zero sync failures, got $failures", failures.isEmpty())
+        val board = repo.load()
+        assertFalse("Clean remotely deleted list should be removed", board.collections.any { it.id == cleanId })
+        assertTrue("Dirty remotely deleted list should stay locally", board.collections.any { it.id == dirtyId })
+        assertEquals(listOf(offlineTask.id), board.activeIn(dirtyId).map { it.id })
+        assertEquals(setOf(liveId), board.syncedListIds)
+        assertEquals(listOf(liveId), repo.davCollections(login.id).map { it.listId })
     }
 }
