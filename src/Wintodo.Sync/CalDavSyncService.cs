@@ -397,8 +397,9 @@ public sealed partial class CalDavSyncService : IDisposable
                     ServerStatusCode = HttpStatusCode.Unauthorized,
                 };
             }
+            IReadOnlySet<string>? discoveredCollectionUrls = null;
             if (selectedLists is null)
-                await DiscoverAndRefreshCollectionsAsync(account, secret, cancellationToken).ConfigureAwait(false);
+                discoveredCollectionUrls = await DiscoverAndRefreshCollectionsAsync(account, secret, cancellationToken).ConfigureAwait(false);
             IReadOnlyList<TodoList> lists = await _store.GetSyncListsAsync(
                 account.Id,
                 includeDeleted: true,
@@ -412,15 +413,30 @@ public sealed partial class CalDavSyncService : IDisposable
             foreach (TodoList list in lists.Where(value => !value.IsDeleted && value.RemoteUrl is not null))
             {
                 SetActiveList(list.Id);
-                await PullListAsync(
-                    account,
-                    secret,
-                    list,
-                    accountListIds,
-                    blockedListIds,
-                    result,
-                    conflictedUids,
-                    cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await PullListAsync(
+                        account,
+                        secret,
+                        list,
+                        accountListIds,
+                        blockedListIds,
+                        result,
+                        conflictedUids,
+                        cancellationToken).ConfigureAwait(false);
+                }
+                catch (CalDavProtocolException ex) when (ex.StatusCode == HttpStatusCode.NotFound && !list.IsDefault)
+                {
+                    discoveredCollectionUrls ??= (await _client.GetCollectionsAsync(account, secret, cancellationToken).ConfigureAwait(false))
+                        .Select(collection => collection.Url.AbsoluteUri)
+                        .ToHashSet(StringComparer.Ordinal);
+                    if (discoveredCollectionUrls.Contains(list.RemoteUrl!))
+                        throw;
+                    await _store.ReconcileRemotelyDeletedListAsync(list.Id, account.Id, list.RemoteUrl!, cancellationToken)
+                        .ConfigureAwait(false);
+                    blockedListIds.Add(list.Id);
+                    result.PulledCount++;
+                }
             }
 
             SetActiveList(null);
@@ -485,7 +501,7 @@ public sealed partial class CalDavSyncService : IDisposable
         result.ErrorMessage = DiagnosticException.Describe(exception, exception.StatusCode);
     }
 
-    private async Task DiscoverAndRefreshCollectionsAsync(
+    private async Task<IReadOnlySet<string>> DiscoverAndRefreshCollectionsAsync(
         Account account,
         string secret,
         CancellationToken cancellationToken)
@@ -508,6 +524,7 @@ public sealed partial class CalDavSyncService : IDisposable
                 collection.SyncToken,
                 usePristineDeviceDefault: collection.Url.AbsoluteUri == canonical, cancellationToken).ConfigureAwait(false);
         }
+        return collections.Select(collection => collection.Url.AbsoluteUri).ToHashSet(StringComparer.Ordinal);
     }
 
     private async Task EnsureDiscoveryAsync(
@@ -878,11 +895,19 @@ public sealed partial class CalDavSyncService : IDisposable
             Uri collectionUrl = new(changedList.RemoteUrl, UriKind.Absolute);
             if (change.Operation == ChangeOperation.Delete || changedList.IsDeleted)
             {
-                await _client.DeleteCollectionAsync(
-                    account,
-                    secret,
-                    collectionUrl,
-                    cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await _client.DeleteCollectionAsync(
+                        account,
+                        secret,
+                        collectionUrl,
+                        cancellationToken).ConfigureAwait(false);
+                }
+                catch (CalDavProtocolException exception) when (exception.StatusCode is HttpStatusCode.MethodNotAllowed or HttpStatusCode.Forbidden)
+                {
+                    refusal ??= exception;
+                    continue;
+                }
                 await _store.MarkListChangeSyncedAsync(
                     change.Id,
                     changedList.Uid,

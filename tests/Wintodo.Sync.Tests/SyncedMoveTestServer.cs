@@ -30,6 +30,14 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
     internal bool PreferDeleteInDelta { get; set; }
     internal Action<XElement>? ChangePublicationProofResponse { get; set; }
     internal bool RejectExistingWithPrecondition { get; set; }
+    internal bool RefuseCollectionDeletes { get; set; }
+
+    internal void RemoveCollection(string url)
+    {
+        foreach (string key in _resources.Keys.Where(item => item.StartsWith(url, StringComparison.Ordinal)).ToArray())
+            Remove(key);
+        _collections.Remove(url);
+    }
 
     internal string DiscoveryPath { get; init; } = "/";
     internal string PrincipalPath { get; init; } = "/principals/synthetic/";
@@ -99,9 +107,9 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
 
         if (observed.Method == "DELETE" && _collections.ContainsKey(observed.Url))
         {
-            foreach (string url in _resources.Keys.Where(url => url.StartsWith(observed.Url, StringComparison.Ordinal)).ToArray())
-                Remove(url);
-            _collections.Remove(observed.Url);
+            if (RefuseCollectionDeletes)
+                return new HttpResponseMessage(HttpStatusCode.MethodNotAllowed);
+            RemoveCollection(observed.Url);
             if (AfterWrite is not null) await AfterWrite(observed, cancellationToken);
             return new HttpResponseMessage(HttpStatusCode.NoContent);
         }
@@ -145,8 +153,13 @@ internal sealed class SyncedMoveTestServer : HttpMessageHandler
         if (observed.Method == "PROPFIND" && _resources.TryGetValue(observed.Url, out StoredMoveResource? stored))
             return Xml([Resource(observed.Url, stored)]);
 
+        if (observed.Method == "PROPFIND")
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+
         if (observed.Method == "REPORT")
         {
+            if (!_collections.ContainsKey(observed.Url))
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
             string token = XDocument.Parse(Encoding.UTF8.GetString(payload!)).Descendants(Dav + "sync-token").Single().Value;
             int since = int.Parse(token[6..], CultureInfo.InvariantCulture);
             IEnumerable<XElement> responses = _journal.Where(entry => entry.Version > since

@@ -404,7 +404,7 @@ internal class DavAccounts(private val repo: TaskRepository, private val vault: 
             DavFailureKind.NETWORK -> R.string.dav_network_error
             DavFailureKind.TEMPORARY_SERVER -> R.string.dav_server_busy_error
             DavFailureKind.STORAGE_LIMIT -> R.string.dav_storage_limit_error
-            DavFailureKind.PROTOCOL -> R.string.dav_protocol_error
+            DavFailureKind.NOT_FOUND, DavFailureKind.PROTOCOL -> R.string.dav_protocol_error
         }
         is DavPreconditionFailed -> R.string.dav_changed_again
         is DavPublicationCollision -> R.string.dav_publication_collision

@@ -4,7 +4,7 @@ package com.univera.wintodo.shared
 import kotlin.native.HiddenFromObjC
 
 @HiddenFromObjC enum class DavFailureKind {
-    INVALID_ADDRESS, AUTHENTICATION, ACCESS_DENIED, CERTIFICATE, NETWORK, TEMPORARY_SERVER, STORAGE_LIMIT, PROTOCOL,
+    INVALID_ADDRESS, AUTHENTICATION, ACCESS_DENIED, NOT_FOUND, CERTIFICATE, NETWORK, TEMPORARY_SERVER, STORAGE_LIMIT, PROTOCOL,
 }
 @HiddenFromObjC class DavFailure(val kind: DavFailureKind) : Exception(kind.name)
 @HiddenFromObjC data class DiscoveredDavCalendar(val url: String, val name: String, val changeHint: String? = null)
@@ -43,6 +43,7 @@ private fun DavReply.expect(vararg allowed: Int): DavReply {
     if (status !in allowed) throw DavFailure(when (status) {
         401 -> DavFailureKind.AUTHENTICATION
         403 -> DavFailureKind.ACCESS_DENIED
+        404 -> DavFailureKind.NOT_FOUND
         429, 503 -> DavFailureKind.TEMPORARY_SERVER
         507 -> DavFailureKind.STORAGE_LIMIT
         else -> DavFailureKind.PROTOCOL

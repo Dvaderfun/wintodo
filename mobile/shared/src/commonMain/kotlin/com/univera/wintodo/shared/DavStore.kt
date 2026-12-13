@@ -82,6 +82,33 @@ internal fun SQLiteConnection.insertRemoteCalendar(account: String, href: String
     access { _, _, _ -> write("UPDATE dav_bindings SET enabled=0 WHERE account=?") { bindText(1,accountId) } }
 }
 
+/** Reconciles a synced collection confirmed missing (404) on the server: soft-deletes it
+ * locally when clean, or detaches its DAV binding if unsynced offline edits exist. */
+@HiddenFromObjC suspend fun TaskRepository.reconcileRemotelyDeletedCollection(
+    accountId: String, listId: String, expectedHref: String
+): Boolean = davMutex.withLock {
+    access { now, _, _ ->
+        val isDefault = prepare("""SELECT l.is_default FROM dav_bindings b JOIN lists l ON l.uid=b.list_uid
+            WHERE b.list_uid=? AND b.account=? AND b.collection=? AND b.enabled=1 AND l.deleted_batch IS NULL""").use { s ->
+            s.bindText(1,listId); s.bindText(2,accountId); s.bindText(3,expectedHref)
+            if (s.step()) s.getLong(0) != 0L else return@access false
+        }
+        val preserveAsLocal = isDefault || dirtyDavItems(listId).isNotEmpty()
+        write("DELETE FROM dav_bindings WHERE list_uid=?") { bindText(1,listId) }
+        if (!preserveAsLocal) {
+            val batch = "remote-delete:${Uuid.random()}"
+            write("UPDATE lists SET deleted_batch=? WHERE uid=? AND deleted_batch IS NULL") {
+                bindText(1,batch); bindText(2,listId)
+            }
+            write("UPDATE tasks SET deleted_batch=? WHERE list_uid=? AND deleted_batch IS NULL") {
+                bindText(1,batch); bindText(2,listId)
+            }
+            log("list",listId,"delete",now)
+        }
+        true
+    }
+}
+
 /** Android backs up tasks but not account credentials. Retain a restored calendar's identity and
  * pending edits while making it usable offline until its owner explicitly reconnects it. */
 @HiddenFromObjC suspend fun TaskRepository.detachDavAccountsMissingFromVault(available: Set<String>): Boolean =

@@ -435,6 +435,7 @@ public sealed partial class ShellViewModel
             CalDavProtocolException { WriteRejection: CalendarWriteRejection.InvalidData } => "Sync_ServerRejectedTask",
             CalDavProtocolException { WriteRejection: CalendarWriteRejection.UidConflict } => "Sync_ServerConflictingTask",
             CalDavProtocolException { StatusCode: HttpStatusCode.Forbidden } => "Sync_CheckPermission",
+            CalDavProtocolException { StatusCode: HttpStatusCode.MethodNotAllowed } => "Sync_DeleteListNotSupported",
             CalDavProtocolException { StatusCode: HttpStatusCode.InsufficientStorage } when IsManagedCloud => "Sync_CloudCapacity",
             CalDavProtocolException { StatusCode: HttpStatusCode.InsufficientStorage } => "Sync_CheckCapacity",
             CalDavProtocolException

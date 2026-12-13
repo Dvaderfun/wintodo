@@ -1,6 +1,7 @@
 using System.Text;
 using System.Xml.Linq;
 using Wintodo.Core.Models;
+using Wintodo.Core.Queries;
 
 namespace Wintodo.Sync.Tests;
 
@@ -276,5 +277,70 @@ public sealed class CalDavOnboardingTests
         var attempts = f.Server.Requests.Where(r => r.Method == "MKCALENDAR").ToArray();
         Assert.Equal(2, attempts.Length);
         Assert.All(attempts, r => { Assert.Equal(firstRequest.Url, r.Url); Assert.Equal("*", r.IfNoneMatch); });
+    }
+
+    [Fact]
+    public async Task RemotelyDeletedCleanListIsRemovedWhileDirtyListIsDetachedLocally()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var f = await MoveTestFixture.CreateAsync();
+        string cleanUrl = f.SourceAccount.HomeSetUrl + "clean-list/";
+        string dirtyUrl = f.SourceAccount.HomeSetUrl + "dirty-list/";
+        f.Server.AddCollection(cleanUrl, "Clean");
+        f.Server.AddCollection(dirtyUrl, "Dirty");
+
+        using var http = new HttpClient(f.Server, disposeHandler: false);
+        using var sync = new CalDavSyncService(f.Store, f.Credentials, f.Clock, http);
+        Assert.Equal(SyncRunStatus.Success, (await sync.SyncAllAsync(ct)).Status);
+
+        TodoList clean = Assert.Single(await f.Store.GetListsAsync(ct), l => l.RemoteUrl == cleanUrl);
+        TodoList dirty = Assert.Single(await f.Store.GetListsAsync(ct), l => l.RemoteUrl == dirtyUrl);
+        await f.Store.CreateTaskAsync(new() { ListId = dirty.Id, Summary = "Keep offline edit" }, ct);
+
+        // Another device deletes both custom lists on the server.
+        f.Server.RemoveCollection(cleanUrl);
+        f.Server.RemoveCollection(dirtyUrl);
+        await f.Store.CreateTaskAsync(new() { ListId = f.Source.Id, Summary = "Still syncs" }, ct);
+
+        SyncRunResult run = await sync.SyncAllAsync(ct);
+        Assert.Equal(SyncRunStatus.Success, run.Status);
+        Assert.Null(run.ServerStatusCode);
+
+        IReadOnlyList<TodoList> lists = await f.Store.GetListsAsync(ct);
+        Assert.DoesNotContain(lists, l => l.Id == clean.Id);
+        TodoList preserved = Assert.Single(lists, l => l.Id == dirty.Id);
+        Assert.Null(preserved.AccountId);
+        Assert.Null(preserved.RemoteUrl);
+        Assert.Equal("Keep offline edit", Assert.Single(await f.Store.GetTasksAsync(ListQuery.ForList(dirty.Id), ct)).Summary);
+        Assert.Contains(f.Server.Tasks(f.Source.RemoteUrl!), t => t.Summary == "Still syncs");
+    }
+
+    [Fact]
+    public async Task RefusedCollectionDeleteReportsMethodNotAllowedWithoutBlockingOtherLists()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var f = await MoveTestFixture.CreateAsync();
+        string extraUrl = f.SourceAccount.HomeSetUrl + "extra/";
+        f.Server.AddCollection(extraUrl, "Extra");
+
+        using var http = new HttpClient(f.Server, disposeHandler: false);
+        using var sync = new CalDavSyncService(f.Store, f.Credentials, f.Clock, http);
+        Assert.Equal(SyncRunStatus.Success, (await sync.SyncAllAsync(ct)).Status);
+
+        TodoList extra = Assert.Single(await f.Store.GetListsAsync(ct), l => l.RemoteUrl == extraUrl);
+        await f.Store.DeleteListAsync(extra.Id, ct);
+        await f.Store.CreateTaskAsync(new() { ListId = f.Source.Id, Summary = "Unrelated upload" }, ct);
+        f.Server.RefuseCollectionDeletes = true;
+
+        SyncRunResult refused = await sync.SyncAllAsync(ct);
+        Assert.Equal(SyncRunStatus.Error, refused.Status);
+        Assert.Equal(System.Net.HttpStatusCode.MethodNotAllowed, refused.ServerStatusCode);
+        Assert.Contains(f.Server.Tasks(f.Source.RemoteUrl!), t => t.Summary == "Unrelated upload");
+
+        // Once the server supports collection DELETE, the queued delete succeeds cleanly.
+        f.Server.RefuseCollectionDeletes = false;
+        SyncRunResult cleared = await sync.SyncAllAsync(ct);
+        Assert.Equal(SyncRunStatus.Success, cleared.Status);
+        Assert.Null(cleared.ServerStatusCode);
     }
 }

@@ -103,6 +103,17 @@ public interface ISyncStore
         bool isEnabled,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Reconciles a synced list confirmed missing (404) on the server: soft-deletes it
+    /// locally when clean, or detaches it to a local-only list if unsynced edits exist.
+    /// Returns true if the list was soft-deleted, false if preserved locally or unchanged.
+    /// </summary>
+    Task<bool> ReconcileRemotelyDeletedListAsync(
+        long listId,
+        long accountId,
+        string expectedRemoteUrl,
+        CancellationToken cancellationToken = default);
+
     Task<CalendarPublication> ReserveCalendarPublicationAsync(long listId, long accountId, string suggestedUrl,
         CancellationToken cancellationToken = default);
 

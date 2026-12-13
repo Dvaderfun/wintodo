@@ -486,6 +486,126 @@ public sealed partial class SqliteTaskStore
             cancellationToken);
     }
 
+    public Task<bool> ReconcileRemotelyDeletedListAsync(
+        long listId,
+        long accountId,
+        string expectedRemoteUrl,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedRemoteUrl);
+        return ExecuteWriteAsync(
+            (connection, transaction, context) =>
+            {
+                TodoList? list = null;
+                using (SqliteCommand lookup = connection.CreateCommand())
+                {
+                    lookup.Transaction = transaction;
+                    lookup.CommandText = $"SELECT {ListColumns} FROM lists l WHERE l.id = @id;";
+                    lookup.Parameters.AddWithValue("@id", listId);
+                    using SqliteDataReader reader = lookup.ExecuteReader();
+                    if (reader.Read()) list = SqliteMapper.ReadList(reader);
+                }
+
+                if (list is null || list.IsDeleted || list.AccountId != accountId
+                    || !string.Equals(list.RemoteUrl, expectedRemoteUrl, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                bool hasLocalWork;
+                using (SqliteCommand check = connection.CreateCommand())
+                {
+                    check.Transaction = transaction;
+                    check.CommandText = """
+                        SELECT CASE
+                            WHEN EXISTS (SELECT 1 FROM tasks WHERE list_id = @listId AND is_deleted = 0 AND is_dirty = 1) THEN 1
+                            WHEN EXISTS (SELECT 1 FROM task_move_outbox WHERE source_list_id = @listId OR destination_list_id = @listId) THEN 1
+                            WHEN EXISTS (
+                                SELECT 1 FROM change_log c
+                                JOIN tasks t ON t.uid = c.entity_uid
+                                WHERE c.entity_type = 0 AND c.synced = 0 AND t.list_id = @listId AND t.is_deleted = 0
+                            ) THEN 1
+                            ELSE 0
+                        END;
+                        """;
+                    check.Parameters.AddWithValue("@listId", listId);
+                    hasLocalWork = Convert.ToInt64(check.ExecuteScalar() ?? 0L, CultureInfo.InvariantCulture) != 0;
+                }
+
+                bool preserveAsLocal = hasLocalWork || list.IsDefault
+                    || (ReadCloudDefaultPair(connection, transaction) is { } pair && (pair.Canonical == listId || pair.Original == listId));
+
+                var taskUids = new List<string>();
+                using (SqliteCommand selectTasks = connection.CreateCommand())
+                {
+                    selectTasks.Transaction = transaction;
+                    selectTasks.CommandText = "SELECT uid FROM tasks WHERE list_id = @listId AND is_deleted = 0;";
+                    selectTasks.Parameters.AddWithValue("@listId", listId);
+                    using SqliteDataReader reader = selectTasks.ExecuteReader();
+                    while (reader.Read()) taskUids.Add(reader.GetString(0));
+                }
+
+                DateTimeOffset now = _clock.UtcNow;
+                using (SqliteCommand update = connection.CreateCommand())
+                {
+                    update.Transaction = transaction;
+                    if (preserveAsLocal)
+                    {
+                        update.CommandText = """
+                            UPDATE lists
+                            SET account_id = NULL, remote_url = NULL, remote_ctag = NULL,
+                                sync_token = NULL, modified_utc = @modifiedUtc
+                            WHERE id = @listId;
+
+                            UPDATE tasks
+                            SET remote_href = NULL, remote_etag = NULL, remote_delete_state = 0
+                            WHERE list_id = @listId;
+
+                            UPDATE change_log
+                            SET synced = 1
+                            WHERE entity_type = 1 AND entity_uid = @listUid;
+
+                            DELETE FROM settings WHERE key = @disabledKey;
+                            """;
+                    }
+                    else
+                    {
+                        update.CommandText = """
+                            UPDATE lists
+                            SET is_deleted = 1, account_id = NULL, remote_url = NULL,
+                                remote_ctag = NULL, sync_token = NULL, modified_utc = @modifiedUtc
+                            WHERE id = @listId;
+
+                            UPDATE tasks
+                            SET is_deleted = 1, is_dirty = 0, remote_href = NULL,
+                                remote_etag = NULL, remote_delete_state = 0,
+                                modified_utc = @modifiedUtc, sequence = sequence + 1
+                            WHERE list_id = @listId AND is_deleted = 0;
+
+                            UPDATE change_log
+                            SET synced = 1
+                            WHERE (entity_type = 1 AND entity_uid = @listUid)
+                               OR (entity_type = 0 AND entity_uid IN (SELECT uid FROM tasks WHERE list_id = @listId));
+
+                            DELETE FROM settings WHERE key = @disabledKey;
+                            """;
+                    }
+                    update.Parameters.AddWithValue("@listId", listId);
+                    update.Parameters.AddWithValue("@listUid", list.Uid);
+                    update.Parameters.AddWithValue("@disabledKey", GetListSyncDisabledKey(list.Uid));
+                    update.Parameters.AddWithValue("@modifiedUtc", SqliteMapper.FormatInstant(now));
+                    update.ExecuteNonQuery();
+                }
+
+                ForgetDisconnectedCalendar(connection, transaction, listId);
+                foreach (string uid in taskUids) context.AddTask(listId, uid);
+                context.AddList(listId);
+                context.IsRemoteChange = true;
+                return !preserveAsLocal;
+            },
+            cancellationToken);
+    }
+
     public Task<IReadOnlyList<SyncChange>> GetPendingSyncChangesAsync(
         long accountId,
         CancellationToken cancellationToken = default)

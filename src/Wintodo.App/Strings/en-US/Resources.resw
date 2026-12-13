@@ -996,6 +996,7 @@
   <data name="Sync_StatusWaiting" xml:space="preserve"><value>Waiting for first sync</value></data>
   <data name="Sync_CheckCredentials" xml:space="preserve"><value>Check your username and password. Some servers require an app password.</value></data>
   <data name="Sync_CheckPermission" xml:space="preserve"><value>The server refused this action. Check that you can edit this list, then try again. Your local tasks are safe.</value></data>
+  <data name="Sync_DeleteListNotSupported" xml:space="preserve"><value>The server does not allow deleting this list remotely. Other lists can still sync.</value></data>
   <data name="Sync_ServerRejectedTask" xml:space="preserve"><value>The server could not read a task. Its changes are still saved on this device.</value></data>
   <data name="Sync_ServerConflictingTask" xml:space="preserve"><value>A task has a conflicting ID on the server. Your local changes are still saved; no server task was overwritten.</value></data>
   <data name="Sync_CheckCapacity" xml:space="preserve"><value>Your CalDAV server reported a storage limit. Some changes may not have synced. Your local tasks are safe.</value></data>

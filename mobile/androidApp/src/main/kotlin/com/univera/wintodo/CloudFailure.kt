@@ -41,7 +41,7 @@ internal fun cloudProblem(step: CloudStep, failure: Exception): CloudProblem {
         is DavFailure -> problem(when (failure.kind) {
             DavFailureKind.AUTHENTICATION -> R.string.cloud_replace_hint
             DavFailureKind.ACCESS_DENIED -> R.string.dav_access_error
-            DavFailureKind.INVALID_ADDRESS, DavFailureKind.PROTOCOL -> R.string.cloud_discovery_response_error
+            DavFailureKind.INVALID_ADDRESS, DavFailureKind.NOT_FOUND, DavFailureKind.PROTOCOL -> R.string.cloud_discovery_response_error
             DavFailureKind.NETWORK -> R.string.dav_network_error
             DavFailureKind.CERTIFICATE -> R.string.dav_certificate_error
             DavFailureKind.TEMPORARY_SERVER -> R.string.dav_server_busy_error

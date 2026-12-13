@@ -39,4 +39,21 @@ class DavCloudDiscoveryTest : DavTestFixture() {
         val next = TaskRepository(path)
         assertEquals(new.url,next.adoptNewCloudCalendars("account",home,listOf(active,existing,new)).single().href)
     }
+
+    @Test fun remotelyDeletedCollectionRemovesCleanListAndPreservesDirtyList() = db { repo, _ ->
+        val clean = remote("clean")
+        val dirty = remote("dirty")
+        val cleanId = repo.bindDavCollection("account", clean.url, "Clean")
+        val dirtyId = repo.bindDavCollection("account", dirty.url, "Dirty")
+        repo.createTask(dirtyId, "Keep offline edit")
+
+        assertTrue(repo.reconcileRemotelyDeletedCollection("account", cleanId, clean.url))
+        assertTrue(repo.reconcileRemotelyDeletedCollection("account", dirtyId, dirty.url))
+
+        val board = repo.load()
+        assertFalse(board.collections.any { it.id == cleanId })
+        assertTrue(board.collections.any { it.id == dirtyId })
+        assertEquals("Keep offline edit", board.activeIn(dirtyId).single().title)
+        assertTrue(repo.davCollections("account").isEmpty())
+    }
 }

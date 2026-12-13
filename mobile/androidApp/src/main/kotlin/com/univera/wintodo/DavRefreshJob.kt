@@ -80,11 +80,26 @@ internal suspend fun syncAccountLists(repo: TaskRepository, login: DavLogin, lis
     observed: (DavBinding, DavSyncResult?, Exception?) -> Unit) = withContext(Dispatchers.IO) {
     val engine = DavSync(repo)
     open(login).use { client ->
+        var advertised: Set<String>? = null
+        val canonicalTasks = login.takeIf { it.managedDevice != null }?.let { it.endpoint + it.username + "/tasks/" }
         for (list in lists) {
             starting(list)
             val result = try {
                 engine.sync(list.listId, client.collection(list.href))
             } catch (e: CancellationException) { throw e }
+              catch (e: DavFailure) {
+                  if (e.kind == DavFailureKind.NOT_FOUND && list.href != canonicalTasks) {
+                      val current = advertised ?: try {
+                          client.discover().mapTo(mutableSetOf()) { it.url }.also { advertised = it }
+                      } catch (_: Exception) { null }
+                      if (current != null && list.href !in current &&
+                          repo.reconcileRemotelyDeletedCollection(login.id, list.listId, list.href)) {
+                          observed(list, DavSyncResult(0, 1, emptyList(), 0), null)
+                          continue
+                      }
+                  }
+                  observed(list, null, e); continue
+              }
               catch (e: Exception) { observed(list, null, e); continue }
             observed(list, result, null)
         }
