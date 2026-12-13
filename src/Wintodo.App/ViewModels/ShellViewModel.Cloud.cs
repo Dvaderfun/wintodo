@@ -172,10 +172,13 @@ public sealed partial class ShellViewModel
 
     private void CloudNeedsAccessCheck()
     {
+        Interlocked.Increment(ref _syncStatusVersion);
         SetCloudCheckRequired(true);
         CloudAccessText = CloudPauseMessage;
         SyncStatusText = CloudPausedStatus;
         SyncStatusGlyph = "\uE769";
+        IsSyncErrorOpen = false;
+        SyncErrorMessage = string.Empty;
     }
 
     private bool CanConnectCloud() => HasCloudRegistration && CanManageCloudAccount && !IsSyncBusy;

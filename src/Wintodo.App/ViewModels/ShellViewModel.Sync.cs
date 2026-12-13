@@ -17,6 +17,7 @@ public sealed partial class ShellViewModel
     private Account? _syncAccount;
     private SyncRunStatus _lastSyncStatus;
     private int _enabledListCount;
+    private long _syncStatusVersion;
 
     internal event Action<IReadOnlyList<SyncConflict>>? SyncConflictsRequested;
     internal event Func<string, Task<bool>>? PublishListRequested;
@@ -239,8 +240,16 @@ public sealed partial class ShellViewModel
             if (e is CalDavProtocolException { StatusCode: HttpStatusCode.Unauthorized }) CloudNeedsAccessCheck();
             else
             {
-                SetSyncStatus(e is HttpRequestException or OperationCanceledException ? SyncRunStatus.Offline : SyncRunStatus.Error);
-                SyncErrorMessage = FriendlySyncError(e);
+                bool transient = e is HttpRequestException or OperationCanceledException
+                    or CalDavProtocolException
+                    {
+                        StatusCode: HttpStatusCode.TooManyRequests
+                            or HttpStatusCode.BadGateway
+                            or HttpStatusCode.ServiceUnavailable
+                            or HttpStatusCode.GatewayTimeout
+                    };
+                SetSyncStatus(transient ? SyncRunStatus.Offline : SyncRunStatus.Error);
+                if (!transient) SyncErrorMessage = FriendlySyncError(e);
             }
             return false;
         }
@@ -289,6 +298,7 @@ public sealed partial class ShellViewModel
         {
             Trace.WriteLine($"WINTODO_SYNC_EXCEPTION={DiagnosticException.Describe(exception)}");
             SetSyncStatus(SyncRunStatus.Error);
+            SyncErrorMessage = FriendlySyncError(exception);
         }
         finally
         {
@@ -313,14 +323,23 @@ public sealed partial class ShellViewModel
             CloudNeedsAccessCheck();
         else if (result.IncompatibleCalendars.Count != 0)
         {
+            SetSyncStatus(result.Status);
             SyncErrorMessage = string.Format(DisplayCulture.Current, _resources.GetString("Sync_IncompatibleCalendars"),
                 string.Join(DisplayCulture.Current.TextInfo.ListSeparator + " ", result.IncompatibleCalendars));
             IsSyncErrorOpen = true;
         }
         else if (result.ServerStatusCode is { } code)
+        {
+            SetSyncStatus(result.Status);
             SyncErrorMessage = FriendlySyncError(new CalDavProtocolException(string.Empty, code) { WriteRejection = result.WriteRejection });
-        else if (result.Status == SyncRunStatus.Success)
-            ClearExpiredAccessLabel();
+            IsSyncErrorOpen = true;
+        }
+        else
+        {
+            SetSyncStatus(result.Status);
+            if (result.Status == SyncRunStatus.Success)
+                ClearExpiredAccessLabel();
+        }
         if (refreshNavigation) TaskList.RefreshOpenSuggestions();
         if (promptConflicts && result.Conflicts.Count > 0)
         {
@@ -337,7 +356,12 @@ public sealed partial class ShellViewModel
             Trace.WriteLine($"WINTODO_SYNC_STATUS={(int)args.Status}");
         }
 
-        _dispatcherQueue.TryEnqueue(() => SetSyncStatus(args.Status));
+        long version = Volatile.Read(ref _syncStatusVersion);
+        _dispatcherQueue.TryEnqueue(() =>
+        {
+            if (Volatile.Read(ref _syncStatusVersion) == version)
+                ApplySyncStatusCore(args.Status);
+        });
     }
 
     private void ShowPendingTaskMoveGuidance()
@@ -349,7 +373,22 @@ public sealed partial class ShellViewModel
 
     private void SetSyncStatus(SyncRunStatus status)
     {
+        Interlocked.Increment(ref _syncStatusVersion);
+        ApplySyncStatusCore(status);
+    }
+
+    private void ApplySyncStatusCore(SyncRunStatus status)
+    {
         _lastSyncStatus = status;
+        if (IsManagedCloud && _cloudCheckRequired)
+        {
+            SyncStatusText = CloudPausedStatus;
+            SyncStatusGlyph = "\uE769";
+            IsSyncErrorOpen = false;
+            SyncErrorMessage = string.Empty;
+            return;
+        }
+
         string key = status switch
         {
             SyncRunStatus.Syncing => "Sync_StatusSyncing",
@@ -362,9 +401,7 @@ public sealed partial class ShellViewModel
             _ => "Sync_StatusNotConnected",
         };
         SyncStatusText = _resources.GetString(key);
-        if (IsManagedCloud && _cloudCheckRequired)
-            SyncStatusText = CloudPausedStatus;
-        SyncStatusGlyph = IsManagedCloud && _cloudCheckRequired ? "\uE769" : status switch
+        SyncStatusGlyph = status switch
         {
             SyncRunStatus.Syncing => "\uE895",
             SyncRunStatus.Success when _enabledListCount == 0 => "\uE895",
@@ -400,7 +437,22 @@ public sealed partial class ShellViewModel
             CalDavProtocolException { StatusCode: HttpStatusCode.Forbidden } => "Sync_CheckPermission",
             CalDavProtocolException { StatusCode: HttpStatusCode.InsufficientStorage } when IsManagedCloud => "Sync_CloudCapacity",
             CalDavProtocolException { StatusCode: HttpStatusCode.InsufficientStorage } => "Sync_CheckCapacity",
+            CalDavProtocolException
+            {
+                StatusCode: HttpStatusCode.TooManyRequests
+                    or HttpStatusCode.BadGateway
+                    or HttpStatusCode.ServiceUnavailable
+                    or HttpStatusCode.GatewayTimeout
+            } when IsManagedCloud => "Cloud_Unavailable",
+            CalDavProtocolException
+            {
+                StatusCode: HttpStatusCode.TooManyRequests
+                    or HttpStatusCode.BadGateway
+                    or HttpStatusCode.ServiceUnavailable
+                    or HttpStatusCode.GatewayTimeout
+            } => "Sync_CheckNetwork",
             ArgumentException => "Sync_CheckAddress",
+            HttpRequestException or OperationCanceledException when IsManagedCloud => "Cloud_Unavailable",
             HttpRequestException or OperationCanceledException => "Sync_CheckNetwork",
             _ => "Sync_ErrorRetry",
         });
