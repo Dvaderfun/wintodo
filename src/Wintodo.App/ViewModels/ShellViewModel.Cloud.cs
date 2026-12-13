@@ -35,7 +35,6 @@ public sealed partial class ShellViewModel
     public bool ShowConnectedCloudHint => IsManagedCloud && IsCloudBrowserOpen;
     public bool ShowConnectedCloudRecoveryAction => IsManagedCloud && _cloudCheckRequired && HasCloudRegistration && CloudConfigurationProblem() is null && !IsCloudBrowserOpen;
     public bool ShowConnectedCloudCancelAction => IsManagedCloud && IsCloudBrowserOpen;
-    public bool ShowConnectedCloudMenu => IsManagedCloud && HasCloudRegistration && CloudConfigurationProblem() is null && !_cloudCheckRequired && !IsCloudBrowserOpen;
     public bool ShowSyncNowButton => IsSyncConnected && !ShowConnectedCloudRecoveryAction && !ShowConnectedCloudCancelAction;
     public bool ShowConnectedStoreQualification => HasStoreQualification && IsManagedCloud && CloudConfigurationProblem() is null;
 
@@ -56,7 +55,6 @@ public sealed partial class ShellViewModel
         OnPropertyChanged(nameof(ShowConnectedCloudHint));
         OnPropertyChanged(nameof(ShowConnectedCloudRecoveryAction));
         OnPropertyChanged(nameof(ShowConnectedCloudCancelAction));
-        OnPropertyChanged(nameof(ShowConnectedCloudMenu));
         OnPropertyChanged(nameof(ShowSyncNowButton));
         OnPropertyChanged(nameof(ShowConnectedStoreQualification));
         ConnectCloudCommand.NotifyCanExecuteChanged();
@@ -122,22 +120,36 @@ public sealed partial class ShellViewModel
         if (!IsManagedCloud) return;
         SyncAccountDisplayName = CloudProfileLabel.ForSavedAccount(account) ?? CloudFallbackName;
         CloudIdentityChanged();
-        if (CloudConfigurationProblem() is not null) { CloudNeedsAccessCheck(); return; }
+        if (_cloudDevice is null || CloudConfigurationProblem() is not null ||
+            !await _syncService.HasStoredDevicePasswordAsync(account, ct))
+        {
+            CloudNeedsAccessCheck();
+            return;
+        }
         string? raw = await _taskStore.GetSettingAsync(CloudSetting(account, "until"), ct);
         _cloudUntil = DateTimeOffset.TryParseExact(raw, "O", CultureInfo.InvariantCulture, DateTimeStyles.None,
             out DateTimeOffset until) ? until : null;
-        if (!CloudWritesPaused()) ShowAccessEnd("Cloud_VerifiedUntil");
+        if (_cloudUntil is { } known && known > _cloudClock.UtcNow)
+            ShowAccessEnd("Cloud_VerifiedUntil");
     }
 
     private void ShowAccessEnd(string key) => CloudAccessText = string.Format(DisplayCulture.Current,
         _resources.GetString(key), TimeZoneInfo.ConvertTime(_cloudUntil!.Value, _cloudClock.LocalTimeZone).ToString("g", DisplayCulture.Current));
 
+    private void ClearExpiredAccessLabel()
+    {
+        if (IsManagedCloud && !_cloudCheckRequired && _cloudUntil is { } known && known <= _cloudClock.UtcNow)
+        {
+            _cloudUntil = null;
+            CloudAccessText = string.Empty;
+        }
+    }
+
     private bool CloudWritesPaused()
     {
         // A background tick must not replace the sign-in result (e.g. expired) with a generic reminder.
         if (_cloudCheckRequired) return true;
-        if (_cloudDevice is null || CloudConfigurationProblem() is not null ||
-            _cloudUntil is null || _cloudUntil <= _cloudClock.UtcNow)
+        if (_cloudDevice is null || CloudConfigurationProblem() is not null)
         {
             CloudNeedsAccessCheck();
             return true;
@@ -154,7 +166,6 @@ public sealed partial class ShellViewModel
         OnPropertyChanged(nameof(SyncListSummary));
         OnPropertyChanged(nameof(CloudAccountHint));
         OnPropertyChanged(nameof(ShowConnectedCloudRecoveryAction));
-        OnPropertyChanged(nameof(ShowConnectedCloudMenu));
         OnPropertyChanged(nameof(ShowSyncNowButton));
         SyncNowCommand.NotifyCanExecuteChanged();
     }
@@ -180,7 +191,6 @@ public sealed partial class ShellViewModel
         OnPropertyChanged(nameof(ShowConnectedCloudHint));
         OnPropertyChanged(nameof(ShowConnectedCloudRecoveryAction));
         OnPropertyChanged(nameof(ShowConnectedCloudCancelAction));
-        OnPropertyChanged(nameof(ShowConnectedCloudMenu));
         OnPropertyChanged(nameof(ShowSyncNowButton));
     }
 

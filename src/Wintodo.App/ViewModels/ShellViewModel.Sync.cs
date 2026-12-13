@@ -221,6 +221,7 @@ public sealed partial class ShellViewModel
             if (_syncAccount != account || IsSyncBusy || CloudWritesPaused()) return true;
             if (changed.Count == 0)
             {
+                ClearExpiredAccessLabel();
                 if (_lastSyncStatus is SyncRunStatus.Offline or SyncRunStatus.Error) SetSyncStatus(SyncRunStatus.Success);
                 return true;
             }
@@ -318,6 +319,8 @@ public sealed partial class ShellViewModel
         }
         else if (result.ServerStatusCode is { } code)
             SyncErrorMessage = FriendlySyncError(new CalDavProtocolException(string.Empty, code) { WriteRejection = result.WriteRejection });
+        else if (result.Status == SyncRunStatus.Success)
+            ClearExpiredAccessLabel();
         if (refreshNavigation) TaskList.RefreshOpenSuggestions();
         if (promptConflicts && result.Conflicts.Count > 0)
         {

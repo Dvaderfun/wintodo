@@ -391,7 +391,11 @@ public sealed partial class CalDavSyncService : IDisposable
                 account.Username, cancellationToken).ConfigureAwait(false);
             if (secret is null)
             {
-                return new SyncRunResult { Status = SyncRunStatus.AttentionRequired };
+                return new SyncRunResult
+                {
+                    Status = SyncRunStatus.AttentionRequired,
+                    ServerStatusCode = HttpStatusCode.Unauthorized,
+                };
             }
             if (selectedLists is null)
                 await DiscoverAndRefreshCollectionsAsync(account, secret, cancellationToken).ConfigureAwait(false);

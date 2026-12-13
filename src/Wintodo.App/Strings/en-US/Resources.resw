@@ -1013,9 +1013,6 @@
   <data name="SettingsCloudTitleText.Text" xml:space="preserve"><value>Wintodo Cloud Sync</value></data>
   <data name="SettingsCloudConnectButton.Content" xml:space="preserve"><value>Sign in to Cloud</value></data>
   <data name="SettingsCloudCheckAccessButton.Content" xml:space="preserve"><value>Check Cloud access</value></data>
-  <data name="SettingsCloudCheckAccessMenuItem.Text" xml:space="preserve"><value>Check Cloud access</value></data>
-  <data name="SettingsCloudMoreButton.AutomationProperties.Name" xml:space="preserve"><value>More Cloud sync options</value></data>
-  <data name="SettingsCloudMoreButton.ToolTipService.ToolTip" xml:space="preserve"><value>More Cloud sync options</value></data>
   <data name="SettingsCloudCancelButton.Content" xml:space="preserve"><value>Cancel sign-in</value></data>
   <data name="Cloud_SignInTimedOut" xml:space="preserve"><value>Cloud sign-in timed out. You can try again.</value></data>
   <data name="Cloud_SignInCancelled" xml:space="preserve"><value>Cloud sign-in was cancelled.</value></data>

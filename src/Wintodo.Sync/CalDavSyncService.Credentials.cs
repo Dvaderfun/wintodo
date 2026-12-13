@@ -5,6 +5,14 @@ namespace Wintodo.Sync;
 
 public sealed partial class CalDavSyncService
 {
+    /// <summary>Check whether this device still holds a stored password locally, without making a network request.</summary>
+    public async Task<bool> HasStoredDevicePasswordAsync(Account account, CancellationToken ct)
+    {
+        ThrowIfDisposed();
+        ArgumentNullException.ThrowIfNull(account);
+        return await _credentialStore.GetSecretAsync(account.CredentialKey, account.Username, ct).ConfigureAwait(false) is not null;
+    }
+
     /// <summary>Check the current password without sending queued edits. Only a missing or rejected password calls for reissue.</summary>
     public async Task<bool> HasValidDevicePasswordAsync(Account account, CancellationToken ct)
     {

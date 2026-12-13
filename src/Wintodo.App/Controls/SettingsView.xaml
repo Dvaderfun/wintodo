@@ -395,38 +395,11 @@
                                     AutomationProperties.AutomationId="Todo.Settings.Cloud.CancelSignIn"
                                     Command="{x:Bind ViewModel.CancelCloudSignInCommand, Mode=OneTime}"
                                     Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.ShowConnectedCloudCancelAction), Mode=OneWay}" />
-                                <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <Button
-                                        x:Uid="SettingsSyncDisconnectButton"
-                                        VerticalAlignment="Center"
-                                        AutomationProperties.AutomationId="Todo.Settings.Sync.Disconnect"
-                                        Command="{x:Bind ViewModel.DisconnectCalDavCommand, Mode=OneTime}"
-                                        Style="{StaticResource SubtleButtonStyle}" />
-                                    <Button
-                                        x:Uid="SettingsCloudMoreButton"
-                                        Width="32"
-                                        Height="32"
-                                        Padding="0"
-                                        VerticalAlignment="Center"
-                                        AutomationProperties.AutomationId="Todo.Settings.Cloud.More"
-                                        IsEnabled="{x:Bind local:SettingsView.Not(ViewModel.IsSyncBusy), Mode=OneWay}"
-                                        Style="{StaticResource SubtleButtonStyle}"
-                                        Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.ShowConnectedCloudMenu), Mode=OneWay}">
-                                        <FontIcon Glyph="&#xE712;" />
-                                        <Button.Flyout>
-                                            <MenuFlyout>
-                                                <MenuFlyoutItem
-                                                    x:Uid="SettingsCloudCheckAccessMenuItem"
-                                                    AutomationProperties.AutomationId="Todo.Settings.Cloud.CheckAccess"
-                                                    Command="{x:Bind ViewModel.ConnectCloudCommand, Mode=OneTime}">
-                                                    <MenuFlyoutItem.Icon>
-                                                        <FontIcon Glyph="&#xE72E;" />
-                                                    </MenuFlyoutItem.Icon>
-                                                </MenuFlyoutItem>
-                                            </MenuFlyout>
-                                        </Button.Flyout>
-                                    </Button>
-                                </StackPanel>
+                                <Button
+                                    x:Uid="SettingsSyncDisconnectButton"
+                                    AutomationProperties.AutomationId="Todo.Settings.Sync.Disconnect"
+                                    Command="{x:Bind ViewModel.DisconnectCalDavCommand, Mode=OneTime}"
+                                    Style="{StaticResource SubtleButtonStyle}" />
                             </StackPanel>
                         </settings:SettingsCard>
 

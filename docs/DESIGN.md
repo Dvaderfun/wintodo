@@ -971,12 +971,13 @@ Synchronization shows two cards: the connected account card (**Wintodo Cloud
 Sync** or **Custom CalDAV sync on this PC**) and **Lists to sync**. Lead with
 the current sync status, how many lists are set to sync, and the sync
 destination. Show the account name for a custom server; the Cloud account ID
-and host are available in the disconnect confirmation. For Wintodo Cloud Sync,
-the last reported access status sits directly in the account card description,
-and **Check Cloud access** lives in the card's overflow menu when healthy.
-While Cloud is paused the user can turn a list off; selecting a new list and
-syncing now wait until access is restored, and **Check Cloud access** replaces
-**Sync now** as the accent action on the account card. Status and custom
+and host are available in the disconnect confirmation. For Wintodo Cloud Sync, the last reported future access status sits in the
+account card description, and sync itself verifies access against the server on
+each request so renewals continue without a separate check action. While Cloud
+is paused (after a missing/revoked credential or server `401`) the user can
+turn a list off; selecting a new list and syncing now wait until access is
+restored, and **Check Cloud access** replaces **Sync now** as the accent action
+on the account card. Status and custom
 account names wrap in the card description. **Sync now** is the accent action
 and **Disconnect** is secondary. Primary and secondary actions stack below
 640 DIP of available Settings content width and sit side by side at wider

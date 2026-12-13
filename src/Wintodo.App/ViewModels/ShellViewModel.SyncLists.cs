@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Wintodo.Core.Models;
 using Wintodo.Core.Services;
@@ -111,6 +112,11 @@ public sealed partial class ShellViewModel
         try
         {
             if (isEnabled && IsManagedCloud && CloudWritesPaused()) return;
+            if (isEnabled && IsManagedCloud && !await _syncService.HasStoredDevicePasswordAsync(account, ct))
+            {
+                CloudNeedsAccessCheck();
+                return;
+            }
             if (isEnabled && originalRemote is null)
             {
                 // A local list needs explicit consent, even if a server list has the same name.
@@ -137,6 +143,11 @@ public sealed partial class ShellViewModel
             if (_syncAccount != account || !SyncLists.Contains(option) || option.List.RemoteUrl != originalRemote)
                 return;
             if (isEnabled && IsManagedCloud && CloudWritesPaused()) return;
+            if (isEnabled && IsManagedCloud && !await _syncService.HasStoredDevicePasswordAsync(account, ct))
+            {
+                CloudNeedsAccessCheck();
+                return;
+            }
             IsSyncBusy = ownsBusy = true;
             option.ActivityText = _resources.GetString("Sync_ApplyingChoice");
             option.IsApplyingChoice = true;
@@ -151,6 +162,11 @@ public sealed partial class ShellViewModel
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
         catch (PendingTaskMoveException) when (!saved) { ShowPendingTaskMoveGuidance(); }
+        catch (CalDavProtocolException error) when (!saved && IsManagedCloud && error.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            CloudNeedsAccessCheck();
+            return;
+        }
         catch (Exception error)
         {
             Trace.WriteLine($"WINTODO_SYNC_LIST_EXCEPTION={DiagnosticException.Describe(error)}");

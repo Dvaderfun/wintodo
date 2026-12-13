@@ -40,8 +40,14 @@ public sealed class CalDavOnboardingTests
         using var sync = new CalDavSyncService(f.Store, f.Credentials, f.Clock, http);
 
         await f.Credentials.DeleteAsync(account.CredentialKey, account.Username, ct);
+        Assert.False(await sync.HasStoredDevicePasswordAsync(account, ct));
+        SyncRunResult missing = await sync.SyncAllAsync(ct);
+        Assert.Equal(SyncRunStatus.AttentionRequired, missing.Status);
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, missing.ServerStatusCode);
+        Assert.Empty(f.Server.Requests);
         Assert.False(await sync.HasValidDevicePasswordAsync(account, ct));
         await f.Credentials.SaveAsync(account.CredentialKey, account.Username, "revoked", ct);
+        Assert.True(await sync.HasStoredDevicePasswordAsync(account, ct));
         Assert.False(await sync.HasValidDevicePasswordAsync(account, ct));
 
         f.Server.AddAccount("dav.example", "replacement");
