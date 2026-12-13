@@ -22,36 +22,47 @@ public sealed partial class ShellViewModel
     internal event Func<IReadOnlyList<string>, Task<int?>>? ChooseCloudDeviceToRevoke;
 
     internal bool IsManagedCloud => _syncAccount is { } a && (_cloudDevice is not null || CloudDavBinding.IsManaged(a));
-    public bool ShowCloudAccount => !IsSyncConnected || (IsManagedCloud && CloudConfigurationProblem() is null);
+    public bool ShowCloudSignInCard => !IsSyncConnected;
+    private bool CanManageCloudAccount => !IsSyncConnected || (IsManagedCloud && CloudConfigurationProblem() is null);
     public bool HasCloudRegistration => _cloud.Value is not null;
     public bool IsCloudBrowserOpen => _cloudBrowser is not null;
     public string SyncAccountHeading => _resources.GetString(IsManagedCloud ? "Cloud_Title" : "Sync_ConnectedTitle");
     public string SyncAccountGlyph => IsManagedCloud ? "\uE753" : "\uE774";
     public bool ShowSyncAccountDetails => !IsManagedCloud || SyncAccountDisplayName != CloudFallbackName;
-    public string CloudCardHeading => _resources.GetString(IsManagedCloud ? "Cloud_AccessTitle" : "Cloud_Title");
-    public string CloudCardGlyph => IsManagedCloud ? "\uE72E" : "\uE753";
     public string CloudAccountHint => _resources.GetString(IsCloudBrowserOpen ? "Cloud_BrowserHint" :
-        IsManagedCloud ? (_cloudCheckRequired ? "Cloud_RecoveryHint" : "Cloud_ConnectedHint") :
         HasCloudRegistration ? "Cloud_SignInHint" : "Cloud_SignInUnavailable");
+    public bool ShowConnectedCloudStatus => IsManagedCloud && !string.IsNullOrEmpty(CloudAccessText);
+    public bool ShowConnectedCloudHint => IsManagedCloud && IsCloudBrowserOpen;
+    public bool ShowConnectedCloudRecoveryAction => IsManagedCloud && _cloudCheckRequired && HasCloudRegistration && CloudConfigurationProblem() is null && !IsCloudBrowserOpen;
+    public bool ShowConnectedCloudCancelAction => IsManagedCloud && IsCloudBrowserOpen;
+    public bool ShowConnectedCloudMenu => IsManagedCloud && HasCloudRegistration && CloudConfigurationProblem() is null && !_cloudCheckRequired && !IsCloudBrowserOpen;
+    public bool ShowSyncNowButton => IsSyncConnected && !ShowConnectedCloudRecoveryAction && !ShowConnectedCloudCancelAction;
+    public bool ShowConnectedStoreQualification => HasStoreQualification && IsManagedCloud && CloudConfigurationProblem() is null;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowConnectedCloudStatus))]
     public partial string CloudAccessText { get; set; } = string.Empty;
 
-    public string CloudActionText => _resources.GetString(IsManagedCloud ? "Cloud_CheckAccess" : "Cloud_Connect");
+    partial void OnIsSyncConnectedChanged(bool value) => CloudIdentityChanged();
 
     private void CloudIdentityChanged()
     {
-        OnPropertyChanged(nameof(ShowCloudAccount));
+        OnPropertyChanged(nameof(ShowCloudSignInCard));
         OnPropertyChanged(nameof(CloudAccountHint));
         OnPropertyChanged(nameof(SyncAccountHeading));
         OnPropertyChanged(nameof(SyncAccountGlyph));
         OnPropertyChanged(nameof(ShowSyncAccountDetails));
-        OnPropertyChanged(nameof(CloudCardHeading));
-        OnPropertyChanged(nameof(CloudCardGlyph));
-        OnPropertyChanged(nameof(CloudActionText));
+        OnPropertyChanged(nameof(ShowConnectedCloudStatus));
+        OnPropertyChanged(nameof(ShowConnectedCloudHint));
+        OnPropertyChanged(nameof(ShowConnectedCloudRecoveryAction));
+        OnPropertyChanged(nameof(ShowConnectedCloudCancelAction));
+        OnPropertyChanged(nameof(ShowConnectedCloudMenu));
+        OnPropertyChanged(nameof(ShowSyncNowButton));
+        OnPropertyChanged(nameof(ShowConnectedStoreQualification));
         ConnectCloudCommand.NotifyCanExecuteChanged();
         RestoreCloudStoreCommand.NotifyCanExecuteChanged();
         SubscribeCloudStoreCommand.NotifyCanExecuteChanged();
+        SyncNowCommand.NotifyCanExecuteChanged();
     }
 
     private void ResetCloudDisplay()
@@ -142,6 +153,9 @@ public sealed partial class ShellViewModel
             option.CanEnableSync = !required;
         OnPropertyChanged(nameof(SyncListSummary));
         OnPropertyChanged(nameof(CloudAccountHint));
+        OnPropertyChanged(nameof(ShowConnectedCloudRecoveryAction));
+        OnPropertyChanged(nameof(ShowConnectedCloudMenu));
+        OnPropertyChanged(nameof(ShowSyncNowButton));
         SyncNowCommand.NotifyCanExecuteChanged();
     }
 
@@ -153,7 +167,7 @@ public sealed partial class ShellViewModel
         SyncStatusGlyph = "\uE769";
     }
 
-    private bool CanConnectCloud() => HasCloudRegistration && ShowCloudAccount && !IsSyncBusy;
+    private bool CanConnectCloud() => HasCloudRegistration && CanManageCloudAccount && !IsSyncBusy;
 
     [RelayCommand]
     private void CancelCloudSignIn() => _cloudBrowser?.Cancel();
@@ -163,6 +177,11 @@ public sealed partial class ShellViewModel
         _cloudBrowser = browser;
         OnPropertyChanged(nameof(IsCloudBrowserOpen));
         OnPropertyChanged(nameof(CloudAccountHint));
+        OnPropertyChanged(nameof(ShowConnectedCloudHint));
+        OnPropertyChanged(nameof(ShowConnectedCloudRecoveryAction));
+        OnPropertyChanged(nameof(ShowConnectedCloudCancelAction));
+        OnPropertyChanged(nameof(ShowConnectedCloudMenu));
+        OnPropertyChanged(nameof(ShowSyncNowButton));
     }
 
     private async Task<Microsoft.Security.Authentication.OAuth.TokenResponse?> GetCloudSignInAsync(CloudRegistration cfg, CancellationToken ct)

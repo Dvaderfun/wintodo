@@ -965,7 +965,6 @@
   <data name="CalDavDialogError.Title" xml:space="preserve"><value>Could not connect</value></data>
   <data name="CalDavDialogBusyLabel.Text" xml:space="preserve"><value>Connecting…</value></data>
   <data name="Sync_ConnectedTitle" xml:space="preserve"><value>Custom CalDAV sync on this PC</value></data>
-  <data name="Cloud_AccessTitle" xml:space="preserve"><value>Cloud access</value></data>
   <data name="Sync_ChooseLists" xml:space="preserve"><value>Choose a list below to start syncing.</value></data>
   <data name="Sync_NoSelectedLists" xml:space="preserve"><value>No lists selected on this PC.</value></data>
   <data name="Sync_OneSelectedList" xml:space="preserve"><value>1 list is set to sync automatically.</value></data>
@@ -1011,11 +1010,15 @@
   <data name="Cloud_ConnectingDevice" xml:space="preserve"><value>Connecting this PC to your Cloud account…</value></data>
   <data name="Cloud_TrialDeclined" xml:space="preserve"><value>Your trial hasn’t started. You can keep using Wintodo on this PC.</value></data>
   <data name="Cloud_Paused" xml:space="preserve"><value>Cloud sync is paused</value></data>
+  <data name="SettingsCloudTitleText.Text" xml:space="preserve"><value>Wintodo Cloud Sync</value></data>
+  <data name="SettingsCloudConnectButton.Content" xml:space="preserve"><value>Sign in to Cloud</value></data>
+  <data name="SettingsCloudCheckAccessButton.Content" xml:space="preserve"><value>Check Cloud access</value></data>
+  <data name="SettingsCloudCheckAccessMenuItem.Text" xml:space="preserve"><value>Check Cloud access</value></data>
+  <data name="SettingsCloudMoreButton.AutomationProperties.Name" xml:space="preserve"><value>More Cloud sync options</value></data>
+  <data name="SettingsCloudMoreButton.ToolTipService.ToolTip" xml:space="preserve"><value>More Cloud sync options</value></data>
   <data name="SettingsCloudCancelButton.Content" xml:space="preserve"><value>Cancel sign-in</value></data>
   <data name="Cloud_SignInTimedOut" xml:space="preserve"><value>Cloud sign-in timed out. You can try again.</value></data>
   <data name="Cloud_SignInCancelled" xml:space="preserve"><value>Cloud sign-in was cancelled.</value></data>
-  <data name="Cloud_ConnectedHint" xml:space="preserve"><value>Use the same sign-in on another device to see your synced lists.</value></data>
-  <data name="Cloud_RecoveryHint" xml:space="preserve"><value>Use the same account you used to connect this PC.</value></data>
   <data name="Cloud_SignInUnavailable" xml:space="preserve"><value>Not available in this version.</value></data>
   <data name="Cloud_SignInCompletePage" xml:space="preserve"><value>You can close this tab. Return to Wintodo to review your Cloud access.</value></data>
   <data name="Cloud_SignInFailedPage" xml:space="preserve"><value>Wintodo Cloud sign-in didn’t finish. Return to Wintodo to try again.</value></data>
@@ -1031,7 +1034,6 @@
   <data name="Sync_IncludedServerRow" xml:space="preserve"><value>Included in Tasks on this PC · {0}</value></data>
   <data name="Cloud_RegistrationUnavailable" xml:space="preserve"><value>Cloud sync is paused. Open a version of Wintodo configured for this Cloud service to resume. Your tasks stay on this device.</value></data>
   <data name="Cloud_WrongHome" xml:space="preserve"><value>Cloud sync is paused because the saved calendars do not match this account. Disconnect and reconnect to verify the account. Your tasks stay on this device.</value></data>
-  <data name="Cloud_Connect" xml:space="preserve"><value>Sign in to Cloud</value></data>
   <data name="Cloud_TrialTitle" xml:space="preserve"><value>Start your free trial?</value></data>
   <data name="Cloud_TrialTerms" xml:space="preserve"><value>Sync across your devices for seven days. No payment method is needed. If you don’t subscribe, Cloud sync pauses and your tasks stay on your devices.</value></data>
   <data name="Cloud_StartTrial" xml:space="preserve"><value>Start 7-day free trial</value></data>
@@ -1042,7 +1044,6 @@
   <data name="Cloud_Revoke" xml:space="preserve"><value>Disconnect and continue</value></data>
   <data name="Cloud_DeviceLabel" xml:space="preserve"><value>Added {0} · ID ending {1}</value></data>
   <data name="Cloud_CurrentDeviceLabel" xml:space="preserve"><value>Saved on this PC · added {0} · ID ending {1}</value></data>
-  <data name="Cloud_CheckAccess" xml:space="preserve"><value>Check Cloud access</value></data>
   <data name="Cloud_TrialUntil" xml:space="preserve"><value>Your free trial ends {0}.</value></data>
   <data name="Cloud_VerifiedUntil" xml:space="preserve"><value>Access verified until {0}.</value></data>
   <data name="Cloud_AccessCheckNeeded" xml:space="preserve"><value>Cloud sync is paused. Sign in to check access. Your edits are saved on this device.</value></data>

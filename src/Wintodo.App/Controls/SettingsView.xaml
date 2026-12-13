@@ -37,6 +37,14 @@
             <Setter Property="MinWidth" Value="152" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
         </Style>
+
+        <Style
+            x:Key="SettingsAccentActionButtonStyle"
+            BasedOn="{StaticResource AccentButtonStyle}"
+            TargetType="Button">
+            <Setter Property="MinWidth" Value="152" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
         <DataTemplate x:Key="SyncListTemplate" x:DataType="viewModels:SyncListOptionViewModel">
             <settings:SettingsCard Header="{x:Bind DisplayName, Mode=OneWay}">
                 <settings:SettingsCard.Description>
@@ -304,6 +312,8 @@
                             Severity="Error" />
 
                         <settings:SettingsCard
+                            x:Name="SyncAccountCard"
+                            AutomationProperties.AutomationId="Todo.Settings.Sync.AccountCard"
                             Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.IsSyncConnected), Mode=OneWay}">
                             <settings:SettingsCard.Header>
                                 <TextBlock
@@ -334,6 +344,37 @@
                                         Text="{x:Bind ViewModel.SyncAccountDisplayName, Mode=OneWay}"
                                         TextWrapping="Wrap"
                                         Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.ShowSyncAccountDetails), Mode=OneWay}" />
+                                    <TextBlock
+                                        AutomationProperties.AutomationId="Todo.Settings.Cloud.Status"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="{x:Bind ViewModel.CloudAccessText, Mode=OneWay}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.ShowConnectedCloudStatus), Mode=OneWay}" />
+                                    <TextBlock
+                                        AutomationProperties.AutomationId="Todo.Settings.Cloud.Hint"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="{x:Bind ViewModel.CloudAccountHint, Mode=OneWay}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.ShowConnectedCloudHint), Mode=OneWay}" />
+                                    <StackPanel
+                                        HorizontalAlignment="Left"
+                                        Spacing="4"
+                                        Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.ShowConnectedStoreQualification), Mode=OneWay}">
+                                        <Button
+                                            x:Uid="SettingsCloudStoreRestore"
+                                            AutomationProperties.AutomationId="Todo.Settings.Cloud.Store.Restore"
+                                            Command="{x:Bind ViewModel.RestoreCloudStoreCommand, Mode=OneTime}" />
+                                        <Button
+                                            x:Uid="SettingsCloudStoreSubscribe"
+                                            AutomationProperties.AutomationId="Todo.Settings.Cloud.Store.Subscribe"
+                                            Command="{x:Bind ViewModel.SubscribeCloudStoreCommand, Mode=OneTime}" />
+                                        <HyperlinkButton
+                                            x:Uid="SettingsCloudStoreManage"
+                                            AutomationProperties.AutomationId="Todo.Settings.Cloud.Store.Manage"
+                                            NavigateUri="https://account.microsoft.com/services" />
+                                    </StackPanel>
                                 </StackPanel>
                             </settings:SettingsCard.Description>
                             <StackPanel x:Name="SyncAccountActions" Spacing="8">
@@ -341,55 +382,110 @@
                                     x:Uid="SettingsSyncNowButton"
                                     AutomationProperties.AutomationId="Todo.Settings.Sync.Now"
                                     Command="{x:Bind ViewModel.SyncNowCommand, Mode=OneTime}"
-                                    Style="{StaticResource AccentButtonStyle}" />
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.ShowSyncNowButton), Mode=OneWay}" />
                                 <Button
-                                    x:Uid="SettingsSyncDisconnectButton"
-                                    AutomationProperties.AutomationId="Todo.Settings.Sync.Disconnect"
-                                    Command="{x:Bind ViewModel.DisconnectCalDavCommand, Mode=OneTime}"
-                                    Style="{StaticResource SubtleButtonStyle}" />
+                                    x:Uid="SettingsCloudCheckAccessButton"
+                                    AutomationProperties.AutomationId="Todo.Settings.Cloud.Connect"
+                                    Command="{x:Bind ViewModel.ConnectCloudCommand, Mode=OneTime}"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.ShowConnectedCloudRecoveryAction), Mode=OneWay}" />
+                                <Button
+                                    x:Uid="SettingsCloudCancelButton"
+                                    AutomationProperties.AutomationId="Todo.Settings.Cloud.CancelSignIn"
+                                    Command="{x:Bind ViewModel.CancelCloudSignInCommand, Mode=OneTime}"
+                                    Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.ShowConnectedCloudCancelAction), Mode=OneWay}" />
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <Button
+                                        x:Uid="SettingsSyncDisconnectButton"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.AutomationId="Todo.Settings.Sync.Disconnect"
+                                        Command="{x:Bind ViewModel.DisconnectCalDavCommand, Mode=OneTime}"
+                                        Style="{StaticResource SubtleButtonStyle}" />
+                                    <Button
+                                        x:Uid="SettingsCloudMoreButton"
+                                        Width="32"
+                                        Height="32"
+                                        Padding="0"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.AutomationId="Todo.Settings.Cloud.More"
+                                        IsEnabled="{x:Bind local:SettingsView.Not(ViewModel.IsSyncBusy), Mode=OneWay}"
+                                        Style="{StaticResource SubtleButtonStyle}"
+                                        Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.ShowConnectedCloudMenu), Mode=OneWay}">
+                                        <FontIcon Glyph="&#xE712;" />
+                                        <Button.Flyout>
+                                            <MenuFlyout>
+                                                <MenuFlyoutItem
+                                                    x:Uid="SettingsCloudCheckAccessMenuItem"
+                                                    AutomationProperties.AutomationId="Todo.Settings.Cloud.CheckAccess"
+                                                    Command="{x:Bind ViewModel.ConnectCloudCommand, Mode=OneTime}">
+                                                    <MenuFlyoutItem.Icon>
+                                                        <FontIcon Glyph="&#xE72E;" />
+                                                    </MenuFlyoutItem.Icon>
+                                                </MenuFlyoutItem>
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </StackPanel>
                             </StackPanel>
                         </settings:SettingsCard>
 
                         <settings:SettingsCard
                             x:Name="CloudServiceCard"
                             AutomationProperties.AutomationId="Todo.Settings.Cloud.Service"
-                            Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.ShowCloudAccount), Mode=OneWay}">
+                            Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.ShowCloudSignInCard), Mode=OneWay}">
                             <settings:SettingsCard.Header>
                                 <TextBlock
+                                    x:Uid="SettingsCloudTitleText"
                                     Style="{StaticResource BodyStrongTextBlockStyle}"
-                                    Text="{x:Bind ViewModel.CloudCardHeading, Mode=OneWay}"
                                     TextWrapping="Wrap" />
                             </settings:SettingsCard.Header>
                             <settings:SettingsCard.HeaderIcon>
-                                <FontIcon Glyph="{x:Bind ViewModel.CloudCardGlyph, Mode=OneWay}" />
+                                <FontIcon Glyph="&#xE753;" />
                             </settings:SettingsCard.HeaderIcon>
                             <settings:SettingsCard.Description>
                                 <StackPanel Spacing="4">
-                                    <TextBlock AutomationProperties.AutomationId="Todo.Settings.Cloud.Status"
+                                    <TextBlock
+                                        AutomationProperties.AutomationId="Todo.Settings.Cloud.Status"
                                         Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                                        Visibility="{x:Bind local:SettingsView.TextToVisibility(ViewModel.CloudAccessText), Mode=OneWay}"
-                                        Text="{x:Bind ViewModel.CloudAccessText, Mode=OneWay}" TextWrapping="Wrap" />
-                                    <TextBlock AutomationProperties.AutomationId="Todo.Settings.Cloud.Hint"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" Style="{StaticResource CaptionTextBlockStyle}"
-                                        Text="{x:Bind ViewModel.CloudAccountHint, Mode=OneWay}" TextWrapping="Wrap" />
-                                    <StackPanel Spacing="4" HorizontalAlignment="Left"
+                                        Text="{x:Bind ViewModel.CloudAccessText, Mode=OneWay}"
+                                        TextWrapping="Wrap"
+                                        Visibility="{x:Bind local:SettingsView.TextToVisibility(ViewModel.CloudAccessText), Mode=OneWay}" />
+                                    <TextBlock
+                                        AutomationProperties.AutomationId="Todo.Settings.Cloud.Hint"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="{x:Bind ViewModel.CloudAccountHint, Mode=OneWay}"
+                                        TextWrapping="Wrap" />
+                                    <StackPanel
+                                        HorizontalAlignment="Left"
+                                        Spacing="4"
                                         Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.HasStoreQualification), Mode=OneWay}">
-                                        <Button x:Uid="SettingsCloudStoreRestore" AutomationProperties.AutomationId="Todo.Settings.Cloud.Store.Restore"
+                                        <Button
+                                            x:Uid="SettingsCloudStoreRestore"
+                                            AutomationProperties.AutomationId="Todo.Settings.Cloud.Store.Restore"
                                             Command="{x:Bind ViewModel.RestoreCloudStoreCommand, Mode=OneTime}" />
-                                        <Button x:Uid="SettingsCloudStoreSubscribe" AutomationProperties.AutomationId="Todo.Settings.Cloud.Store.Subscribe"
+                                        <Button
+                                            x:Uid="SettingsCloudStoreSubscribe"
+                                            AutomationProperties.AutomationId="Todo.Settings.Cloud.Store.Subscribe"
                                             Command="{x:Bind ViewModel.SubscribeCloudStoreCommand, Mode=OneTime}" />
-                                        <HyperlinkButton x:Uid="SettingsCloudStoreManage" AutomationProperties.AutomationId="Todo.Settings.Cloud.Store.Manage"
+                                        <HyperlinkButton
+                                            x:Uid="SettingsCloudStoreManage"
+                                            AutomationProperties.AutomationId="Todo.Settings.Cloud.Store.Manage"
                                             NavigateUri="https://account.microsoft.com/services" />
                                     </StackPanel>
                                 </StackPanel>
                             </settings:SettingsCard.Description>
                             <Grid Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.HasCloudRegistration), Mode=OneWay}">
-                                <Button AutomationProperties.AutomationId="Todo.Settings.Cloud.Connect"
+                                <Button
+                                    x:Uid="SettingsCloudConnectButton"
+                                    AutomationProperties.AutomationId="Todo.Settings.Cloud.Connect"
                                     Command="{x:Bind ViewModel.ConnectCloudCommand, Mode=OneTime}"
-                                    Content="{x:Bind ViewModel.CloudActionText, Mode=OneWay}"
-                                    Style="{StaticResource SettingsActionButtonStyle}"
+                                    Style="{StaticResource SettingsAccentActionButtonStyle}"
                                     Visibility="{x:Bind local:SettingsView.InvertBoolToVisibility(ViewModel.IsCloudBrowserOpen), Mode=OneWay}" />
-                                <Button x:Uid="SettingsCloudCancelButton" AutomationProperties.AutomationId="Todo.Settings.Cloud.CancelSignIn"
+                                <Button
+                                    x:Uid="SettingsCloudCancelButton"
+                                    AutomationProperties.AutomationId="Todo.Settings.Cloud.CancelSignIn"
                                     Command="{x:Bind ViewModel.CancelCloudSignInCommand, Mode=OneTime}"
                                     Style="{StaticResource SettingsActionButtonStyle}"
                                     Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.IsCloudBrowserOpen), Mode=OneWay}" />

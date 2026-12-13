@@ -952,8 +952,9 @@ the repository link, the locally bundled package/licence list, and a command
 opening the full notices from a bundled text file; both work offline.
 
 When disconnected, Synchronization presents two settings cards at the same
-level: **Wintodo Cloud Sync** for Univera hosting, and **Custom CalDAV server**
-for the user's own server. Each names the destination and explains how to
+level: **Wintodo Cloud Sync** for Univera hosting (accent **Sign in to Cloud**
+action), and **Custom CalDAV server** for the user's own server (standard
+**Sign in to server** action). Each names the destination and explains how to
 sign in. The Cloud action opens the system browser and never asks for a
 server address or password. If Cloud sign-in is unavailable, keep its card
 visible as an informational row with a short availability message and no
@@ -966,18 +967,22 @@ Server and username drafts survive reopening; passwords clear
 when the dialog closes. Connect is disabled until all fields are filled and
 while a request runs. A failed connection keeps the dialog open with an inline
 error; success dismisses it and reveals account/sync controls. When connected,
-lead with the current sync status, how many lists are set to sync, and the
-sync destination. Show the account name for a custom server; the Cloud
-account ID and host are available in the disconnect confirmation. Cloud
-access and its check action sit below sync status, with the last reported
-access status before the guidance for other devices. While
-Cloud is paused the user can turn a list off; selecting a new list and
-syncing now wait until access is restored. Status and custom account names
-wrap in the card description. **Sync now** is the accent action and
-**Disconnect** is secondary. They stack below 640 DIP of available Settings
-content width and sit side by side at wider sizes. Disconnect names the
-account, explains what stays on each device, and defaults to **Keep syncing**.
-Single actions on other settings cards share a 152 DIP minimum width.
+Synchronization shows two cards: the connected account card (**Wintodo Cloud
+Sync** or **Custom CalDAV sync on this PC**) and **Lists to sync**. Lead with
+the current sync status, how many lists are set to sync, and the sync
+destination. Show the account name for a custom server; the Cloud account ID
+and host are available in the disconnect confirmation. For Wintodo Cloud Sync,
+the last reported access status sits directly in the account card description,
+and **Check Cloud access** lives in the card's overflow menu when healthy.
+While Cloud is paused the user can turn a list off; selecting a new list and
+syncing now wait until access is restored, and **Check Cloud access** replaces
+**Sync now** as the accent action on the account card. Status and custom
+account names wrap in the card description. **Sync now** is the accent action
+and **Disconnect** is secondary. Primary and secondary actions stack below
+640 DIP of available Settings content width and sit side by side at wider
+sizes. Disconnect names the account, explains what stays on each device, and
+defaults to **Keep syncing**. Single actions on other settings cards share a
+152 DIP minimum width.
 
 After connection, **Lists to sync** shows local and server lists together. Each
 row identifies where its list lives, gives its open-task count, and has a

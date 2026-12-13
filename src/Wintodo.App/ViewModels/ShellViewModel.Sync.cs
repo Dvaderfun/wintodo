@@ -50,7 +50,6 @@ public sealed partial class ShellViewModel
     [NotifyCanExecuteChangedFor(nameof(ConnectCloudCommand))]
     [NotifyCanExecuteChangedFor(nameof(RestoreCloudStoreCommand))]
     [NotifyCanExecuteChangedFor(nameof(SubscribeCloudStoreCommand))]
-    [NotifyPropertyChangedFor(nameof(ShowCloudAccount))]
     public partial bool IsSyncConnected { get; set; }
 
     [ObservableProperty]

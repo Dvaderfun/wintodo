@@ -53,12 +53,15 @@ public sealed partial class SettingsView : UserControl
 
     private void OnCloudStatusChanged(object? sender, PropertyChangedEventArgs args)
     {
-        // Announce from the card: the status text itself is collapsed until the first message.
+        // Announce from the active card: the status text itself is collapsed until the first message.
         if (args.PropertyName != nameof(ShellViewModel.CloudAccessText) || !IsLoaded ||
-            CloudServiceCard.Visibility != Visibility.Visible || sender is not ShellViewModel model ||
-            string.IsNullOrEmpty(model.CloudAccessText)) return;
-        var peer = FrameworkElementAutomationPeer.FromElement(CloudServiceCard)
-            ?? FrameworkElementAutomationPeer.CreatePeerForElement(CloudServiceCard);
+            sender is not ShellViewModel model || string.IsNullOrEmpty(model.CloudAccessText)) return;
+        UIElement? host = CloudServiceCard.Visibility == Visibility.Visible ? CloudServiceCard
+            : SyncAccountCard.Visibility == Visibility.Visible && model.IsManagedCloud ? SyncAccountCard
+            : null;
+        if (host is null) return;
+        var peer = FrameworkElementAutomationPeer.FromElement(host)
+            ?? FrameworkElementAutomationPeer.CreatePeerForElement(host);
         peer?.RaiseNotificationEvent(AutomationNotificationKind.Other, AutomationNotificationProcessing.MostRecent,
             model.CloudAccessText, "Wintodo.CloudStatus");
     }

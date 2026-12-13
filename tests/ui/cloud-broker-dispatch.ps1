@@ -146,7 +146,8 @@ COMMIT;
     Ui @('wait-for','Todo.Settings.Sync.Status','-p','Name','--value','Cloud sync is paused','-t','15000')
     Ui @('wait-for','Todo.Settings.Sync.ListSummary','-p','Name','--value','1 list is set to sync automatically.')
     Ui @('wait-for','Todo.Settings.Sync.Account','--gone','-t','5000')
-    Ui @('wait-for','Todo.Settings.Sync.Now','-p','IsEnabled','--value','False')
+    Ui @('wait-for','Todo.Settings.Cloud.Service','--gone','-t','3000')
+    Ui @('wait-for','Todo.Settings.Sync.Now','--gone','-t','3000')
     Ui @('wait-for','Todo.Settings.Cloud.Status','-p','Name','--value','Your edits are saved on this device.','--contains')
     $pausedImage = Join-Path $directory 'configured-sync-paused.png'
     Save-VisibleSyncOptions $appPid (Get-Process -Id $appPid).MainWindowHandle $pausedImage $true -Paused
@@ -161,7 +162,7 @@ COMMIT;
     if ($server.HeldAuthorizations -eq $held) { throw 'Checking Cloud access did not reach the synthetic browser.' }
     Ui @('invoke','Todo.Settings.Cloud.CancelSignIn')
     Ui @('wait-for','Todo.Settings.Cloud.Connect','-p','IsEnabled','--value','True','-t','10000')
-    Ui @('wait-for','Todo.Settings.Sync.Now','-p','IsEnabled','--value','False')
+    Ui @('wait-for','Todo.Settings.Sync.Now','--gone','-t','3000')
     Ui @('wait-for','Todo.Settings.Sync.Status','-p','Name','--value','Cloud sync is paused')
     Ui @('wait-for',"Todo.Settings.Sync.List.$localUid",'-p','IsEnabled','--value','False')
     $linkedToggle = 'Todo.Settings.Sync.List.fixture-linked-list'
