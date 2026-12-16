@@ -30,7 +30,7 @@ public sealed class CloudSignInFixture : IDisposable
     readonly HttpClient davPeer = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false });
     string redirect, challenge, heldState, heldChallenge;
     public volatile bool HoldRedirect = true;
-    public int HeldAuthorizations, Authorizations, VerifiedExchanges, Registrations, StatusReads, TrialStarts, DeviceRequests, ApiRequests;
+    public int HeldAuthorizations, Authorizations, VerifiedExchanges, Registrations, StatusReads, TrialStarts, DeviceRequests, AccountDeletes, ApiRequests;
     public string LastFailure { get; private set; } = "none";
 
     public CloudSignInFixture(X509Certificate2 certificate) { this.certificate = certificate; }
@@ -127,6 +127,7 @@ public sealed class CloudSignInFixture : IDisposable
                     Reply(stream,"201 Created","{\"account_id\":\""+Account+"\",\"device_id\":\"dev_0123456789abcdef0123456789abcdef\",\"password\":\"synthetic-dav-secret\"}"); return;
                 }
             }
+            if (method=="DELETE" && url.AbsolutePath=="/v1/account") { Interlocked.Increment(ref AccountDeletes); Reply(stream,"204 No Content",""); return; }
         }
         if (!isBroker && DavFixturePort!=0 && url.AbsolutePath.StartsWith("/dav/",StringComparison.Ordinal) &&
             Field(headers,"Authorization")=="Basic "+Convert.ToBase64String(Encoding.UTF8.GetBytes(Account+":synthetic-dav-secret"))) {
@@ -155,6 +156,11 @@ public sealed class CloudSignInFixture : IDisposable
     }
     static void Reply(Stream stream,string status,string body,string extra="",string media="application/json")
     {
+        if (status.StartsWith("204 ", StringComparison.Ordinal))
+        {
+            byte[] emptyHead=Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nCache-Control: no-store\r\nConnection: close\r\n"+extra+"\r\n");
+            stream.Write(emptyHead); stream.Flush(); return;
+        }
         byte[] bytes=Encoding.UTF8.GetBytes(body);
         byte[] head=Encoding.ASCII.GetBytes("HTTP/1.1 "+status+"\r\nContent-Type: "+media+"\r\nCache-Control: no-store\r\nConnection: close\r\n"+extra+"Content-Length: "+bytes.Length+"\r\n\r\n");
         stream.Write(head); stream.Write(bytes); stream.Flush();

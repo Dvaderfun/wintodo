@@ -313,7 +313,7 @@
 
                         <settings:SettingsCard
                             x:Name="SyncAccountCard"
-                            AutomationProperties.AutomationId="Todo.Settings.Sync.AccountCard"
+                            AutomationProperties.AutomationId="Todo.Settings.Sync.ConnectedCard"
                             Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.IsSyncConnected), Mode=OneWay}">
                             <settings:SettingsCard.Header>
                                 <TextBlock
@@ -375,6 +375,14 @@
                                             AutomationProperties.AutomationId="Todo.Settings.Cloud.Store.Manage"
                                             NavigateUri="https://account.microsoft.com/services" />
                                     </StackPanel>
+                                    <Button
+                                        x:Uid="SettingsCloudDeleteAccountButton"
+                                        Margin="0,4,0,0"
+                                        HorizontalAlignment="Left"
+                                        AutomationProperties.AutomationId="Todo.Settings.Cloud.DeleteAccount"
+                                        Command="{x:Bind ViewModel.DeleteCloudAccountCommand, Mode=OneTime}"
+                                        Style="{StaticResource SubtleButtonStyle}"
+                                        Visibility="{x:Bind local:SettingsView.BoolToVisibility(ViewModel.ShowDeleteCloudAccountAction), Mode=OneWay}" />
                                 </StackPanel>
                             </settings:SettingsCard.Description>
                             <StackPanel x:Name="SyncAccountActions" Spacing="8">

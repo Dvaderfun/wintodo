@@ -265,12 +265,12 @@ def scan_source(source, wanted):
     return archive_sha256, raw_sha512, binding, matches
 
 
-def export_bom(package, assets, architecture, source_commit, expected_hash, sources, assets_hash):
+def export_bom(package, assets, architecture, source_commit, expected_hash, sources, assets_hash, store_registration=None):
     if not re.fullmatch(r"[0-9a-f]{40}", source_commit) or not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
         raise ValueError("invalid_source_or_package_hash")
     if digest(assets).hex() != assets_hash:
         raise ValueError("assets_changed_during_export")
-    inspection = inspector.inspect_package(package, architecture)
+    inspection = inspector.inspect_package(package, architecture, store_registration=store_registration)
     if inspection["status"] != "PASS" or inspection["package_sha256"] != expected_hash:
         raise ValueError("package_inspection_or_hash_failed")
     components = []
@@ -353,6 +353,7 @@ def main(argv=None):
     parser.add_argument("--architecture", required=True, choices=tuple(inspector.MACHINES))
     parser.add_argument("--source-commit", required=True)
     parser.add_argument("--expected-package-sha256", required=True)
+    parser.add_argument("--store-cloud-registration", type=Path, help="Exact verified public Windows registration for the Store release.")
     parser.add_argument("--package-root", action="append", help="Override assets' package-cache roots (at most four).")
     parser.add_argument("--output", required=True)
     parser.add_argument("--require-complete", action="store_true", help="Fail until vendor/linked-code/projection closure is established.")
@@ -361,6 +362,8 @@ def main(argv=None):
     safe_output = False
     try:
         inputs = [Path(args.package), Path(args.assets)]
+        if args.store_cloud_registration:
+            inputs.append(args.store_cloud_registration)
         if output.suffix.lower() != ".json":
             raise ValueError("output_must_be_json")
         if output.exists() and output.stat().st_nlink > 1:
@@ -372,8 +375,9 @@ def main(argv=None):
             raise ValueError("output_inside_package_cache")
         safe_output = True
         sources = load_sources(graph, args.architecture, roots)
+        registration = inspector.read_cloud_registration(args.store_cloud_registration) if args.store_cloud_registration else None
         bom = export_bom(args.package, args.assets, args.architecture, args.source_commit,
-                         args.expected_package_sha256, sources, assets_hash)
+                         args.expected_package_sha256, sources, assets_hash, registration)
         output.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=output.parent, delete=False) as stream:
             temporary = Path(stream.name)

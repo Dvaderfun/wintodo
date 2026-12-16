@@ -6,8 +6,8 @@ Status: **IN PROGRESS — DEP-01, DEP-03, DEP-04, DEP-05, DEP-06, DEP-07, DEP-08
 
 **Release check, 2026-11-19: ready for review; NOT READY for publication.** Both [locally built unsigned Glide MSIX files](#2026-11-19--glide-packages-and-store-gallery) match the reserved Store identity. The [hosted restore fix](#2026-11-19--pr-ci-and-local-store-candidates) was verified on an earlier PR revision. The [English screenshots, captions and hero art](../releases/store/en-US/README.md) are ready for listing review. Effective ref protection, rights, native dependency evidence, Store certification and installed customer tests remain open.
 
-20 November: all five Store sections are complete. The [first-party licence](../../LICENSE.md)
-is active; the individual author approved keeping the eight backgrounds in the
+On 20 November, all five Store sections were complete. The [licence at that revision](https://github.com/Dvaderfun/wintodo/blob/98476b1be027637a50e404143f2c2611c84bf9f6/LICENSE.md)
+was active. The individual author approved keeping the eight backgrounds in the
 private draft, without claiming third-party rights. See [ADR-023](../adr/ADR-023-first-party-rights-and-draft-artwork.md).
 
 This plan turns the deployment-readiness audit into work packages for a safe
@@ -125,7 +125,7 @@ complete only when its acceptance criteria pass and its evidence is recorded.
 | DEP-07 | Bound network bodies and attachment downloads | Security | DEP-05, DEP-06 | Codex / dep07_network_limits | COMPLETE; automated acceptance PASS |
 | DEP-08 | Sanitize all diagnostic paths | Privacy blocker | DEP-01 | Codex / dep08_diagnostics | COMPLETE; automated app/CI privacy acceptance PASS |
 | DEP-09 | End sensitive import sessions correctly | Security | DEP-01 | Codex / dep09_import_lifecycle | COMPLETE; automated acceptance PASS |
-| DEP-10 | Preserve untrusted attachment provenance | Security | DEP-07; API/policy review | Codex / dep10_provenance | IMPLEMENTED; host/AOT PASS; guest preflight FAIL, UI acceptance PENDING |
+| DEP-10 | Preserve untrusted attachment provenance | Security | DEP-07; API/policy review | Codex / dep10_provenance | Host/AOT PASS. [Guest 4/5](dep10-attachment-provenance.md#wintodotest-on-2026-12-16), opening the imported document FAIL |
 | DEP-11 | Reject unsupported database schemas | Data safety | DEP-01 | Codex / dep11_schema_guard | COMPLETE; automated acceptance PASS |
 | DEP-12 | Resolve production test/storage overrides | Policy | Policy A selected | Codex / dep12_overrides + production_override_policy | A SELECTED/DOCUMENTED; 26 host launch-policy tests PASS; actual guest/Release/AOT/default/broker/final-package acceptance PENDING |
 | DEP-13 | Verify repository/history and source privacy | Privacy blocker | Attribution decision | Codex / dep13_archive_review | Archive/fixture/asset checks PASS; the nine previous template icons were replaced with original Glide artwork. Background rights, public attribution and final-source acceptance PENDING. |

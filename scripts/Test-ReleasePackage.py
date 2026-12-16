@@ -112,12 +112,14 @@ def read_cloud_registration(path):
 
 def inspect_package(path, architecture, expected_identity=None, expected_publisher=None,
                     expected_version=None, approved_payload=None, approved_cloud_registration=None, *,
-                    require_cloud_disabled=False, qualification_registration=None):
+                    require_cloud_disabled=False, qualification_registration=None, store_registration=None):
     findings = []
+    store_asset = store_registration if store_registration is not None else qualification_registration
     result = {"status": "FAIL", "architecture": architecture, "findings": findings,
               "identity_expectations": "CHECKED" if all((expected_identity, expected_publisher, expected_version)) else "PENDING",
               "payload_allowlist": "CHECKED" if approved_payload is not None else "PENDING",
-              "cloud_registration_policy": ("STORE_QUALIFICATION" if qualification_registration is not None else
+              "cloud_registration_policy": ("STORE_RELEASE" if store_registration is not None else
+                                            "STORE_QUALIFICATION" if qualification_registration is not None else
                                             "EXACT_APPROVAL" if approved_cloud_registration is not None else "ABSENT"),
               "limits": "Structural/privacy checks only. Identity approval, complete payload approval, SBOM/provenance, signatures/trust, clean-source equivalence and installation/runtime acceptance remain separate gates."}
 
@@ -128,7 +130,8 @@ def inspect_package(path, architecture, expected_identity=None, expected_publish
         findings.append(finding)
 
     try:
-        if sum((bool(require_cloud_disabled), approved_cloud_registration is not None, qualification_registration is not None)) > 1:
+        if sum((bool(require_cloud_disabled), approved_cloud_registration is not None,
+                qualification_registration is not None, store_registration is not None)) > 1:
             fail("incompatible_cloud_policies")
             return result
         if architecture not in MACHINES or Path(path).suffix.lower() != ".msix":
@@ -153,7 +156,7 @@ def inspect_package(path, architecture, expected_identity=None, expected_publish
                         or any(p in {"fixtures", "import-staging", "attachments", "traces", ".git", ".codegraph"} for p in parts)):
                     fail("forbidden_payload", ordinal)
                 if parts[-1] == "wintodocloud.json" and (name != CLOUD_ASSET or
-                        (approved_cloud_registration is None and qualification_registration is None)):
+                        (approved_cloud_registration is None and store_asset is None)):
                     fail("unexpected_cloud_registration", ordinal)
             if approved_cloud_registration is not None:
                 try:
@@ -170,16 +173,15 @@ def inspect_package(path, architecture, expected_identity=None, expected_publish
             result["payload_files"] = len(entries)
             if require_cloud_disabled and CLOUD_ASSET in entries:
                 fail("cloud_registration_present", entries[CLOUD_ASSET][0])
-            if qualification_registration is not None:
+            if store_asset is not None:
                 # The helper supplies the exact bytes just obtained from live discovery.
                 # Require all five production fields, once each, and no extra payload.
                 asset = entries.get(CLOUD_ASSET)
-                if (not asset or not 0 < len(qualification_registration) <= CLOUD_ASSET_LIMIT
-                        or asset[1].file_size != len(qualification_registration)
-                        or package.read(asset[1]) != qualification_registration
-                        or json.loads(qualification_registration.decode("utf-8"), object_pairs_hook=unique_fields)
-                        != PRODUCTION_WINDOWS):
-                    fail("invalid_store_qualification_registration")
+                if (not asset or not 0 < len(store_asset) <= CLOUD_ASSET_LIMIT
+                        or asset[1].file_size != len(store_asset) or package.read(asset[1]) != store_asset
+                        or json.loads(store_asset.decode("utf-8"), object_pairs_hook=unique_fields) != PRODUCTION_WINDOWS):
+                    fail("invalid_store_registration" if store_registration is not None else
+                         "invalid_store_qualification_registration")
             if approved_payload is not None:
                 approved = {package_name(n) for n in approved_payload}
                 if set(entries) != approved:
@@ -203,12 +205,15 @@ def inspect_package(path, architecture, expected_identity=None, expected_publish
             if len(identities) != 1:
                 raise ValueError("invalid_manifest_identity")
             identity = identities[0]
-            version(identity.get("Version"))
+            package_version = version(identity.get("Version"))
             is_store_identity = identity.get("Name") == STORE_NAME and identity.get("Publisher") == STORE_PUBLISHER
             if is_store_identity and approved_cloud_registration is not None:
                 fail("store_requires_qualification_registration")
-            if qualification_registration is not None and not is_store_identity:
-                fail("store_qualification_identity_mismatch")
+            if store_asset is not None and not is_store_identity:
+                fail("store_identity_mismatch" if store_registration is not None else "store_qualification_identity_mismatch")
+            # The private 1.9 flight uses the same identity and registration as 2.0.
+            if store_registration is not None and package_version[0] < 2:
+                fail("store_release_version_mismatch")
             if identity.get("ProcessorArchitecture", "").casefold() != architecture.casefold():
                 fail("manifest_architecture_mismatch")
             for attribute, expected in (("Name", expected_identity), ("Publisher", expected_publisher), ("Version", expected_version)):
@@ -312,15 +317,16 @@ def main(argv=None):
     parser.add_argument("--expected-version")
     cloud = parser.add_mutually_exclusive_group()
     cloud.add_argument("--require-cloud-disabled", action="store_true")
-    cloud.add_argument("--store-qualification-registration", type=Path,
-                       help="Require the Store identity and an exact copy of this verified production Windows registration.")
+    cloud.add_argument("--store-qualification-registration", type=Path, help="Verified registration for a private Store flight.")
+    cloud.add_argument("--store-cloud-registration", type=Path, help="Verified registration for a 2.0 or later Store release.")
     parser.add_argument("--approved-payload", help="Reviewed JSON array of every exact package-relative file, including packaging/signature metadata.")
     cloud.add_argument("--approved-cloud-registration", help="Reviewed public registration JSON that must match the packaged Cloud asset byte for byte.")
     args = parser.parse_args(argv)
     safe_output = False
     try:
         output = Path(args.output)
-        inputs = [Path(args.package)] + [Path(p) for p in (args.approved_payload, args.approved_cloud_registration, args.store_qualification_registration) if p is not None]
+        inputs = [Path(args.package)] + [Path(p) for p in (args.approved_payload, args.approved_cloud_registration,
+                  args.store_qualification_registration, args.store_cloud_registration) if p is not None]
         if any(output.resolve() == item.resolve() or (output.exists() and item.exists() and output.samefile(item)) for item in inputs):
             raise ValueError("output_aliases_input")
         safe_output = True
@@ -329,13 +335,13 @@ def main(argv=None):
             payload = json.loads(Path(args.approved_payload).read_text(encoding="utf-8-sig"))
             if not isinstance(payload, list) or not all(isinstance(p, str) for p in payload):
                 raise ValueError("invalid_allowlist")
-        registration = None
-        if args.store_qualification_registration:
-            with args.store_qualification_registration.open("rb") as file:
-                registration = file.read(CLOUD_ASSET_LIMIT + 1)
+        registration = args.store_qualification_registration or args.store_cloud_registration
+        raw = read_cloud_registration(registration) if registration else None
         result = inspect_package(args.package, args.architecture, args.expected_identity, args.expected_publisher,
                                  args.expected_version, payload, approved_cloud_registration=args.approved_cloud_registration,
-                                 require_cloud_disabled=args.require_cloud_disabled, qualification_registration=registration)
+                                 require_cloud_disabled=args.require_cloud_disabled,
+                                 qualification_registration=raw if args.store_qualification_registration else None,
+                                 store_registration=raw if args.store_cloud_registration else None)
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     except (OSError, ValueError):

@@ -116,7 +116,7 @@ signing material, certificate installation, GitHub Release creation or Store
 publishing in CI. The selected first route is now Store-first; existing unsigned
 jobs remain preparation, not Store-upload or certification acceptance.
 Ordinary main pushes and PRs run build/test and security
-checks. Tag names do not change the placeholder manifest version. See
+checks. Tag names do not change the committed manifest version. See
 [CI policy and remaining enforcement gates](ci.md).
 
 [Test-ReleasePackage.py](../../scripts/Test-ReleasePackage.py) rejects
@@ -124,11 +124,18 @@ checks. Tag names do not change the placeholder manifest version. See
 is allowlisted. The DEV builder passes its verified production registration as
 `--approved-cloud-registration <JSON>`. The checker validates the public fields
 and HTTPS addresses and compares the file with the signed package byte for byte.
-That flag cannot admit the shipping Store identity. Ordinary Store CI requires
-`--require-cloud-disabled`; the separate [restricted Store qualification
-builder](windows-store-qualification.md) requires that identity, the production
-registration and `--store-qualification-registration <JSON>`. These checks do
-not authorize distribution.
+That flag cannot admit the shipping Store identity.
+
+| Build | Cloud policy for the exact MSIX |
+|---|---|
+| Maintenance and other release tags | `--require-cloud-disabled` rejects a packaged Cloud registration. |
+| [Restricted Store flight](windows-store-qualification.md) | `WintodoStoreQualification=true` and `--store-qualification-registration <JSON>` require the Store identity and verified production registration. |
+| Protected `v2.0.0` tag, committed version `2.0.0.0` | `WintodoStoreRelease=true` and `--store-cloud-registration <JSON>` require the same identity and registration. The public policy rejects the 1.x flight. |
+
+For the Cloud release, pass the same independently verified Windows registration
+to `Export-ReleaseSbom.py` and `Test-ReleaseCandidate.py` using
+`--store-cloud-registration <JSON>`. Never derive the expected bytes from the
+package under review. These checks do not authorize distribution.
 
 Tag candidates also require the exact source/tag/main and version checks in
 [the release-ref policy](../plans/dep18-release-ref-policy.md). Configure the

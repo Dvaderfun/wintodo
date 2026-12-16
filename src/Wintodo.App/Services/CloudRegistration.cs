@@ -20,8 +20,8 @@ internal sealed class CloudRegistration
             using var input = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Assets", "WintodoCloud.json"));
             if (input.Length > 8192) return null;
             var cfg = JsonSerializer.Deserialize(input, CloudRegistrationJson.Default.CloudRegistration);
-#if WINTODO_STORE_QUALIFICATION
-            // A Store-associated flight must never send a Store purchase key to a fixture or staging.
+#if WINTODO_STORE_BILLING
+            // A Store-associated build must never send a Store purchase key to a fixture or staging.
             if (cfg is null || !IsHttps(cfg.ApiOrigin) || !IsHttps(cfg.AuthorizationEndpoint) || !IsHttps(cfg.TokenEndpoint) ||
                 cfg.ApiOrigin!.AbsoluteUri != "https://wintodo.univera.app/" ||
                 cfg.AuthorizationEndpoint?.AbsoluteUri != "https://wintodo.univera.app/authorize" ||

@@ -19,6 +19,7 @@ public sealed partial class ShellViewModel
     private DateTimeOffset? _cloudUntil;
     private bool _cloudCheckRequired;
     internal event Func<Task<bool>>? StartCloudTrialRequested;
+    internal event Func<Task<bool>>? DeleteCloudAccountRequested;
     internal event Func<IReadOnlyList<string>, Task<int?>>? ChooseCloudDeviceToRevoke;
 
     internal bool IsManagedCloud => _syncAccount is { } a && (_cloudDevice is not null || CloudDavBinding.IsManaged(a));
@@ -36,6 +37,7 @@ public sealed partial class ShellViewModel
     public bool ShowConnectedCloudRecoveryAction => IsManagedCloud && _cloudCheckRequired && HasCloudRegistration && CloudConfigurationProblem() is null && !IsCloudBrowserOpen;
     public bool ShowConnectedCloudCancelAction => IsManagedCloud && IsCloudBrowserOpen;
     public bool ShowSyncNowButton => IsSyncConnected && !ShowConnectedCloudRecoveryAction && !ShowConnectedCloudCancelAction;
+    public bool ShowDeleteCloudAccountAction => IsManagedCloud && HasCloudRegistration && CloudConfigurationProblem() is null && !IsCloudBrowserOpen;
     public bool ShowConnectedStoreQualification => HasStoreQualification && IsManagedCloud && CloudConfigurationProblem() is null;
 
     [ObservableProperty]
@@ -56,8 +58,10 @@ public sealed partial class ShellViewModel
         OnPropertyChanged(nameof(ShowConnectedCloudRecoveryAction));
         OnPropertyChanged(nameof(ShowConnectedCloudCancelAction));
         OnPropertyChanged(nameof(ShowSyncNowButton));
+        OnPropertyChanged(nameof(ShowDeleteCloudAccountAction));
         OnPropertyChanged(nameof(ShowConnectedStoreQualification));
         ConnectCloudCommand.NotifyCanExecuteChanged();
+        DeleteCloudAccountCommand.NotifyCanExecuteChanged();
         RestoreCloudStoreCommand.NotifyCanExecuteChanged();
         SubscribeCloudStoreCommand.NotifyCanExecuteChanged();
         SyncNowCommand.NotifyCanExecuteChanged();
@@ -195,6 +199,8 @@ public sealed partial class ShellViewModel
         OnPropertyChanged(nameof(ShowConnectedCloudRecoveryAction));
         OnPropertyChanged(nameof(ShowConnectedCloudCancelAction));
         OnPropertyChanged(nameof(ShowSyncNowButton));
+        OnPropertyChanged(nameof(ShowDeleteCloudAccountAction));
+        DeleteCloudAccountCommand.NotifyCanExecuteChanged();
     }
 
     private async Task<Microsoft.Security.Authentication.OAuth.TokenResponse?> GetCloudSignInAsync(CloudRegistration cfg, CancellationToken ct)
@@ -301,9 +307,62 @@ public sealed partial class ShellViewModel
             {
                 HttpRequestException { StatusCode: HttpStatusCode.Conflict } => "Cloud_DeviceLimit",
                 HttpRequestException { StatusCode: HttpStatusCode.Forbidden } => "Cloud_AccessDenied",
+                HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests } => "Cloud_TooManyRequests",
                 HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.NotFound }
                     or InvalidDataException => "Cloud_SignInAgain",
                 _ => "Cloud_Unavailable",
+            });
+        }
+        finally { IsSyncBusy = false; }
+    }
+
+    private bool CanDeleteCloudAccount() => ShowDeleteCloudAccountAction && !IsSyncBusy;
+
+    [RelayCommand(CanExecute = nameof(CanDeleteCloudAccount))]
+    private async Task DeleteCloudAccountAsync()
+    {
+        if (!CanDeleteCloudAccount() || _syncAccount is not { } account || _cloud.Value is not { } cfg) return;
+        if (DeleteCloudAccountRequested is null || !await DeleteCloudAccountRequested.Invoke()) return;
+        var ct = _cloudLifetime.Token;
+        IsSyncBusy = true;
+        IsSyncErrorOpen = false;
+        try
+        {
+            var signIn = await GetCloudSignInAsync(cfg, ct);
+            if (signIn is null) return;
+            using var api = new CloudAccountClient(cfg.ApiOrigin!);
+            try
+            {
+                await api.DeleteAccountAsync(signIn.AccessToken, ct);
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+            {
+                // Already deleted on the server; still clear the local Cloud binding and credential.
+            }
+
+            await _taskStore.SetSettingAsync(CloudSetting(account, "device"), string.Empty, CancellationToken.None);
+            await _taskStore.SetSettingAsync(CloudSetting(account, "until"), string.Empty, CancellationToken.None);
+            await _syncService.DisconnectDeletedCloudAccountAsync(account, CancellationToken.None);
+            _syncAccount = null;
+            ResetCloudDisplay();
+            IsSyncConnected = false;
+            SyncAccountDisplayName = string.Empty;
+            CloudAccessText = _resources.GetString("Cloud_AccountDeleted");
+            await RefreshNavigationAsync(CancellationToken.None);
+        }
+        catch (MicrosoftSignInException ex) when (ex.Failure == MicrosoftSignInFailure.Cancelled)
+        {
+            CloudAccessText = _resources.GetString("Cloud_SignInCancelled");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            CloudAccessText = _resources.GetString(ex switch
+            {
+                HttpRequestException { StatusCode: HttpStatusCode.Forbidden } => "Cloud_AccessDenied",
+                HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests } => "Cloud_TooManyRequests",
+                HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => "Cloud_SignInAgain",
+                _ => "Cloud_DeleteFailed",
             });
         }
         finally { IsSyncBusy = false; }

@@ -11,7 +11,7 @@ public sealed partial class ShellViewModel
     {
         get
         {
-#if WINTODO_STORE_QUALIFICATION
+#if WINTODO_STORE_BILLING
             return HasCloudRegistration;
 #else
             return false;
@@ -27,7 +27,7 @@ public sealed partial class ShellViewModel
     [RelayCommand(CanExecute = nameof(CanUseCloudStore))]
     private Task SubscribeCloudStoreAsync() => UseCloudStoreAsync(true);
 
-#if WINTODO_STORE_QUALIFICATION
+#if WINTODO_STORE_BILLING
     internal event Func<CloudStorePlans, Task<CloudStoreTerm?>>? ChooseStoreSubscription;
 
     private async Task UseCloudStoreAsync(bool subscribe)

@@ -1,4 +1,4 @@
-#if WINTODO_STORE_QUALIFICATION
+#if WINTODO_STORE_BILLING
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Windows.Services.Store;

@@ -75,7 +75,8 @@ public sealed partial class SettingsView : UserControl
             _dialogOwner.PublishListRequested -= ConfirmPublishListAsync;
             _dialogOwner.DisconnectAccountRequested -= ConfirmDisconnectAsync;
             _dialogOwner.StartCloudTrialRequested -= ConfirmCloudTrialAsync;
-#if WINTODO_STORE_QUALIFICATION
+            _dialogOwner.DeleteCloudAccountRequested -= ConfirmDeleteCloudAccountAsync;
+#if WINTODO_STORE_BILLING
             _dialogOwner.ChooseStoreSubscription -= ChooseStoreSubscriptionAsync;
 #endif
             _dialogOwner.ChooseCloudDeviceToRevoke -= ChooseDeviceToRevokeAsync;
@@ -86,7 +87,8 @@ public sealed partial class SettingsView : UserControl
         owner.PublishListRequested += ConfirmPublishListAsync;
         owner.DisconnectAccountRequested += ConfirmDisconnectAsync;
         owner.StartCloudTrialRequested += ConfirmCloudTrialAsync;
-#if WINTODO_STORE_QUALIFICATION
+        owner.DeleteCloudAccountRequested += ConfirmDeleteCloudAccountAsync;
+#if WINTODO_STORE_BILLING
         owner.ChooseStoreSubscription += ChooseStoreSubscriptionAsync;
 #endif
         owner.ChooseCloudDeviceToRevoke += ChooseDeviceToRevokeAsync;
@@ -182,6 +184,29 @@ public sealed partial class SettingsView : UserControl
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
+    private async Task<bool> ConfirmDeleteCloudAccountAsync()
+    {
+        if (!IsLoaded || XamlRoot is null) return false;
+        var r = new ResourceLoader();
+        var body = new TextBlock { Text = r.GetString("Cloud_DeleteBody"), TextWrapping = TextWrapping.Wrap };
+        var manage = new HyperlinkButton
+        {
+            Content = r.GetString("Cloud_DeleteManageSubscription"),
+            NavigateUri = new Uri("https://account.microsoft.com/services"),
+        };
+        AutomationProperties.SetAutomationId(manage, "Todo.Dialog.Cloud.DeleteAccount.ManageSubscription");
+        var panel = new StackPanel { Spacing = 12 };
+        panel.Children.Add(body);
+        panel.Children.Add(manage);
+        var dialog = new SyncConfirmationDialog("Todo.Dialog.Cloud.DeleteAccount")
+        {
+            XamlRoot = XamlRoot, Title = r.GetString("Cloud_DeleteTitle"), Content = panel,
+            PrimaryButtonText = r.GetString("Cloud_DeleteConfirm"), CloseButtonText = r.GetString("Cloud_Cancel"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
     private async Task<bool> ConfirmDisconnectAsync(string account)
     {
         var r = new ResourceLoader();
@@ -195,7 +220,7 @@ public sealed partial class SettingsView : UserControl
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
-#if WINTODO_STORE_QUALIFICATION
+#if WINTODO_STORE_BILLING
     private async Task<CloudStoreTerm?> ChooseStoreSubscriptionAsync(CloudStorePlans plans)
     {
         if (!IsLoaded || XamlRoot is null) return null;

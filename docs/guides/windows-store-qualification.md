@@ -2,8 +2,8 @@
 
 This procedure builds unsigned packages for a **restricted Store flight**. It uses
 the shipping Wintodo identity so that Windows can look up the right subscription
-add-ons. Ordinary Store releases contain no Cloud registration and cannot start
-checkout. A DEV or sideloaded package does not establish that the real Store
+add-ons. Only the flight and the [protected 2.0 release](ci.md#build-and-release-gates)
+enable Store billing. A DEV or sideloaded package does not establish that the real Store
 works. See [ADR-031](../adr/ADR-031-native-windows-cloud-billing.md) and the
 [client/service contract](cloud-sync-pilot.md#native-store-qualification).
 
@@ -26,7 +26,8 @@ inputs committed. From an approved production tester network:
 The helper checks production TLS, OAuth discovery, the account challenge and
 the Windows callback using the same verified production registration as DEV.
 Missing production DNS or an unavailable endpoint stops the build; a fixture
-registration is never an input. It archives the source revision, changes
+registration is never an input. It archives the source revision including
+the reviewed Windows App SDK vendor profile used by the privacy checks, changes
 only the flight version in each isolated manifest and builds separate x64 and
 ARM64 Native AOT MSIXs. Both must contain the original Wintodo Store identity
 and the exact verified registration. Each package must pass the same
@@ -35,7 +36,8 @@ architecture, manifest and privacy inspection used for ordinary releases.
 The output is `artifacts/store-qualification/<version>-<commit>/`: two
 unsigned MSIX files, per-architecture structural and privacy reports, and a receipt with
 the source revision, both package hashes and the registration hash. The
-ordinary release CI check (`--require-cloud-disabled`) rejects these packages.
+maintenance check (`--require-cloud-disabled`) rejects these packages. The
+public 2.0 policy (`--store-cloud-registration`) also rejects a 1.x flight.
 The builder neither uploads nor signs them. Do not feed these packages to the
 public release workflow. For a separately authorized flight, use Partner
 Center’s current submission requirements, keep the tester audience restricted
@@ -66,6 +68,13 @@ registration values. All three
 controls were absent in ordinary Settings; all three had the expected name
 and were enabled in qualification Settings. No sign-in or purchase was
 attempted. Local log: `run-cloud-store-qualification-gate-20261207-002649.log`.
+
+**2026-12-16 and 17** — The x64 qualification and release rehearsal layouts
+passed the same availability checks against the ordinary Debug app in
+`WintodoTest`. The packaged XAML is in `resources.pri`. The guest logs are
+`run-cloud-store-qualification-gate-20261216-215636.log` and
+`run-cloud-store-qualification-gate-20261216-220132.log` (UTC).
+Each run used the extracted MSIX layout without a Store account or purchase.
 
 ## Record the result
 

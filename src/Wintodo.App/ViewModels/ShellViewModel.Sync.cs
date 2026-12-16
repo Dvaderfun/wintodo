@@ -40,6 +40,7 @@ public sealed partial class ShellViewModel
     [NotifyCanExecuteChangedFor(nameof(DisconnectCalDavCommand))]
     [NotifyCanExecuteChangedFor(nameof(SyncNowCommand))]
     [NotifyCanExecuteChangedFor(nameof(ConnectCloudCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteCloudAccountCommand))]
     [NotifyCanExecuteChangedFor(nameof(RestoreCloudStoreCommand))]
     [NotifyCanExecuteChangedFor(nameof(SubscribeCloudStoreCommand))]
     public partial bool IsSyncBusy { get; set; }
@@ -49,6 +50,7 @@ public sealed partial class ShellViewModel
     [NotifyCanExecuteChangedFor(nameof(DisconnectCalDavCommand))]
     [NotifyCanExecuteChangedFor(nameof(SyncNowCommand))]
     [NotifyCanExecuteChangedFor(nameof(ConnectCloudCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteCloudAccountCommand))]
     [NotifyCanExecuteChangedFor(nameof(RestoreCloudStoreCommand))]
     [NotifyCanExecuteChangedFor(nameof(SubscribeCloudStoreCommand))]
     public partial bool IsSyncConnected { get; set; }
@@ -438,10 +440,10 @@ public sealed partial class ShellViewModel
             CalDavProtocolException { StatusCode: HttpStatusCode.MethodNotAllowed } => "Sync_DeleteListNotSupported",
             CalDavProtocolException { StatusCode: HttpStatusCode.InsufficientStorage } when IsManagedCloud => "Sync_CloudCapacity",
             CalDavProtocolException { StatusCode: HttpStatusCode.InsufficientStorage } => "Sync_CheckCapacity",
+            CalDavProtocolException { StatusCode: HttpStatusCode.TooManyRequests } when IsManagedCloud => "Cloud_TooManyRequests",
             CalDavProtocolException
             {
-                StatusCode: HttpStatusCode.TooManyRequests
-                    or HttpStatusCode.BadGateway
+                StatusCode: HttpStatusCode.BadGateway
                     or HttpStatusCode.ServiceUnavailable
                     or HttpStatusCode.GatewayTimeout
             } when IsManagedCloud => "Cloud_Unavailable",

@@ -114,12 +114,32 @@ public sealed partial class SqliteTaskStore
 
     public Task DeleteAccountAsync(
         long accountId,
+        CancellationToken cancellationToken = default) =>
+        DeleteAccountAsync(accountId, clearPendingMoves: false, cancellationToken);
+
+    public Task DeleteAccountAsync(
+        long accountId,
+        bool clearPendingMoves,
         CancellationToken cancellationToken = default)
     {
         return ExecuteWriteAsync(
             (connection, transaction, context) =>
             {
-                GuardMoveObligations(connection, transaction, accountId: accountId);
+                if (!clearPendingMoves)
+                {
+                    GuardMoveObligations(connection, transaction, accountId: accountId);
+                }
+                else
+                {
+                    using SqliteCommand clearMoves = connection.CreateCommand();
+                    clearMoves.Transaction = transaction;
+                    clearMoves.CommandText = """
+                        DELETE FROM task_move_outbox
+                        WHERE source_account_id = @accountId OR destination_account_id = @accountId;
+                        """;
+                    clearMoves.Parameters.AddWithValue("@accountId", accountId);
+                    clearMoves.ExecuteNonQuery();
+                }
                 using (SqliteCommand lists = connection.CreateCommand())
                 {
                     lists.Transaction = transaction;

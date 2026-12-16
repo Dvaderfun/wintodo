@@ -103,3 +103,21 @@ document, the opening row remains failed/pending with the actual reason.
 Solution builds, both fresh AOT publishes, the existing import gate and this
 focused guest gate are owned by integration. No guest or final-package PASS
 is claimed by the focused library tests or API lookup alone.
+
+### WintodoTest on 2026-12-16
+
+**4/5 passed.** The guest ran the provenance regressions, imported the
+synthetic file with its Internet marker, removed it across restart and
+cleaned up the failed import. After restart the harness now checks both
+attachment commands against a populated detail pane. A search for a missing
+command alone exits nonzero with WinApp 0.8.
+
+Opening the text file still failed after both UI Automation invocation and
+a foreground click. Both sets of screenshots show “Windows could not open
+this attachment.” The guest reported Notepad installed and a saved `.txt`
+user choice. Neither run observed a document window or handled a warning.
+The cause remains open. Keep the Windows warning, file associations and
+Internet marker intact while diagnosing the launch. All four screenshots
+from each run were reviewed. The guest logs are
+`run-attachment-provenance-gate-20261216-210923.log` and
+`run-attachment-provenance-gate-20261216-212331.log`.

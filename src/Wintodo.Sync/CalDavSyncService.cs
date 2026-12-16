@@ -30,7 +30,7 @@ public sealed partial class CalDavSyncService : IDisposable
         _store = store;
         _credentialStore = credentialStore;
         _clock = clock;
-        _client = new CalDavClient(httpClient);
+        _client = new CalDavClient(httpClient, clock);
         _reader = new IcalReader(clock.LocalTimeZone);
         _writer = new IcalWriter(clock.LocalTimeZone);
     }
@@ -128,22 +128,33 @@ public sealed partial class CalDavSyncService : IDisposable
         }
     }
 
-    public async Task DisconnectAsync(
+    public Task DisconnectAsync(
         Account account,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        DisconnectCoreAsync(account, clearPendingMoves: false, cancellationToken);
+
+    public Task DisconnectDeletedCloudAccountAsync(
+        Account account,
+        CancellationToken cancellationToken = default) =>
+        DisconnectCoreAsync(account, clearPendingMoves: true, cancellationToken);
+
+    private async Task DisconnectCoreAsync(
+        Account account,
+        bool clearPendingMoves,
+        CancellationToken cancellationToken)
     {
         ThrowIfDisposed();
         ArgumentNullException.ThrowIfNull(account);
         await _syncGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if ((await _store.GetPendingTaskMovesAsync(account.Id, cancellationToken)
+            if (!clearPendingMoves && (await _store.GetPendingTaskMovesAsync(account.Id, cancellationToken)
                     .ConfigureAwait(false)).Count > 0)
             {
                 throw new PendingTaskMoveException();
             }
 
-            await _store.DeleteAccountAsync(account.Id, cancellationToken).ConfigureAwait(false);
+            await _store.DeleteAccountAsync(account.Id, clearPendingMoves, cancellationToken).ConfigureAwait(false);
             await _credentialStore.DeleteAsync(
                 account.CredentialKey,
                 account.Username,
@@ -495,7 +506,12 @@ public sealed partial class CalDavSyncService : IDisposable
 
     private static void SetProtocolFailure(SyncRunResult result, CalDavProtocolException exception)
     {
-        result.Status = SyncRunStatus.Error;
+        result.Status = exception.StatusCode is HttpStatusCode.TooManyRequests
+            or HttpStatusCode.BadGateway
+            or HttpStatusCode.ServiceUnavailable
+            or HttpStatusCode.GatewayTimeout
+            ? SyncRunStatus.Offline
+            : SyncRunStatus.Error;
         result.ServerStatusCode = exception.StatusCode;
         result.WriteRejection = exception.WriteRejection;
         result.ErrorMessage = DiagnosticException.Describe(exception, exception.StatusCode);

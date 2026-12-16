@@ -73,6 +73,12 @@ public sealed partial class CloudAccountClient : IDisposable
             token, HttpStatusCode.NoContent, ct);
     }
 
+    public async Task DeleteAccountAsync(string token, CancellationToken ct = default)
+    {
+        using HttpResponseMessage response = await SendAsync(HttpMethod.Delete, "v1/account",
+            token, HttpStatusCode.NoContent, ct);
+    }
+
     public async Task<IReadOnlyList<CloudDeviceEntry>> GetDevicesAsync(string token, CancellationToken ct)
     {
         CloudResponse reply = await RequestAsync(HttpMethod.Get, "v1/account/devices", token, HttpStatusCode.OK, ct);

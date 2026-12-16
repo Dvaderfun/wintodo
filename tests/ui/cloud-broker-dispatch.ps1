@@ -131,6 +131,8 @@ SELECT 'Cloud account ' || owner || ' on 127.0.0.1:41874',dav,owner,'Wintodo.Clo
 FROM (SELECT 'https://127.0.0.1:41874/dav/' AS dav,'acc_0123456789abcdef0123456789abcdef' AS owner);
 INSERT INTO lists(uid,display_name,sort_order,created_utc,modified_utc,account_id,remote_url)
 SELECT 'fixture-linked-list','Shared errands',1,'2026-12-01T00:00:00.0000000Z','2026-12-01T00:00:00.0000000Z',id,home_set_url || 'tasks/' FROM accounts;
+INSERT INTO tasks(uid,list_id,summary,sort_order,created_utc,modified_utc)
+SELECT 'fixture-kept-task',id,'Local copy stays on delete',1,'2026-12-01T00:00:00.0000000Z','2026-12-01T00:00:00.0000000Z' FROM lists WHERE uid='fixture-linked-list';
 INSERT INTO settings(key,value) SELECT 'cloud.' || credential_key || '.until','2026-12-08T12:00:00.0000000+00:00' FROM accounts;
 COMMIT;
 '@
@@ -182,6 +184,29 @@ COMMIT;
     if ($server.VerifiedExchanges -ne 2 -or $server.StatusReads -ne 2 -or $profileMatches -ne 1 -or
         $server.DeviceRequests -ne 0 -or $server.TrialStarts -ne 0) { throw 'Rechecking the bound account did not save its verified label independently of identity and access.' }
     Pass 'The Windows OAuth SDK delivered the profile on recheck; the connection shows the provider name, keeps its DAV login and grants no access.'
+
+    Ui @('wait-for','Todo.Settings.Cloud.DeleteAccount','-p','IsEnabled','--value','True','-t','10000')
+    Ui @('invoke','Todo.Settings.Cloud.DeleteAccount')
+    Ui @('wait-for','Todo.Dialog.Cloud.DeleteAccount.Confirm','-t','10000')
+    Ui @('wait-for','Todo.Dialog.Cloud.DeleteAccount.ManageSubscription')
+    Ui @('invoke','Todo.Dialog.Cloud.DeleteAccount.Cancel')
+    Ui @('wait-for','Todo.Dialog.Cloud.DeleteAccount.Cancel','--gone','-t','5000')
+    if ($server.AccountDeletes -ne 0) { throw 'Cancelling Cloud account deletion contacted the delete endpoint.' }
+
+    Ui @('invoke','Todo.Settings.Cloud.DeleteAccount')
+    Ui @('wait-for','Todo.Dialog.Cloud.DeleteAccount.Confirm','-t','10000')
+    Ui @('invoke','Todo.Dialog.Cloud.DeleteAccount.Confirm')
+    Ui @('wait-for','Todo.Settings.Cloud.Status','-p','Name','--value','deleted from the server','--contains','-t','75000')
+    Ui @('wait-for','Todo.Settings.Sync.ConnectedCard','--gone','-t','5000')
+    Ui @('wait-for','Todo.Settings.Cloud.DeleteAccount','--gone','-t','5000')
+    Ui @('wait-for','Todo.Settings.Cloud.Connect','-p','IsEnabled','--value','True','-t','5000')
+    $accountsLeft = Invoke-SuggestionsFixtureSql $database "SELECT COUNT(*) FROM accounts"
+    $tasksLeft = Invoke-SuggestionsFixtureSql $database "SELECT COUNT(*) FROM tasks WHERE uid='fixture-kept-task' AND is_deleted=0"
+    $listsLeft = Invoke-SuggestionsFixtureSql $database "SELECT COUNT(*) FROM lists WHERE uid='fixture-linked-list' AND account_id IS NULL AND is_deleted=0"
+    if ($server.VerifiedExchanges -ne 3 -or $server.AccountDeletes -ne 1 -or $accountsLeft -ne 0 -or $tasksLeft -ne 1 -or $listsLeft -ne 1) {
+        throw "Unexpected Cloud delete outcome: exchanges=$($server.VerifiedExchanges) deletes=$($server.AccountDeletes) accounts=$accountsLeft tasks=$tasksLeft lists=$listsLeft"
+    }
+    Pass 'In-app Cloud account deletion calls DELETE /v1/account after browser verification and preserves local tasks and lists.'
 } catch {
     $failure = $_
     try { Save-CloudFailureEvidence } catch { Write-Warning "Could not capture gate diagnostics: $($_.Exception.Message)" }

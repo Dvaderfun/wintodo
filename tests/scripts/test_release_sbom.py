@@ -13,7 +13,7 @@ import tempfile
 import unittest
 import zipfile
 
-from test_release_package import payload
+from test_release_package import payload, store_payload
 
 ROOT = Path(__file__).parents[2]
 spec = importlib.util.spec_from_file_location("release_sbom", ROOT / "scripts" / "Export-ReleaseSbom.py")
@@ -84,6 +84,20 @@ class ReleaseSbomTests(unittest.TestCase):
 
     def read_bom(self):
         return json.loads(self.output.read_text())
+
+    def test_store_release_requires_explicit_verified_registration_and_preserves_input(self):
+        raw = json.dumps(sbom.inspector.PRODUCTION_WINDOWS).encode()
+        policy = self.directory / "registration.json"
+        policy.write_bytes(raw)
+        with zipfile.ZipFile(self.package, "w") as archive:
+            for name, value in store_payload("x64", raw).items():
+                archive.writestr(name, value)
+        self.assertEqual(1, self.run_export())
+        self.assertEqual(0, self.run_export(**{"store-cloud-registration": policy}))
+        self.assertEqual(1, self.run_export(**{"store-cloud-registration": policy, "output": policy}))
+        self.assertEqual(raw, policy.read_bytes())
+        policy.write_bytes(raw + b"\n")
+        self.assertEqual(1, self.run_export(**{"store-cloud-registration": policy}))
 
     def test_hash_ownership_uses_original_bytes_and_keeps_closure_incomplete(self):
         self.assertEqual(0, self.run_export())

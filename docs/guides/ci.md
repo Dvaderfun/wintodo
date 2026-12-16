@@ -102,8 +102,8 @@ runtime/assets, capabilities and activation declarations. Its sanitized
 `release-package.json` report accompanies the candidate. The independently
 approved complete payload inventory remains pending; source-manifest consistency
 does not by itself prove a Store reservation. The source now uses the
-[reserved Store identity](../plans/deployment-store-first-preparation.md#owner-supplied-identity-handoff)
-and version `1.0.0.0`; tags do not rewrite it. The Store supplies the production
+[reserved Store identity](../plans/deployment-store-first-preparation.md#owner-supplied-identity-handoff).
+Tags never rewrite the committed manifest. The Store supplies the production
 signature after approved submission. Installation and certification remain separate.
 
 Tag pushes must pass [the release-ref checker](../plans/dep18-release-ref-policy.md)
@@ -128,6 +128,19 @@ These caller-supplied pins do not authenticate owner approval or replace actual
 remote protection. Both policy and privacy reports join the explicit artifact
 allowlist on tag runs, with `release_authorized: false`. Scheduled/manual main
 builds remain unsigned maintenance checks and omit the tag-only reports.
+
+Only a push of `v2.0.0` that passes those checks with manifest version
+`2.0.0.0` selects the Cloud Store build. Each runner verifies the Windows
+registration against the live service and sets `WintodoStoreRelease=true`
+and `WintodoCloudRegistrationFile` for restore, publish and packaging.
+Before publishing, the job checks that the release, billing and registration
+symbols are present and that preview and qualification symbols are absent.
+The package inspector and SBOM exporter must both accept the same verified
+registration via `--store-cloud-registration`. A failed check stops the job.
+Other tags and scheduled or manual main builds still require Cloud to be
+disabled. Review the tag selection before a later Cloud release.
+The [private billing flight](windows-store-qualification.md) has a separate
+builder. Neither path submits anything to the Store.
 
 Each unsigned matrix artifact also includes `release-sbom.json` and its
 separate `release-sbom-privacy.json` check. The CycloneDX exporter binds actual

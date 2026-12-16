@@ -6,6 +6,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Wintodo.Core.IO;
 using Wintodo.Core.Models;
+using Wintodo.Core.Services;
 
 namespace Wintodo.Sync;
 
@@ -13,9 +14,12 @@ public sealed class CalDavClient
 {
     private const int MaximumXmlCharacters = 16 * 1024 * 1024;
     private const int MaximumCalendarBytes = 32 * 1024 * 1024;
+    private const int MaximumRetryAfterAttempts = 2;
     private const string PagingHeader = "Wintodo-DAV-Paging";
     private const string CursorHeader = "Wintodo-DAV-Cursor";
     private const string NextHeader = "Wintodo-DAV-Next";
+    private static readonly TimeSpan DefaultRetryAfterDelay = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan MaximumRetryAfterDelay = TimeSpan.FromSeconds(10);
     private static readonly XNamespace Dav = "DAV:";
     private static readonly XNamespace CalDav = "urn:ietf:params:xml:ns:caldav";
     private static readonly XNamespace CalendarServer = "http://calendarserver.org/ns/";
@@ -25,6 +29,8 @@ public sealed class CalDavClient
     private static readonly HttpMethod MkCalendar = new("MKCALENDAR");
     private static readonly HttpMethod PropPatch = new("PROPPATCH");
     private readonly HttpClient _httpClient;
+    private readonly IClock? _clock;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
 
     /// <summary>Creates the production CalDAV transport without implicit redirects.</summary>
     public static HttpClient CreateHttpClient() => new(new HttpClientHandler { AllowAutoRedirect = false })
@@ -37,10 +43,23 @@ public sealed class CalDavClient
     /// <see cref="CreateHttpClient"/> for the production network handler.
     /// </summary>
     public CalDavClient(HttpClient httpClient)
+        : this(httpClient, clock: null, delayAsync: null)
+    {
+    }
+
+    internal CalDavClient(
+        HttpClient httpClient,
+        IClock? clock,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
     {
         ArgumentNullException.ThrowIfNull(httpClient);
         _httpClient = httpClient;
+        _clock = clock;
+        _delayAsync = delayAsync ?? DefaultDelayAsync;
     }
+
+    private static Task DefaultDelayAsync(TimeSpan delay, CancellationToken cancellationToken) =>
+        Task.Delay(delay, cancellationToken);
 
     public async Task<CalDavDiscovery> DiscoverAsync(
         Account account,
@@ -241,9 +260,12 @@ public sealed class CalDavClient
     {
         using CancellationTokenSource deadline = CreateDeadline(cancellationToken);
         cancellationToken = deadline.Token;
-        using var request = CreateRequest(HttpMethod.Get, resourceUrl, account, secret);
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/calendar"));
-        using HttpResponseMessage response = await SendRequestAsync(request, cancellationToken);
+        using HttpResponseMessage response = await SendRequestAsync(() =>
+        {
+            HttpRequestMessage request = CreateRequest(HttpMethod.Get, resourceUrl, account, secret);
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/calendar"));
+            return request;
+        }, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             string body = await ReadLimitedStringAsync(response, cancellationToken);
@@ -273,11 +295,14 @@ public sealed class CalDavClient
     {
         using CancellationTokenSource deadline = CreateDeadline(cancellationToken);
         cancellationToken = deadline.Token;
-        using var request = CreateRequest(HttpMethod.Put, resourceUrl, account, secret);
-        request.Content = new ByteArrayContent(content);
-        request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse("text/calendar; charset=utf-8");
-        AddConditionalHeader(request, expectedETag);
-        using HttpResponseMessage response = await SendRequestAsync(request, cancellationToken);
+        using HttpResponseMessage response = await SendRequestAsync(() =>
+        {
+            HttpRequestMessage request = CreateRequest(HttpMethod.Put, resourceUrl, account, secret);
+            request.Content = new ByteArrayContent(content);
+            request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse("text/calendar; charset=utf-8");
+            AddConditionalHeader(request, expectedETag);
+            return request;
+        }, cancellationToken);
         return await ReadWriteResultAsync(
             response,
             resourceUrl,
@@ -295,13 +320,15 @@ public sealed class CalDavClient
     {
         using CancellationTokenSource deadline = CreateDeadline(cancellationToken);
         cancellationToken = deadline.Token;
-        using var request = CreateRequest(HttpMethod.Delete, resourceUrl, account, secret);
-        if (!string.IsNullOrWhiteSpace(expectedETag))
+        using HttpResponseMessage response = await SendRequestAsync(() =>
         {
-            request.Headers.TryAddWithoutValidation("If-Match", expectedETag);
-        }
-
-        using HttpResponseMessage response = await SendRequestAsync(request, cancellationToken);
+            HttpRequestMessage request = CreateRequest(HttpMethod.Delete, resourceUrl, account, secret);
+            if (!string.IsNullOrWhiteSpace(expectedETag))
+            {
+                request.Headers.TryAddWithoutValidation("If-Match", expectedETag);
+            }
+            return request;
+        }, cancellationToken);
         return new CalDavWriteResult
         {
             StatusCode = response.StatusCode,
@@ -438,8 +465,9 @@ public sealed class CalDavClient
     {
         using CancellationTokenSource deadline = CreateDeadline(cancellationToken);
         cancellationToken = deadline.Token;
-        using var request = CreateRequest(HttpMethod.Delete, collectionUrl, account, secret);
-        using HttpResponseMessage response = await SendRequestAsync(request, cancellationToken);
+        using HttpResponseMessage response = await SendRequestAsync(
+            () => CreateRequest(HttpMethod.Delete, collectionUrl, account, secret),
+            cancellationToken);
         if (!response.IsSuccessStatusCode && response.StatusCode != HttpStatusCode.NotFound)
         {
             string body = await ReadLimitedStringAsync(response, cancellationToken);
@@ -784,7 +812,24 @@ public sealed class CalDavClient
         XDocument body,
         CancellationToken cancellationToken, bool requireNew = false, bool paging = false, string? cursor = null)
     {
-        using var request = CreateRequest(method, url, account, secret);
+        string xmlPayload = body.ToString(SaveOptions.DisableFormatting);
+        return await SendRequestAsync(
+            () => CreateXmlRequest(method, url, account, secret, depth, xmlPayload, requireNew, paging, cursor),
+            cancellationToken);
+    }
+
+    private static HttpRequestMessage CreateXmlRequest(
+        HttpMethod method,
+        Uri url,
+        Account account,
+        string secret,
+        string? depth,
+        string xmlPayload,
+        bool requireNew,
+        bool paging,
+        string? cursor)
+    {
+        HttpRequestMessage request = CreateRequest(method, url, account, secret);
         if (requireNew) request.Headers.IfNoneMatch.Add(EntityTagHeaderValue.Any);
         if (depth is not null)
         {
@@ -797,28 +842,63 @@ public sealed class CalDavClient
         }
 
         request.Content = new StringContent(
-            body.ToString(SaveOptions.DisableFormatting),
+            xmlPayload,
             Encoding.UTF8,
             "application/xml");
-        return await SendRequestAsync(request, cancellationToken);
+        return request;
     }
 
     private async Task<HttpResponseMessage> SendRequestAsync(
-        HttpRequestMessage request,
+        Func<HttpRequestMessage> createRequest,
         CancellationToken cancellationToken)
     {
-        HttpResponseMessage response = await _httpClient.SendAsync(
-            request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-        if ((int)response.StatusCode is >= 300 and < 400)
+        for (int attempt = 0; ; attempt++)
         {
-            HttpStatusCode statusCode = response.StatusCode;
-            response.Dispose();
-            // Reject even same-origin redirects before reading their body. The network
-            // handler must never replay authenticated requests underneath origin checks.
-            throw new CalDavProtocolException("The CalDAV server returned an unsupported redirect.", statusCode);
+            using HttpRequestMessage request = createRequest();
+            HttpResponseMessage response = await _httpClient.SendAsync(
+                request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            if ((int)response.StatusCode is >= 300 and < 400)
+            {
+                HttpStatusCode statusCode = response.StatusCode;
+                response.Dispose();
+                // Reject even same-origin redirects before reading their body. The network
+                // handler must never replay authenticated requests underneath origin checks.
+                throw new CalDavProtocolException("The CalDAV server returned an unsupported redirect.", statusCode);
+            }
+
+            if (response.StatusCode == HttpStatusCode.TooManyRequests && attempt < MaximumRetryAfterAttempts)
+            {
+                TimeSpan delay = GetRetryAfterDelay(response, attempt);
+                response.Dispose();
+                await _delayAsync(delay, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            return response;
+        }
+    }
+
+    private TimeSpan GetRetryAfterDelay(HttpResponseMessage response, int attempt)
+    {
+        TimeSpan delay = TimeSpan.FromTicks(DefaultRetryAfterDelay.Ticks * (attempt + 1));
+        if (response.Headers.RetryAfter is { } retryAfter)
+        {
+            if (retryAfter.Delta is { } delta)
+            {
+                delay = delta;
+            }
+            else if (retryAfter.Date is { } retryAt && _clock is not null)
+            {
+                delay = retryAt - _clock.UtcNow;
+            }
         }
 
-        return response;
+        if (delay < TimeSpan.Zero)
+        {
+            return TimeSpan.Zero;
+        }
+
+        return delay > MaximumRetryAfterDelay ? MaximumRetryAfterDelay : delay;
     }
 
     private static HttpRequestMessage CreateRequest(

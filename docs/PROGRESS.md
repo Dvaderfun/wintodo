@@ -2,11 +2,19 @@
 
 ## Current state
 
-**Windows ships in the Microsoft Store.** The verified Store install is 1.0.1.0.
-The [DEV preview](guides/design-dev-preview.md) offers custom CalDAV and Cloud
-sign-in through the verified production registration. M0–M5 passed. M6–M8, M13
-and the Microsoft To Do import have automated coverage; the open checks are
-below. M11 (deep subtasks) and M12 (tags and saved filters) are outside this release.
+**Windows ships in the Microsoft Store.** The last verified Store install is
+`1.0.1.0`. The [DEV preview](guides/design-dev-preview.md) offers custom CalDAV
+and Cloud sign-in. Both unsigned Store qualification packages passed structure
+and privacy checks. The x64 qualification and release layouts passed the
+[billing control checks](guides/windows-store-qualification.md) in `WintodoTest`.
+Real checkout and restore need a Store-installed flight.
+
+Windows on `dev` supports bounded `429 Retry-After` backoff and in-app Cloud
+account deletion with local task retention. The build passed with zero
+warnings, all 878 .NET tests passed with default parallelism and all 273 script
+checks passed. The [attachment gate](plans/dep10-attachment-provenance.md)
+passed 4/5. Opening an imported text file still fails in the guest.
+M11 (deep subtasks) and M12 (tags and saved filters) are outside this release.
 
 **Production My Day sync:** On December 8 the owner confirmed that tasks added
 on Windows appear on the Pixel 10 Pro and vice versa with both DEV apps open,
@@ -52,8 +60,8 @@ provider. [Apple sign-in](guides/wintodo-identity-providers.md#when-ios-is-ready
 is deferred to iOS. Purchase and restore have their own
 [release gates](plans/safe-sync.md#work-and-release-gates). The
 [Windows Store qualification build](guides/windows-store-qualification.md)
-has native purchase and restore controls. Ordinary Store and DEV builds keep
-checkout disabled. Real store products and billing lifecycle remain unverified.
+and the protected 2.0 build include native purchase and restore controls.
+Maintenance and DEV builds keep checkout disabled.
 
 A [disposable SQL and client run](plans/safe-sync.md#sql-library-quotas-removed--2026-12-04)
 passed the 358-task paged handoff without a library quota. Qualify the updated
@@ -68,6 +76,8 @@ have project homes. Windows is the only shipping client.
 
 | Open Windows gate | Where to resume |
 |---|---|
+| Verify purchase, restore, renewal, expiry and refunds with a Store-associated installation. | [Store qualification](guides/windows-store-qualification.md) · [Safe sync plan](plans/safe-sync.md#work-and-release-gates) |
+| Pixel 10 Pro wireless ADB verification (pending device availability over Wi-Fi) and hosted two-device custom-list publish test. | [Isolated Pixel checks](../mobile/tools/pixel-sync/README.md) · [M13 procedure](guides/release-checklist.md#m13-real-server-convergence-and-conflicts) |
 | M6–M8: import an exported calendar into Nextcloud Tasks or Thunderbird; check a reminder after reboot and the visible badge; listen with Narrator. | [Owner checklist and result rows](guides/release-checklist.md#result-record) |
 | M13: complete the Windows real-server scenarios, including **Keep both**, and verify the conflict dialog with UI Automation. The library handoff does not close these rows. | [M13 procedure](guides/release-checklist.md#m13-real-server-convergence-and-conflicts) |
 | Microsoft To Do import: the personal-account gate passed. Work/school sign-in, consent and import still need an owner test. | [Import acceptance](IMPORT-PLAN.md#10-as-built-2026-10-19) |

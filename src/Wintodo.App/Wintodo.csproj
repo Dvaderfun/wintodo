@@ -21,15 +21,23 @@
     <Content Include="$(WintodoCloudRegistrationFile)" Link="Assets\WintodoCloud.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <PropertyGroup Condition="'$(WintodoStoreQualification)' == 'true'">
-    <DefineConstants>$(DefineConstants);WINTODO_STORE_QUALIFICATION</DefineConstants>
+    <DefineConstants>$(DefineConstants);WINTODO_STORE_QUALIFICATION;WINTODO_STORE_BILLING</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(WintodoStoreRelease)' == 'true'">
+    <DefineConstants>$(DefineConstants);WINTODO_STORE_RELEASE;WINTODO_STORE_BILLING</DefineConstants>
   </PropertyGroup>
   <Target Name="RequireDedicatedStoreQualification" BeforeTargets="PrepareForBuild"
           Condition="'$(WintodoStoreQualification)' == 'true'">
-    <Error Condition="'$(Configuration)' != 'Release' Or '$(WintodoCloudRegistrationFile)' == '' Or $([System.String]::Copy(';$(DefineConstants);').Contains(';WINTODO_PRIVATE_PREVIEW;'))"
+    <Error Condition="'$(Configuration)' != 'Release' Or '$(WintodoCloudRegistrationFile)' == '' Or '$(WintodoStoreRelease)' == 'true' Or $([System.String]::Copy(';$(DefineConstants);').Contains(';WINTODO_PRIVATE_PREVIEW;'))"
            Text="Use the Store-associated Release qualification build with the verified production Cloud registration, separate from DEV." />
   </Target>
+  <Target Name="RequireDedicatedStoreRelease" BeforeTargets="PrepareForBuild"
+          Condition="'$(WintodoStoreRelease)' == 'true'">
+    <Error Condition="'$(Configuration)' != 'Release' Or '$(WintodoCloudRegistrationFile)' == '' Or '$(WintodoStoreQualification)' == 'true' Or $([System.String]::Copy(';$(DefineConstants);').Contains(';WINTODO_PRIVATE_PREVIEW;'))"
+           Text="Use the Store-associated Release build with the verified production Cloud registration, separate from DEV." />
+  </Target>
   <Target Name="RequirePrivatePreviewForReleaseCloudRegistration" BeforeTargets="PrepareForBuild"
-          Condition="'$(Configuration)' == 'Release' And '$(WintodoCloudRegistrationFile)' != '' And '$(WintodoStoreQualification)' != 'true'">
+          Condition="'$(Configuration)' == 'Release' And '$(WintodoCloudRegistrationFile)' != '' And '$(WintodoStoreQualification)' != 'true' And '$(WintodoStoreRelease)' != 'true'">
     <Error Condition="!$([System.String]::Copy(';$(DefineConstants);').Contains(';WINTODO_PRIVATE_PREVIEW;'))"
            Text="A Cloud registration may only be bundled into the private DEV Release package." />
   </Target>

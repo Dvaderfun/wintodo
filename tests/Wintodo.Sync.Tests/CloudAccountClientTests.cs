@@ -108,6 +108,31 @@ public sealed class CloudAccountClientTests
         Assert.Equal(1, handler.Calls);
     }
 
+    [Fact]
+    public async Task DeleteAccountUsesBearerAuthAndAcceptsNoContent()
+    {
+        using var handler = new Handler();
+        using var api = new CloudAccountClient(new Uri("https://cloud.example/"), handler);
+        handler.Next(HttpMethod.Delete, "/v1/account", HttpStatusCode.NoContent, "");
+        await api.DeleteAccountAsync(Token, TestContext.Current.CancellationToken);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task DeleteAccountSurfacesHttpStatusWithoutRetry(HttpStatusCode status)
+    {
+        using var handler = new Handler();
+        using var api = new CloudAccountClient(new Uri("https://cloud.example/"), handler);
+        handler.Next(HttpMethod.Delete, "/v1/account", status, "");
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => api.DeleteAccountAsync(Token, TestContext.Current.CancellationToken));
+        Assert.Equal(status, ex.StatusCode);
+        Assert.Equal(1, handler.Calls);
+    }
+
     private sealed class Handler : HttpMessageHandler
     {
         private (HttpMethod Method, string Path, HttpStatusCode Code, string Json)? _next;

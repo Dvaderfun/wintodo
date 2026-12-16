@@ -62,6 +62,11 @@ public interface ISyncStore
         long accountId,
         CancellationToken cancellationToken = default);
 
+    Task DeleteAccountAsync(
+        long accountId,
+        bool clearPendingMoves,
+        CancellationToken cancellationToken = default);
+
     Task UpdateAccountDiscoveryAsync(
         long accountId,
         string principalUrl,

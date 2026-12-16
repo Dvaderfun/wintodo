@@ -58,6 +58,16 @@ def store_identity(doc):
     identity.set("Publisher", inspector.STORE_PUBLISHER)
 
 
+def store_payload(architecture, registration, version="2.0.0.0"):
+    files = payload(architecture)
+    doc = ET.fromstring(files["AppxManifest.xml"])
+    store_identity(doc)
+    doc.find("f:Identity", inspector.NS).set("Version", version)
+    files["AppxManifest.xml"] = ET.tostring(doc)
+    files["Assets/WintodoCloud.json"] = registration
+    return files
+
+
 class ReleasePackageTests(unittest.TestCase):
     def scan(self, files=None, architecture="x64", mutate=None, **expectations):
         files = payload(architecture) if files is None else files
@@ -174,6 +184,22 @@ class ReleasePackageTests(unittest.TestCase):
                                     "store_qualification_identity_mismatch")
                 self.assert_failure(self.scan(files, arch, store_identity, qualification_registration=registration + b"\n"),
                                     "invalid_store_qualification_registration")
+
+    def test_store_release_uses_the_exact_production_registration_and_excludes_the_flight(self):
+        registration = json.dumps(inspector.PRODUCTION_WINDOWS).encode()
+        for arch in inspector.MACHINES:
+            with self.subTest(arch=arch):
+                files = store_payload(arch, registration)
+                report = self.scan(files, arch, store_registration=registration)
+                self.assertEqual(("PASS", "STORE_RELEASE"), (report["status"], report["cloud_registration_policy"]))
+                self.assert_failure(self.scan(files, arch, store_registration=registration + b"\n"))
+                self.assert_failure(self.scan(files, arch, require_cloud_disabled=True, store_registration=registration))
+                self.assert_failure(self.scan(store_payload(arch, registration, "1.9.0.0"), arch,
+                                              store_registration=registration), "store_release_version_mismatch")
+                wrong = json.dumps(PUBLIC_CLOUD_REGISTRATION).encode()
+                self.assert_failure(self.scan(store_payload(arch, wrong), arch, store_registration=wrong))
+                del files["Assets/WintodoCloud.json"]
+                self.assert_failure(self.scan(files, arch, store_registration=registration))
 
     def test_general_approval_never_admits_a_store_package_or_overrides_disabled_policy(self):
         raw = json.dumps(inspector.PRODUCTION_WINDOWS).encode()

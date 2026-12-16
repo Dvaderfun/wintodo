@@ -18,14 +18,15 @@ if ($PackageVersion.Major -lt 1 -or $PackageVersion.Revision -ne 0 -or
     $PackageVersion.Major -gt 65535 -or $PackageVersion.Minor -gt 65535 -or $PackageVersion.Build -gt 65535) {
     throw 'Choose a four-part Store flight version M.m.b.0 with 16-bit components.'
 }
-if ($env:WintodoCloudRegistrationFile -or $env:WintodoStoreQualification -or $env:DefineConstants) {
-    throw 'Unset ambient registration, qualification and DefineConstants; the helper selects them itself.'
+if ($env:WintodoCloudRegistrationFile -or $env:WintodoStoreQualification -or $env:WintodoStoreRelease -or $env:DefineConstants) {
+    throw 'Unset ambient registration, Store build flags and DefineConstants. The helper selects them itself.'
 }
 
 $repo = Split-Path -Parent $PSScriptRoot
 $inputs = @('src', '.editorconfig', 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props',
     'global.json', 'NuGet.Config', 'scripts/Build-CloudStoreQualification.ps1',
-    'scripts/Prepare-CloudRegistration.py', 'scripts/Test-ReleasePackage.py', 'scripts/Test-ReleasePrivacy.py')
+    'scripts/Prepare-CloudRegistration.py', 'scripts/Test-ReleasePackage.py', 'scripts/Test-ReleasePrivacy.py',
+    'scripts/windowsappsdk-2.7.0-vendor-profile.json')
 $dirty = git -C $repo status --porcelain --untracked-files=all -- @inputs
 if ($dirty) { throw 'Commit the app and qualification build inputs first. Uncommitted inputs cannot be used.' }
 $revision = (git -C $repo rev-parse HEAD).Trim()
@@ -81,6 +82,7 @@ try {
             $msbuild = $props | ForEach-Object { "-p:$_" }
             $defines = ((& dotnet msbuild $project @msbuild '-getProperty:DefineConstants') -join '').Split(';')
             if ('WINTODO_STORE_QUALIFICATION' -cnotin $defines -or 'WINTODO_CLOUD_REGISTRATION' -cnotin $defines -or
+                'WINTODO_STORE_BILLING' -cnotin $defines -or 'WINTODO_STORE_RELEASE' -cin $defines -or
                 'WINTODO_PRIVATE_PREVIEW' -cin $defines) { throw 'Wrong symbols for Store qualification.' }
             & dotnet restore $project -r $rid @msbuild --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror
             # Resolve the CLI from the reviewed NuGet restore, as in shipping CI.
