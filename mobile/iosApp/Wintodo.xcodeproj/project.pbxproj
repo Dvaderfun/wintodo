@@ -1,0 +1,164 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 60;
+	objects = {
+		11A000010000000000000012 /* CaptureDock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureDock.swift; sourceTree = "<group>"; };
+		11A000010000000000000013 /* OrganizerTools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrganizerTools.swift; sourceTree = "<group>"; };
+		11A000010000000000000014 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		11A000010000000000000015 /* Icon licence */ = {isa = PBXFileReference; lastKnownFileType = text; path = "../licenses/MaterialSymbols-LICENSE.txt"; sourceTree = "<group>"; };
+		11A000010000000000000016 /* CaptureDock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11A000010000000000000012; };
+		11A000010000000000000017 /* OrganizerTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11A000010000000000000013; };
+		11A000010000000000000018 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 11A000010000000000000014; };
+		11A000010000000000000019 /* Icon licence in Resources */ = {isa = PBXBuildFile; fileRef = 11A000010000000000000015; };
+		11A00001000000000000001A /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (11A000010000000000000018, 11A000010000000000000019,); runOnlyForDeploymentPostprocessing = 0; };
+		11A000010000000000000001 /* WintodoApp.swift in Sources */ = {
+			isa = PBXBuildFile;
+			fileRef = 11A000010000000000000002 /* WintodoApp.swift */;
+		};
+		11A000010000000000000002 /* WintodoApp.swift */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = WintodoApp.swift;
+			sourceTree = "<group>";
+		};
+		11A000010000000000000003 /* Wintodo.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = Wintodo.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		11A000010000000000000004 /* Root */ = {
+			isa = PBXGroup;
+			children = (
+				11A000010000000000000002 /* WintodoApp.swift */,
+				11A000010000000000000012 /* CaptureDock.swift */,
+				11A000010000000000000013 /* OrganizerTools.swift */,
+				11A000010000000000000014 /* Assets.xcassets */,
+				11A000010000000000000015 /* Icon licence */,
+				11A000010000000000000011 /* Shared.xcconfig */,
+				11A000010000000000000005 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		11A000010000000000000005 /* Products */ = {
+			isa = PBXGroup;
+			children = (11A000010000000000000003 /* Wintodo.app */,);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		11A000010000000000000006 /* Wintodo */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 11A00001000000000000000B /* Target configuration list */;
+			buildPhases = (
+				11A000010000000000000009 /* Build Kotlin framework */,
+				11A000010000000000000008 /* Sources */,
+				11A000010000000000000010 /* Frameworks */,
+				11A00001000000000000001A /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = Wintodo;
+			productName = Wintodo;
+			productReference = 11A000010000000000000003 /* Wintodo.app */;
+			productType = "com.apple.product-type.application";
+		};
+		11A000010000000000000007 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 2640;
+				LastUpgradeCheck = 2640;
+			};
+			buildConfigurationList = 11A00001000000000000000A /* Project configuration list */;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base,);
+			mainGroup = 11A000010000000000000004 /* Root */;
+			productRefGroup = 11A000010000000000000005 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (11A000010000000000000006 /* Wintodo */,);
+		};
+		11A000010000000000000008 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (11A000010000000000000001 /* WintodoApp.swift in Sources */, 11A000010000000000000016, 11A000010000000000000017,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		11A000010000000000000009 /* Build Kotlin framework */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			name = "Build Kotlin framework";
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/bin/sh \"$SRCROOT/build-kotlin-framework.sh\"\n";
+		};
+		11A00001000000000000000A /* Project configuration list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				11A00001000000000000000C /* Debug */,
+				11A00001000000000000000D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		11A00001000000000000000B /* Target configuration list */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				11A00001000000000000000E /* Debug */,
+				11A00001000000000000000F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		11A00001000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 11A000010000000000000011 /* Shared.xcconfig */;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		11A00001000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 11A000010000000000000011 /* Shared.xcconfig */;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		11A00001000000000000000E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = com.univera.wintodo.debug;};
+			name = Debug;
+		};
+		11A00001000000000000000F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = com.univera.wintodo;};
+			name = Release;
+		};
+		11A000010000000000000010 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		11A000010000000000000011 /* Shared.xcconfig */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = Shared.xcconfig;
+			sourceTree = "<group>";
+		};
+	};
+	rootObject = 11A000010000000000000007 /* Project object */;
+}

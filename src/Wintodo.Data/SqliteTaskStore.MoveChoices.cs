@@ -57,7 +57,14 @@ public sealed partial class SqliteTaskStore
                     current.RemoteETag = conflict.RemoteDeleted ? null : conflict.RemoteETag;
                     current.IsDirty = true;
                     UpdateTaskRow(connection, transaction, current);
-                    if (!HasUnsyncedEntityChange(connection, transaction, SyncEntityType.Task, current.Uid))
+                    if (current.IsDeleted && current.ParentUid is null && childUids.Count != 0)
+                    {
+                        // Keep mine explicitly includes the live steps the chooser captured.
+                        // Journal them first so a stale step DELETE cannot remove the parent.
+                        DeleteLiveSteps(connection, transaction, context, current, current.Sequence);
+                        LogChange(connection, transaction, TaskEntityType, current.Uid, ChangeOperation.Delete);
+                    }
+                    else if (!HasUnsyncedEntityChange(connection, transaction, SyncEntityType.Task, current.Uid))
                         LogChange(connection, transaction, TaskEntityType, current.Uid,
                             current.IsDeleted ? ChangeOperation.Delete : ChangeOperation.Update);
                     context.AddTask(current.ListId, current.Uid);
@@ -66,6 +73,8 @@ public sealed partial class SqliteTaskStore
             }
             if (choice is not (SyncConflictChoice.KeepTheirs or SyncConflictChoice.KeepBoth)) return false;
             if (!conflict.RemoteDeleted && (conflict.RemoteTask is null || conflict.RemoteTask.Uid != current.Uid)) return false;
+            if (!conflict.RemoteDeleted && current.IsDeleted && conflict.RemoteTask?.ParentUid is { } retainedParentUid
+                && !RetainParentForKeptStep(connection, transaction, context, current, retainedParentUid, conflict.ListId)) return false;
             if (choice == SyncConflictChoice.KeepBoth)
             {
                 // A deleted remote parent has no competing child UID version to retain.

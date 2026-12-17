@@ -21,6 +21,14 @@ spec = importlib.util.spec_from_file_location("release_package", ROOT / "scripts
 inspector = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(inspector)
 
+PUBLIC_CLOUD_REGISTRATION = {
+    "ApiOrigin": "https://sync.example.test/",
+    "AuthorizationEndpoint": "https://sync.example.test/authorize",
+    "TokenEndpoint": "https://sync.example.test/token",
+    "ClientId": "synthetic-windows-client",
+    "Scope": "CloudSync.Access",
+}
+
 
 def manifest(architecture="x64"):
     result = ET.parse(ROOT / "src/Wintodo.App/Package.appxmanifest").getroot()
@@ -41,6 +49,22 @@ def payload(architecture="x64"):
     files.update({name: native_pe(machine=inspector.MACHINES[architecture]) for name in inspector.RUNTIME_FILES})
     files.update({"Assets/" + name: b"synthetic" for name in
                   ("StoreLogo.png", "Square150x150Logo.png", "Square44x44Logo.png", "Wide310x150Logo.png", "SplashScreen.png")})
+    return files
+
+
+def store_identity(doc):
+    identity = doc.find("f:Identity", inspector.NS)
+    identity.set("Name", inspector.STORE_NAME)
+    identity.set("Publisher", inspector.STORE_PUBLISHER)
+
+
+def store_payload(architecture, registration, version="2.0.0.0"):
+    files = payload(architecture)
+    doc = ET.fromstring(files["AppxManifest.xml"])
+    store_identity(doc)
+    doc.find("f:Identity", inspector.NS).set("Version", version)
+    files["AppxManifest.xml"] = ET.tostring(doc)
+    files["Assets/WintodoCloud.json"] = registration
     return files
 
 
@@ -91,6 +115,118 @@ class ReleasePackageTests(unittest.TestCase):
         approved = list(files)
         files["unreviewed.json"] = b"{}"
         self.assert_failure(self.scan(files, approved_payload=approved), "payload_allowlist_mismatch")
+
+    def test_standard_release_rejects_cloud_registration_even_in_a_payload_allowlist(self):
+        files = payload()
+        files["Assets/WintodoCloud.json"] = json.dumps(PUBLIC_CLOUD_REGISTRATION).encode()
+        self.assert_failure(self.scan(files, approved_payload=list(files)), "unexpected_cloud_registration")
+
+    def test_explicit_cloud_approval_requires_exact_bytes_at_the_right_path(self):
+        raw = json.dumps(PUBLIC_CLOUD_REGISTRATION).encode()
+        with tempfile.TemporaryDirectory() as directory:
+            approved = Path(directory) / "registration.json"
+            approved.write_bytes(raw)
+            files = payload()
+            files["Assets/WintodoCloud.json"] = raw
+            self.assertEqual("PASS", self.scan(files, approved_cloud_registration=approved)["status"])
+            files["Assets/WintodoCloud.json"] = raw + b"\n"
+            self.assert_failure(self.scan(files, approved_cloud_registration=approved), "cloud_registration_mismatch")
+            del files["Assets/WintodoCloud.json"]
+            self.assert_failure(self.scan(files, approved_cloud_registration=approved), "missing_cloud_registration")
+            files["Other/WINTODOCLOUD.JSON"] = raw
+            self.assert_failure(self.scan(files, approved_cloud_registration=approved), "unexpected_cloud_registration")
+
+    def test_cloud_approval_rejects_nonpublic_or_ambiguous_registration_without_echoing_it(self):
+        changes = (
+            {"ClientSecret": "do-not-print-this"},
+            {"ApiOrigin": "http://sync.example.test/"},
+            {"ApiOrigin": "https://do-not-print-this@sync.example.test/"},
+            {"ApiOrigin": "https://sync.example.test/path"},
+            {"TokenEndpoint": "https://sync.example.test/token?token=do-not-print-this"},
+            {"TokenEndpoint": "https://sync.example.test/token#do-not-print-this"},
+            {"TokenEndpoint": "https://different.example.test/token"},
+            {"TokenEndpoint": "https://sync.example.test/other-token"},
+            {"ClientId": "not a public ID"},
+            {"Scope": "wrong-scope"},
+        )
+        valid = json.dumps(PUBLIC_CLOUD_REGISTRATION).encode()
+        invalid = [json.dumps(PUBLIC_CLOUD_REGISTRATION | change).encode() for change in changes]
+        invalid += [valid[:-1] + b', "ClientId": "do-not-print-this"}', valid + b" " * 8192]
+        with tempfile.TemporaryDirectory() as directory:
+            approved = Path(directory) / "registration.json"
+            for index, raw in enumerate(invalid):
+                with self.subTest(index=index):
+                    approved.write_bytes(raw)
+                    files = payload()
+                    files["Assets/WintodoCloud.json"] = raw
+                    result = self.scan(files, approved_cloud_registration=approved)
+                    self.assert_failure(result, "invalid_cloud_registration_approval")
+                    self.assertNotIn("do-not-print-this", json.dumps(result))
+
+    def test_unconfigured_store_payload_rejects_a_cloud_registration_asset(self):
+        files = payload()
+        self.assertEqual("PASS", self.scan(files, require_cloud_disabled=True)["status"])
+        files["Assets/WintodoCloud.json"] = b"{}"
+        self.assert_failure(self.scan(files, require_cloud_disabled=True), "cloud_registration_present")
+
+    def test_qualification_requires_the_actual_store_identity_and_exact_live_asset(self):
+        registration = json.dumps(inspector.PRODUCTION_WINDOWS).encode()
+        for arch in inspector.MACHINES:
+            with self.subTest(arch=arch):
+                files = payload(arch)
+                self.assert_failure(self.scan(files.copy(), arch, store_identity, qualification_registration=registration),
+                                    "invalid_store_qualification_registration")
+                files["Assets/WintodoCloud.json"] = registration
+                self.assertEqual("PASS", self.scan(files.copy(), arch, store_identity, qualification_registration=registration)["status"])
+                self.assert_failure(self.scan(files.copy(), arch, store_identity, require_cloud_disabled=True),
+                                    "cloud_registration_present")
+                self.assert_failure(self.scan(files, arch, qualification_registration=registration),
+                                    "store_qualification_identity_mismatch")
+                self.assert_failure(self.scan(files, arch, store_identity, qualification_registration=registration + b"\n"),
+                                    "invalid_store_qualification_registration")
+
+    def test_store_release_uses_the_exact_production_registration_and_excludes_the_flight(self):
+        registration = json.dumps(inspector.PRODUCTION_WINDOWS).encode()
+        for arch in inspector.MACHINES:
+            with self.subTest(arch=arch):
+                files = store_payload(arch, registration)
+                report = self.scan(files, arch, store_registration=registration)
+                self.assertEqual(("PASS", "STORE_RELEASE"), (report["status"], report["cloud_registration_policy"]))
+                self.assert_failure(self.scan(files, arch, store_registration=registration + b"\n"))
+                self.assert_failure(self.scan(files, arch, require_cloud_disabled=True, store_registration=registration))
+                self.assert_failure(self.scan(store_payload(arch, registration, "1.9.0.0"), arch,
+                                              store_registration=registration), "store_release_version_mismatch")
+                wrong = json.dumps(PUBLIC_CLOUD_REGISTRATION).encode()
+                self.assert_failure(self.scan(store_payload(arch, wrong), arch, store_registration=wrong))
+                del files["Assets/WintodoCloud.json"]
+                self.assert_failure(self.scan(files, arch, store_registration=registration))
+
+    def test_general_approval_never_admits_a_store_package_or_overrides_disabled_policy(self):
+        raw = json.dumps(inspector.PRODUCTION_WINDOWS).encode()
+        files = payload()
+        files["Assets/WintodoCloud.json"] = raw
+        with tempfile.TemporaryDirectory() as directory:
+            approved = Path(directory) / "registration.json"
+            approved.write_bytes(raw)
+            self.assert_failure(self.scan(files.copy(), mutate=store_identity, approved_cloud_registration=approved),
+                                "store_requires_qualification_registration")
+            self.assert_failure(self.scan(files.copy(), require_cloud_disabled=True, approved_cloud_registration=approved),
+                                "incompatible_cloud_policies")
+            self.assert_failure(self.scan(files.copy(), approved_cloud_registration=approved, qualification_registration=raw),
+                                "incompatible_cloud_policies")
+
+    def test_qualification_rejects_wrong_origins_clients_and_extra_or_duplicate_fields(self):
+        files = payload()
+        config = inspector.PRODUCTION_WINDOWS
+        invalid = [json.dumps(dict(config, **override)).encode() for override in (
+            {"ApiOrigin": "https://different.example.invalid/"}, {"ClientId": "wintodo-production-android"},
+            {"AuthorizationEndpoint": "https://example.invalid/authorize"}, {"TokenEndpoint": "https://example.invalid/token"},
+            {"Scope": "offline_access"}, {"unreviewed": "extra"})]
+        invalid += [b'{"Scope":"old",' + json.dumps(config).encode()[1:], b"[]", b"{}" + b" " * 8192]
+        for raw in invalid:
+            with self.subTest(raw=raw[:48]):
+                files["Assets/WintodoCloud.json"] = raw
+                self.assert_failure(self.scan(files, mutate=store_identity, qualification_registration=raw))
 
     def test_wrong_native_or_managed_binary(self):
         for name in inspector.RUNTIME_FILES:
@@ -250,24 +386,45 @@ class ReleasePackageTests(unittest.TestCase):
                 code = inspector.main([str(path), "--architecture", "ARM64", "--output", str(output)])
             self.assertEqual(1, code)
 
+    def test_cli_requires_explicit_registration_policy_for_a_configured_package(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "candidate.msix"
+            approved = Path(directory) / "registration.json"
+            output = Path(directory) / "inspection.json"
+            approved.write_bytes(json.dumps(PUBLIC_CLOUD_REGISTRATION).encode())
+            files = payload() | {"Assets/WintodoCloud.json": approved.read_bytes()}
+            with zipfile.ZipFile(path, "w") as package:
+                for name, content in files.items():
+                    package.writestr(name, content)
+            args = [str(path), "--architecture", "x64", "--output", str(output)]
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(1, inspector.main(args))
+                self.assertEqual(0, inspector.main(args + ["--approved-cloud-registration", str(approved)]))
+            self.assertEqual("PASS", json.loads(output.read_text())["status"])
+
     def test_cli_cannot_overwrite_candidate_or_policy_by_output_alias(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "candidate.msix"
             policy = Path(directory) / "approved.json"
             policy.write_text(json.dumps(list(payload())), encoding="utf-8")
+            cloud = Path(directory) / "registration.json"
+            cloud.write_bytes(json.dumps(PUBLIC_CLOUD_REGISTRATION).encode())
             with zipfile.ZipFile(path, "w") as package:
                 for name, content in payload().items():
                     package.writestr(name, content)
             original_package = path.read_bytes()
             original_policy = policy.read_bytes()
+            original_cloud = cloud.read_bytes()
             alias = Path(directory) / "hard-link.json"
             os.link(path, alias)
-            for output in (path, alias, policy):
+            for output in (path, alias, policy, cloud):
                 with self.subTest(output=output.name), contextlib.redirect_stdout(io.StringIO()):
-                    code = inspector.main([str(path), "--architecture", "x64", "--approved-payload", str(policy), "--output", str(output)])
+                    code = inspector.main([str(path), "--architecture", "x64", "--approved-payload", str(policy),
+                                           "--approved-cloud-registration", str(cloud), "--output", str(output)])
                 self.assertEqual(1, code)
                 self.assertEqual(original_package, path.read_bytes())
                 self.assertEqual(original_policy, policy.read_bytes())
+                self.assertEqual(original_cloud, cloud.read_bytes())
 
     def test_invalid_policy_rerun_replaces_prior_pass_report(self):
         with tempfile.TemporaryDirectory() as directory:

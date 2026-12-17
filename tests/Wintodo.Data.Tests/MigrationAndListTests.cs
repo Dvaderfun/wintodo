@@ -16,7 +16,7 @@ public sealed class MigrationAndListTests
         await fixture.Store.InitializeAsync(TestContext.Current.CancellationToken);
         StoreStats stats = await fixture.Store.GetStatsAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(7, stats.SchemaVersion);
+        Assert.Equal(9, stats.SchemaVersion);
         Assert.Equal(0, stats.ListCount);
         Assert.Equal(0, stats.TaskCount);
         Assert.True(stats.DatabaseSizeBytes > 0);
@@ -57,7 +57,7 @@ public sealed class MigrationAndListTests
         await reopened.InitializeAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(list.Uid, Assert.Single(await reopened.GetListsAsync(TestContext.Current.CancellationToken)).Uid);
-        Assert.Equal(7, (await reopened.GetStatsAsync(TestContext.Current.CancellationToken)).SchemaVersion);
+        Assert.Equal(9, (await reopened.GetStatsAsync(TestContext.Current.CancellationToken)).SchemaVersion);
     }
 
     [Fact]
@@ -249,7 +249,7 @@ public sealed class MigrationAndListTests
                 StoreStats stats = await store.GetStatsAsync(TestContext.Current.CancellationToken);
                 TodoList list = Assert.Single(await store.GetListsAsync(TestContext.Current.CancellationToken));
 
-                Assert.Equal(7, stats.SchemaVersion);
+                Assert.Equal(9, stats.SchemaVersion);
                 Assert.Equal("Legacy", list.DisplayName);
                 Assert.Null(list.IconEmoji);
             }
@@ -260,6 +260,8 @@ public sealed class MigrationAndListTests
             Assert.True(File.Exists(databasePath + ".bak-5"));
             Assert.True(File.Exists(databasePath + ".bak-6"));
             Assert.True(File.Exists(databasePath + ".bak-7"));
+            Assert.True(File.Exists(databasePath + ".bak-8"));
+            Assert.True(File.Exists(databasePath + ".bak-9"));
         }
         finally
         {
@@ -337,6 +339,34 @@ public sealed class MigrationAndListTests
         Assert.Equal("updated", await fixture.Store.GetSettingAsync("shell.test", TestContext.Current.CancellationToken));
         await fixture.Store.DeleteSettingAsync("shell.test", TestContext.Current.CancellationToken);
         Assert.Null(await fixture.Store.GetSettingAsync("shell.test", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task SettingsBatch_ReturnsOnlyRequestedKeys_AndRollsBackTheEntireFailedWrite()
+    {
+        await using StoreFixture fixture = await StoreFixture.CreateAsync();
+        var token = TestContext.Current.CancellationToken;
+        const string unusualKey = "key' with punctuation";
+        await fixture.Store.SetSettingsAsync(new Dictionary<string, string>
+        {
+            [unusualKey] = "original", ["unrelated"] = "leave alone",
+        }, token);
+
+        await using var connection = TestSqliteConnections.Create(fixture.DatabasePath);
+        await connection.OpenAsync(token);
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            CREATE TRIGGER fail_batch BEFORE INSERT ON settings WHEN NEW.key = 'reject'
+            BEGIN SELECT RAISE(ABORT, 'test rollback'); END;
+            """;
+        await command.ExecuteNonQueryAsync(token);
+        await Assert.ThrowsAsync<SqliteException>(() => fixture.Store.SetSettingsAsync(
+            new Dictionary<string, string> { [unusualKey] = "updated", ["reject"] = "fail" }, token));
+
+        var snapshot = await fixture.Store.GetSettingsAsync([unusualKey, "reject", unusualKey, "missing"], token);
+        Assert.Single(snapshot);
+        Assert.Equal("original", snapshot[unusualKey]);
+        Assert.Equal("leave alone", await fixture.Store.GetSettingAsync("unrelated", token));
     }
 
     private static async Task<long> ScalarLongAsync(

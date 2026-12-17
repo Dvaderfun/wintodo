@@ -54,6 +54,8 @@ public sealed partial class SqliteTaskStore
                     lists.Add(list);
                 }
 
+                reader.Dispose();
+                ProjectCloudDefault(connection, lists);
                 return lists;
             },
             cancellationToken);
@@ -198,6 +200,13 @@ public sealed partial class SqliteTaskStore
         return ExecuteWriteAsync(
             (connection, transaction, context) =>
             {
+                if (ReadCloudDefaultPair(connection, transaction) is { } pair)
+                {
+                    var capture = ReadListById(connection, transaction, pair.Canonical);
+                    capture.IsDefault = true;
+                    capture.IncludedPublishedListId = pair.Original;
+                    return capture;
+                }
                 using (SqliteCommand query = connection.CreateCommand())
                 {
                     query.Transaction = transaction;
@@ -268,7 +277,9 @@ public sealed partial class SqliteTaskStore
             listId,
             "display_name = @value",
             displayName.Trim(),
-            cancellationToken);
+            secondaryValue: null,
+            cancellationToken,
+            protectGroupedList: true);
     }
 
     public Task SetListColorAsync(
@@ -416,6 +427,7 @@ public sealed partial class SqliteTaskStore
             (connection, transaction, context) =>
             {
                 GuardMoveObligations(connection, transaction, listId: listId);
+                GuardGroupedList(connection, transaction, listId);
                 string listUid = GetListUid(connection, transaction, listId);
                 using (SqliteCommand guard = connection.CreateCommand())
                 {
@@ -499,11 +511,13 @@ public sealed partial class SqliteTaskStore
         string assignment,
         object? value,
         object? secondaryValue,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool protectGroupedList = false)
     {
         return ExecuteWriteAsync(
             (connection, transaction, context) =>
             {
+                if (protectGroupedList) GuardGroupedList(connection, transaction, listId);
                 string listUid = GetListUid(connection, transaction, listId);
                 using SqliteCommand command = connection.CreateCommand();
                 command.Transaction = transaction;

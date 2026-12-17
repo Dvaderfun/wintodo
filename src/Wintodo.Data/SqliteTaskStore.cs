@@ -14,6 +14,8 @@ public sealed partial class SqliteTaskStore : ITaskStore, ISettingsStore
         "Wintodo.Data.Migrations.005_task_move_outbox.sql",
         "Wintodo.Data.Migrations.006_my_day_exclusion.sql",
         "Wintodo.Data.Migrations.007_my_day_due_index.sql",
+        "Wintodo.Data.Migrations.008_task_delete_steps.sql",
+        "Wintodo.Data.Migrations.009_disconnected_calendars.sql",
     ];
     private const string ConnectionPragmas = """
         PRAGMA journal_mode = WAL;

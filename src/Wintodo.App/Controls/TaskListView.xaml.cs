@@ -44,7 +44,7 @@ public sealed partial class TaskListView : UserControl
     {
         InitializeComponent();
         TasksList.BringIntoViewRequested += OnTaskBringIntoViewRequested;
-        TasksList.PointerPressed += OnTaskPointerInteraction;
+        TasksList.AddHandler(PointerPressedEvent, new PointerEventHandler(OnTaskWheelPointerPressed), true);
         TasksList.PointerWheelChanged += OnTaskPointerInteraction;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -56,7 +56,7 @@ public sealed partial class TaskListView : UserControl
         set => SetValue(ViewModelProperty, value);
     }
 
-    internal event Action<TaskItemViewModel>? TaskOpenRequested;
+    internal event Action<TaskItemViewModel, bool>? TaskOpenRequested;
     internal event Action? TaskCloseRequested;
 
     public static Visibility BoolToVisibility(bool value)
@@ -176,11 +176,6 @@ public sealed partial class TaskListView : UserControl
         Composer.FocusComposer();
     }
 
-    internal void SetHeaderPlaceholderBrush(Brush brush)
-    {
-        ListIconPlaceholder.Fill = brush;
-    }
-
     internal void SelectTask(TaskItemViewModel item)
     {
         TasksList.SelectedItem = item;
@@ -217,6 +212,7 @@ public sealed partial class TaskListView : UserControl
         DependencyPropertyChangedEventArgs args)
     {
         var view = (TaskListView)dependencyObject;
+        view.CancelTaskWheel();
         if (args.OldValue is TaskListViewModel oldViewModel)
         {
             view.ClearObservedTaskItems();
@@ -334,6 +330,7 @@ public sealed partial class TaskListView : UserControl
     private void OnUnloaded(object sender, RoutedEventArgs args)
     {
         _uiSettings.AnimationsEnabledChanged -= OnAnimationsEnabledChanged;
+        DetachTaskWheel();
     }
 
     private void OnAnimationsEnabledChanged(UISettings sender, UISettingsAnimationsEnabledChangedEventArgs args)
@@ -461,7 +458,7 @@ public sealed partial class TaskListView : UserControl
         if (updateDetail)
         {
             if (ViewModel.SelectedTask is { } selected)
-                TaskOpenRequested?.Invoke(selected);
+                TaskOpenRequested?.Invoke(selected, false);
             else TaskCloseRequested?.Invoke();
         }
         AutomationPeer? peer = FrameworkElementAutomationPeer.FromElement(TasksList)
@@ -486,6 +483,7 @@ public sealed partial class TaskListView : UserControl
 
     private void OnVisibleItemsUpdating(bool preserveViewport)
     {
+        CancelTaskWheel();
         _savedTransitions ??= TasksList.ItemContainerTransitions;
         TasksList.ItemContainerTransitions = null;
         _isSynchronizingSelection = true;
@@ -570,8 +568,12 @@ public sealed partial class TaskListView : UserControl
         });
     }
 
-    private void OnTaskPanelLoaded(object sender, RoutedEventArgs args) =>
-        UpdateStickyGroupHeaders((ItemsStackPanel)sender);
+    private void OnTaskPanelLoaded(object sender, RoutedEventArgs args)
+    {
+        var panel = (ItemsStackPanel)sender;
+        UpdateStickyGroupHeaders(panel);
+        AttachTaskWheel(panel);
+    }
 
     private void UpdateStickyGroupHeaders(ItemsStackPanel panel)
     {
@@ -923,12 +925,14 @@ public sealed partial class TaskListView : UserControl
             return;
         }
 
-        TaskOpenRequested?.Invoke(ViewModel.SelectedTask);
+        // Enter also rereads an open task after a list-only activation/sync refresh.
+        TaskOpenRequested?.Invoke(ViewModel.SelectedTask, true);
         args.Handled = true;
     }
 
     private void OnTasksListPreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
+        CancelTaskWheel();
         ++_updateVersion;
         _restoringTaskFocus = false;
         TasksList.ItemContainerTransitions = _savedTransitions ?? TasksList.ItemContainerTransitions;

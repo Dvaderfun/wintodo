@@ -31,12 +31,17 @@ public sealed partial class SqliteTaskStore
         ArgumentNullException.ThrowIfNull(states);
         return ExecuteWriteAsync((connection, transaction, context) =>
         {
-            foreach (TaskUndoState state in states)
+            foreach (TaskUndoState state in states.OrderBy(s => s.Fields == TaskUndoFields.Deleted && s.Task.ParentUid is not null))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 TodoTask before = state.Task;
                 TodoTask task = ReadTaskByUid(connection, transaction, before.Uid, includeDeleted: true)
                     ?? throw new KeyNotFoundException($"Task '{before.Uid}' was not found.");
+                if (state.Fields == TaskUndoFields.Deleted)
+                {
+                    SetFamilyDeletion(connection, transaction, context, task, before.IsDeleted);
+                    continue;
+                }
                 LoadTaskCollections(connection, task);
                 long source = task.ListId;
                 TodoTask membershipBefore = CloneMoveTask(task);
@@ -109,9 +114,7 @@ public sealed partial class SqliteTaskStore
                 if ((fields & TaskUndoFields.Reminder) != 0 ||
                     ((fields & TaskUndoFields.Completion) != 0 && !string.IsNullOrWhiteSpace(before.RRule)))
                 {
-                    task.Alarms.Clear();
-                    task.Alarms.AddRange(before.Alarms);
-                    ReplaceTaskCollections(connection, transaction, task);
+                    ReplaceTaskAlarms(connection, transaction, task.Id, before.Alarms);
                 }
                 if (fields != TaskUndoFields.MyDay || task.MyDayDate != membershipBefore.MyDayDate)
                 {
@@ -125,7 +128,10 @@ public sealed partial class SqliteTaskStore
                 if (membershipBefore.ListId != task.ListId)
                     RecordMove(connection, transaction, task, membershipBefore, moveGroup);
                 if (membershipBefore.IsDeleted && !task.IsDeleted)
+                {
+                    RestoreDeletedSteps(connection, transaction, context, task);
                     QueueRestoredSteps(connection, transaction, context, task.Uid);
+                }
                 context.AddTask(source, task.Uid);
                 context.AddTask(task.ListId, task.Uid);
             }

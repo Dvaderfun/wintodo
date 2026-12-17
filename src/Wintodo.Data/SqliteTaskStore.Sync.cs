@@ -98,14 +98,48 @@ public sealed partial class SqliteTaskStore
             cancellationToken);
     }
 
+    public Task SetAccountDisplayNameAsync(long accountId, string displayName, CancellationToken cancellationToken = default)
+    {
+        ValidateName(displayName, nameof(displayName));
+        return ExecuteWriteAsync((connection, transaction, _) =>
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = "UPDATE accounts SET display_name = @name WHERE id = @id;";
+            command.Parameters.AddWithValue("@name", displayName);
+            command.Parameters.AddWithValue("@id", accountId);
+            if (command.ExecuteNonQuery() != 1) throw new KeyNotFoundException("Account no longer exists.");
+        }, cancellationToken);
+    }
+
     public Task DeleteAccountAsync(
         long accountId,
+        CancellationToken cancellationToken = default) =>
+        DeleteAccountAsync(accountId, clearPendingMoves: false, cancellationToken);
+
+    public Task DeleteAccountAsync(
+        long accountId,
+        bool clearPendingMoves,
         CancellationToken cancellationToken = default)
     {
         return ExecuteWriteAsync(
             (connection, transaction, context) =>
             {
-                GuardMoveObligations(connection, transaction, accountId: accountId);
+                if (!clearPendingMoves)
+                {
+                    GuardMoveObligations(connection, transaction, accountId: accountId);
+                }
+                else
+                {
+                    using SqliteCommand clearMoves = connection.CreateCommand();
+                    clearMoves.Transaction = transaction;
+                    clearMoves.CommandText = """
+                        DELETE FROM task_move_outbox
+                        WHERE source_account_id = @accountId OR destination_account_id = @accountId;
+                        """;
+                    clearMoves.Parameters.AddWithValue("@accountId", accountId);
+                    clearMoves.ExecuteNonQuery();
+                }
                 using (SqliteCommand lists = connection.CreateCommand())
                 {
                     lists.Transaction = transaction;
@@ -121,6 +155,14 @@ public sealed partial class SqliteTaskStore
                 using SqliteCommand command = connection.CreateCommand();
                 command.Transaction = transaction;
                 command.CommandText = """
+                    INSERT INTO disconnected_calendars(list_id, username, principal_url, home_set_url, remote_url, was_deleted)
+                    SELECT l.id, a.username, a.principal_url, a.home_set_url, l.remote_url, l.is_deleted
+                    FROM lists l JOIN accounts a ON a.id = l.account_id
+                    WHERE a.id = @accountId AND l.remote_url IS NOT NULL
+                        AND a.principal_url IS NOT NULL AND a.home_set_url IS NOT NULL
+                    ON CONFLICT(list_id) DO UPDATE SET username = excluded.username,
+                        principal_url = excluded.principal_url, home_set_url = excluded.home_set_url,
+                        remote_url = excluded.remote_url, was_deleted = excluded.was_deleted;
                     UPDATE lists
                     SET account_id = NULL, remote_url = NULL, remote_ctag = NULL,
                         sync_token = NULL
@@ -229,7 +271,11 @@ public sealed partial class SqliteTaskStore
         string displayName,
         string? remoteCTag,
         string? syncToken,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        UpsertRemoteListAsync(accountId, remoteUrl, displayName, remoteCTag, syncToken, false, cancellationToken);
+
+    public Task<TodoList> UpsertRemoteListAsync(long accountId, string remoteUrl, string displayName, string? remoteCTag,
+        string? syncToken, bool usePristineDeviceDefault, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(remoteUrl);
         ValidateName(displayName, nameof(displayName));
@@ -237,8 +283,16 @@ public sealed partial class SqliteTaskStore
             (connection, transaction, context) =>
             {
                 TodoList? list = ReadListByRemoteUrl(connection, transaction, accountId, remoteUrl);
-                list ??= ReadUnlinkedListByName(connection, transaction, displayName);
-                bool wasMapped = !string.IsNullOrWhiteSpace(list?.RemoteUrl);
+                if (list is null)
+                {
+                    list = ReadDisconnectedCalendar(connection, transaction, accountId, remoteUrl);
+                    if (list?.IsDeleted == true) RestoreCalendarRemovedWhileDisconnected(connection, transaction, list);
+                }
+                bool wasMapped = list is not null;
+                if (list is null && ReadReservedPublication(connection, transaction, accountId, remoteUrl) is { } reserved)
+                    return reserved; // A lost MKCALENDAR response is not a confirmed publication.
+                if (usePristineDeviceDefault && list is null)
+                    list = ReadPristineDeviceDefault(connection, transaction, accountId);
                 bool preserveLocalState = wasMapped
                     && list is not null
                     && HasUnsyncedEntityChange(
@@ -315,6 +369,7 @@ public sealed partial class SqliteTaskStore
                     update.Parameters.AddWithValue("@modifiedUtc", SqliteMapper.FormatInstant(_clock.UtcNow));
                     update.Parameters.AddWithValue("@id", list.Id);
                     update.ExecuteNonQuery();
+                    ForgetDisconnectedCalendar(connection, transaction, list.Id);
                     list.DisplayName = effectiveName;
                     list.AccountId = accountId;
                     list.RemoteUrl = remoteUrl;
@@ -337,10 +392,35 @@ public sealed partial class SqliteTaskStore
                 }
 
                 list.IsSyncEnabled = IsListSyncEnabled(connection, list);
+                if (usePristineDeviceDefault && wasMapped && list.IsSyncEnabled && !list.IsDefault && !list.IsDeleted)
+                    ReconcileCloudDefault(connection, transaction, context, accountId, list, approvedPrivateListId: null);
                 context.AddList(list.Id);
                 return list;
             },
             cancellationToken);
+    }
+
+    private static TodoList? ReadPristineDeviceDefault(SqliteConnection connection, SqliteTransaction transaction, long accountId)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        // EnsureDefaultList creates the only list and one unsynced Create journal row. Never
+        // consume any other edit, including a removed, moved or previously disconnected task.
+        command.CommandText = $"""
+            SELECT {ListColumns} FROM lists l
+            WHERE l.is_default=1 AND l.is_deleted=0 AND l.account_id IS NULL AND l.remote_url IS NULL
+              AND l.created_utc=l.modified_utc AND l.remote_ctag IS NULL AND l.sync_token IS NULL
+              AND NOT EXISTS (SELECT 1 FROM lists WHERE id<>l.id)
+              AND NOT EXISTS (SELECT 1 FROM tasks) AND NOT EXISTS (SELECT 1 FROM list_groups)
+              AND NOT EXISTS (SELECT 1 FROM import_sources) AND NOT EXISTS (SELECT 1 FROM tags)
+              AND NOT EXISTS (SELECT 1 FROM disconnected_calendars) AND NOT EXISTS (SELECT 1 FROM calendar_publications)
+              AND NOT EXISTS (SELECT 1 FROM accounts WHERE id<>@accountId)
+              AND (SELECT count(*) FROM change_log)=1
+              AND EXISTS (SELECT 1 FROM change_log WHERE entity_type=1 AND entity_uid=l.uid AND operation=0 AND synced=0);
+            """;
+        command.Parameters.AddWithValue("@accountId", accountId);
+        using SqliteDataReader reader = command.ExecuteReader();
+        return reader.Read() ? SqliteMapper.ReadList(reader) : null;
     }
 
     public Task SetListSyncMetadataAsync(
@@ -422,6 +502,126 @@ public sealed partial class SqliteTaskStore
                 command.Parameters.AddWithValue("@key", key);
                 command.ExecuteNonQuery();
                 context.AddList(listId);
+            },
+            cancellationToken);
+    }
+
+    public Task<bool> ReconcileRemotelyDeletedListAsync(
+        long listId,
+        long accountId,
+        string expectedRemoteUrl,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(expectedRemoteUrl);
+        return ExecuteWriteAsync(
+            (connection, transaction, context) =>
+            {
+                TodoList? list = null;
+                using (SqliteCommand lookup = connection.CreateCommand())
+                {
+                    lookup.Transaction = transaction;
+                    lookup.CommandText = $"SELECT {ListColumns} FROM lists l WHERE l.id = @id;";
+                    lookup.Parameters.AddWithValue("@id", listId);
+                    using SqliteDataReader reader = lookup.ExecuteReader();
+                    if (reader.Read()) list = SqliteMapper.ReadList(reader);
+                }
+
+                if (list is null || list.IsDeleted || list.AccountId != accountId
+                    || !string.Equals(list.RemoteUrl, expectedRemoteUrl, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                bool hasLocalWork;
+                using (SqliteCommand check = connection.CreateCommand())
+                {
+                    check.Transaction = transaction;
+                    check.CommandText = """
+                        SELECT CASE
+                            WHEN EXISTS (SELECT 1 FROM tasks WHERE list_id = @listId AND is_deleted = 0 AND is_dirty = 1) THEN 1
+                            WHEN EXISTS (SELECT 1 FROM task_move_outbox WHERE source_list_id = @listId OR destination_list_id = @listId) THEN 1
+                            WHEN EXISTS (
+                                SELECT 1 FROM change_log c
+                                JOIN tasks t ON t.uid = c.entity_uid
+                                WHERE c.entity_type = 0 AND c.synced = 0 AND t.list_id = @listId AND t.is_deleted = 0
+                            ) THEN 1
+                            ELSE 0
+                        END;
+                        """;
+                    check.Parameters.AddWithValue("@listId", listId);
+                    hasLocalWork = Convert.ToInt64(check.ExecuteScalar() ?? 0L, CultureInfo.InvariantCulture) != 0;
+                }
+
+                bool preserveAsLocal = hasLocalWork || list.IsDefault
+                    || (ReadCloudDefaultPair(connection, transaction) is { } pair && (pair.Canonical == listId || pair.Original == listId));
+
+                var taskUids = new List<string>();
+                using (SqliteCommand selectTasks = connection.CreateCommand())
+                {
+                    selectTasks.Transaction = transaction;
+                    selectTasks.CommandText = "SELECT uid FROM tasks WHERE list_id = @listId AND is_deleted = 0;";
+                    selectTasks.Parameters.AddWithValue("@listId", listId);
+                    using SqliteDataReader reader = selectTasks.ExecuteReader();
+                    while (reader.Read()) taskUids.Add(reader.GetString(0));
+                }
+
+                DateTimeOffset now = _clock.UtcNow;
+                using (SqliteCommand update = connection.CreateCommand())
+                {
+                    update.Transaction = transaction;
+                    if (preserveAsLocal)
+                    {
+                        update.CommandText = """
+                            UPDATE lists
+                            SET account_id = NULL, remote_url = NULL, remote_ctag = NULL,
+                                sync_token = NULL, modified_utc = @modifiedUtc
+                            WHERE id = @listId;
+
+                            UPDATE tasks
+                            SET remote_href = NULL, remote_etag = NULL, remote_delete_state = 0
+                            WHERE list_id = @listId;
+
+                            UPDATE change_log
+                            SET synced = 1
+                            WHERE entity_type = 1 AND entity_uid = @listUid;
+
+                            DELETE FROM settings WHERE key = @disabledKey;
+                            """;
+                    }
+                    else
+                    {
+                        update.CommandText = """
+                            UPDATE lists
+                            SET is_deleted = 1, account_id = NULL, remote_url = NULL,
+                                remote_ctag = NULL, sync_token = NULL, modified_utc = @modifiedUtc
+                            WHERE id = @listId;
+
+                            UPDATE tasks
+                            SET is_deleted = 1, is_dirty = 0, remote_href = NULL,
+                                remote_etag = NULL, remote_delete_state = 0,
+                                modified_utc = @modifiedUtc, sequence = sequence + 1
+                            WHERE list_id = @listId AND is_deleted = 0;
+
+                            UPDATE change_log
+                            SET synced = 1
+                            WHERE (entity_type = 1 AND entity_uid = @listUid)
+                               OR (entity_type = 0 AND entity_uid IN (SELECT uid FROM tasks WHERE list_id = @listId));
+
+                            DELETE FROM settings WHERE key = @disabledKey;
+                            """;
+                    }
+                    update.Parameters.AddWithValue("@listId", listId);
+                    update.Parameters.AddWithValue("@listUid", list.Uid);
+                    update.Parameters.AddWithValue("@disabledKey", GetListSyncDisabledKey(list.Uid));
+                    update.Parameters.AddWithValue("@modifiedUtc", SqliteMapper.FormatInstant(now));
+                    update.ExecuteNonQuery();
+                }
+
+                ForgetDisconnectedCalendar(connection, transaction, listId);
+                foreach (string uid in taskUids) context.AddTask(listId, uid);
+                context.AddList(listId);
+                context.IsRemoteChange = true;
+                return !preserveAsLocal;
             },
             cancellationToken);
     }
@@ -1110,24 +1310,35 @@ public sealed partial class SqliteTaskStore
         return reader.Read() ? SqliteMapper.ReadList(reader) : null;
     }
 
-    private static TodoList? ReadUnlinkedListByName(
+    private static TodoList? ReadDisconnectedCalendar(
         SqliteConnection connection,
         SqliteTransaction transaction,
-        string displayName)
+        long accountId,
+        string remoteUrl)
     {
         using SqliteCommand command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = $"""
             SELECT {ListColumns}
             FROM lists
-            WHERE account_id IS NULL AND remote_url IS NULL AND is_deleted = 0
-                  AND display_name = @displayName COLLATE NOCASE
-            ORDER BY is_default DESC, id
-            LIMIT 1;
+            WHERE account_id IS NULL AND remote_url IS NULL AND id IN (
+                SELECT d.list_id FROM disconnected_calendars d JOIN accounts a ON a.id = @accountId
+                WHERE d.username = a.username AND d.principal_url = a.principal_url
+                    AND d.home_set_url = a.home_set_url AND d.remote_url = @remoteUrl);
             """;
-        command.Parameters.AddWithValue("@displayName", displayName.Trim());
+        command.Parameters.AddWithValue("@accountId", accountId);
+        command.Parameters.AddWithValue("@remoteUrl", remoteUrl);
         using SqliteDataReader reader = command.ExecuteReader();
         return reader.Read() ? SqliteMapper.ReadList(reader) : null;
+    }
+
+    private static void ForgetDisconnectedCalendar(SqliteConnection connection, SqliteTransaction transaction, long listId)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "DELETE FROM disconnected_calendars WHERE list_id = @listId;";
+        command.Parameters.AddWithValue("@listId", listId);
+        command.ExecuteNonQuery();
     }
 
     private static bool ListBelongsToAccount(

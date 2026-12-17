@@ -3,7 +3,7 @@
 > Read this **before writing any XAML**. Every number here is deliberate.
 > Where this file and a WinUI default disagree, this file wins — unless the
 > `winui-design` skill forbids it, in which case the skill wins and you record
-> the deviation in `docs/PROGRESS.md`.
+> the deviation in the relevant plan or PR.
 >
 > **The v1 target is a faithful Microsoft To Do clone.** Same layout, same
 > hierarchy, same rhythm — rebuilt in current Fluent (Mica, layer fills, Segoe
@@ -49,14 +49,15 @@
 | Corner | System default (Windows 11 rounds it) |
 | Persistence | Size, position, maximised state, and last-selected list restored on launch |
 
-`AppWindow.Resize` takes **physical pixels**. There is no `SizeToContent` in
-WinUI. Size in the `MainWindow` constructor:
-
-```csharp
-var hwnd  = Win32Interop.GetWindowFromWindowId(AppWindow.Id);
-var scale = GetDpiForWindow(hwnd) / 96.0;
-AppWindow.Resize(new SizeInt32((int)(1180 * scale), (int)(820 * scale)));
-```
+`AppWindow` placement uses **physical pixels**. Before the first show,
+`MainWindow` converts saved dimensions from DIPs using the destination
+display's scale and fits the window to its work area. The 1180 × 820 DIP size
+is the fallback when no valid saved bounds exist. A maximized session opens
+maximized with its normal rectangle preserved for Restore Down. Store and
+other non-preview Release builds show the shell first and fill the saved
+list from local data. In the [Debug and private DEV trial](adr/ADR-026-branded-startup-preview.md),
+the same window shows Glide while the first view loads. Native caption
+buttons remain available; the logo does not take focus.
 
 Never set `Width`/`Height` on the root `Grid` to size the window — that clips
 content instead.
@@ -159,7 +160,8 @@ Width `*`, horizontal padding **24**, top padding **16**, bottom padding **0**
 - Subtitle (`CaptionTextBlockStyle`, `TextFillColorSecondaryBrush`): only on
   My Day, showing today's date.
 - Right side: `Sort` `DropDownButton` (text + chevron) and a `⋯` `Button`
-  (32 × 32, `Subtle` style) opening the list menu: Rename, Change theme,
+  (32 × 32, `Subtle` style) share the title and icon's vertical center. The
+  `⋯` button opens the list menu: Rename, Change theme,
   Change icon, Show/hide completed, Print, Duplicate, Export `.ics`, Delete list.
 - Sorting at the list's default shows only the compact `Sort` button. When
   sorting differs, show a compact `Sorted by …` chip below the header, with
@@ -310,6 +312,19 @@ fill) + `ContentPresenter`, with `CommonStates`, `DisabledStates`, and
 | Selected (hybrid DEV preview) | Keep the card and its existing fill; add the Gallery's system-accent pill, 4 DIPs from the inside left edge, 3 × 16 DIPs at rest and 3 × 10 while pressed. Light and Dark use WinUI's `ListViewItemSelectionIndicator*` brushes and radius. High Contrast uses system ButtonText on the retained ButtonFace backplate; disabled retains WinUI's GrayText. |
 | Activation | Clicking a row selects it and opens detail; Ctrl+click toggles membership and Esc clears selection |
 | Drag-over | 2 px accent insertion line, 4 px inset |
+
+Cards and group headers align with the composer. The native vertical scrollbar
+uses the 24-DIP space after the cards, before the edge of the pane or the
+Suggestions sidebar. Showing or expanding the scrollbar does not resize the cards.
+The task list reuses offscreen rows and binds each new card's content as it is
+prepared, including during fast scrolling. The inline title editor is created
+only while that task is being renamed.
+When a mouse delivers multiple whole vertical wheel notches together, the task
+list combines their displacement for the next frame and lays out the destination
+cards before that frame is presented. A smaller vertical packet that arrives
+before that frame contributes its distance too. Standalone ordinary wheel steps,
+touch gestures, modified and horizontal scrolling, and the native scrollbars
+keep their normal behavior.
 
 The marker dimensions come from Microsoft's
 [`ListViewBaseItemChrome`](https://github.com/microsoft/microsoft-ui-xaml/blob/main/dxaml/xcp/core/core/elements/ListViewBaseItemChrome.cpp)
@@ -503,13 +518,17 @@ pane's left edge: drag it, or focus it and use the arrow keys. The width is
 clamped to a **320 px minimum** and an upper limit of
 `min(content width - 320, 960)` recomputed on every `ContentGrid` resize, so the
 drag always leaves the list usable and grows with the window. The width persists
-in `appearance.detail_pane_width` with a 500 ms debounce. The responsive states must **not** set
+in `appearance.detail_pane_width` after the drag or a pause in keyboard resizing;
+an orderly window close flushes the final width. A narrower window constrains
+the visible pane without replacing that preference. During a resize a list photo
+stays visible at its existing decode size until the layout settles. The responsive states must **not** set
 `DetailHost.Width` — that value is a two-way `x:Bind` to the shell view model
 and a `Setter` would fight the binding.
 
 ```
 ┌──────────────────────────────────────┐
-│  ○  Buy tickets for the show      ✕  │  title block
+│                                   ✕  │  close pane
+│  ○  Buy tickets for the show      ☆  │  title block
 │  ────────────────────────────────── │
 │  ○  Check seat map                   │  steps
 │  ○  Ask about the discount           │
@@ -531,11 +550,12 @@ and a `Setter` would fight the binding.
 
 | Region | Spec |
 |---|---|
-| Title block | Completion circle (24 px here, larger than in rows) + multi-line `TextBox`, `BodyLargeTextBlockStyle`, borderless, transparent, `AcceptsReturn="True"`, `TextWrapping="Wrap"`, **`UpdateSourceTrigger=PropertyChanged`**; importance star at the right of the title row; close `✕` (`Cancel` `E711`) 32 × 32 top-right |
+| Pane controls | Close `✕` (`Cancel` `E711`) has a 32 × 32 target in its own row at the top right. It dismisses the pane and leaves the task in its list. |
+| Title block | Below Close: completion circle (24 px here, larger than in rows) + multi-line `TextBox`, `BodyLargeTextBlockStyle`, borderless, transparent, `AcceptsReturn="True"`, `TextWrapping="Wrap"`, **`UpdateSourceTrigger=PropertyChanged`**; importance star at the right of the title row |
 | Steps | Each: 20 px circle + borderless `TextBox` + `✕` on hover. Height 36. Drag-reorder. Completed steps: 0.6 opacity + strikethrough. "Next step" row has an `Add` glyph and creates a step on `Enter`, keeping focus for the next one |
 | Action rows | Height 40, `Subtle` `Button`, full width, `[20px glyph][12 gap][label *][trailing]`, **4 px apart** so each hover fill reads as its own button. Unset: label is the action ("Remind me"), glyph **and** label `TextFillColorSecondaryBrush`. Set: label is the value ("Due Tomorrow"), glyph and label `ListAccentBrush`, trailing `✕` clears it. Driven by one `VisualStateGroup` per row (`StateTrigger` on `IsMyDay` / `HasReminder` / `HasDue` / `HasRepeat`) so the brushes re-resolve on theme change |
 | Separators | 1 px `DividerStrokeColorDefaultBrush`, 12 px vertical margins |
-| Note | `TextBox`, `MinHeight="88"`, `AcceptsReturn`, `TextWrapping="Wrap"`, `ControlFillColorDefaultBrush`, autosaves 500 ms after the last keystroke |
+| Note | `TextBox`, `MinHeight="88"`, `AcceptsReturn`, `TextWrapping="Wrap"`, `ControlFillColorDefaultBrush`, autosaves 500 ms after the last keystroke. Empty notes stay compact; a focused note with text can occupy spare height above the pinned footer. |
 | Attachments | Row per file: 16 px glyph + name (ellipsised) + size in caption + remove. Click opens with the shell |
 | Footer | Pinned to the bottom, `CaptionTextBlockStyle` / `TextFillColorSecondaryBrush` created-date on the left, `Delete` (`E74D`) 32 × 32 icon button on the right |
 
@@ -543,7 +563,8 @@ The steps `ListView` owns drag initiation and the reorder drop target; do not
 set `CanDrag` or `AllowDrop` on its individual containers. Its source is an
 observable collection so native reorder operations update the displayed order
 before the drag-completed handler persists it. Add/delete updates that collection
-in place.
+in place. An unsubmitted Next step draft belongs to its task for the current
+session and returns when that task is reopened.
 
 Deleting a task confirms first when **Confirm before deleting** is on — from the
 row context menu, the `Delete` key, or the detail footer. One `ContentDialog` (`Todo.Dialog.DeleteTask`) names
@@ -605,8 +626,9 @@ setting automatically. For explicit animations, check
 
 | Interaction | Animation |
 |---|---|
+| Startup logo → ready view (private trial) | Fade the full logo surface away over **240 ms** with sine ease-in-out. Enable input immediately. Skip the fade when Windows animations are off. |
 | Switch list | Content fade 0 → 1 over **150 ms** + 8 px upward translate, `CubicBezier(0.1, 0.9, 0.2, 1)`. **Not** `NavigationThemeTransition` — no `Frame` involved |
-| Detail pane open | Opaque surface appears immediately; content translates X +32 → 0 and fades 0 → 1 over **200 ms**, same easing |
+| Detail pane open | After protecting any outgoing draft, show the selected row's title and completion/importance state immediately, without an entrance delay. Only the editor for that same task may replace this read-only header. |
 | Detail pane close | Content reverses over **150 ms** while the surface stays opaque, then the pane collapses |
 | Row added | `AddDeleteThemeTransition` on the `ListView` |
 | Row removed | Same, plus a 5 s undo snackbar |
@@ -637,7 +659,9 @@ The circle spring transforms the decorative 20 px circle only; its interactive
 ## 8. Keyboard
 
 Every one of these is a `KeyboardAccelerator` and appears in a shortcuts dialog
-reachable from the list menu and from `Ctrl+?`.
+reachable from the list menu and from `Ctrl+?`. Hovering over a task or button
+does not show a shortcut for the surrounding view. Icon buttons can still show
+a tooltip describing their action.
 
 | Shortcut | Action |
 |---|---|
@@ -679,8 +703,7 @@ three competing handlers.
 
 ### 9.1 Brushes
 
-Use only these. Anything not on this list needs a justification in
-`docs/PROGRESS.md`.
+Use only these. Justify any exception in the relevant plan or PR.
 
 | Purpose | Brush |
 |---|---|
@@ -732,10 +755,11 @@ holds in both Light and Dark.
 Rules:
 - Each enum value maps to a Light hex and a Dark hex, both ≥ **4.5:1** contrast
   against their surface. Do not reuse one hex across themes.
-- Applied by overriding a single named brush (`ListAccentBrush`) in the
-  `TaskListView`'s local `Resources` when the list changes. Everything that
-  should tint — header title, completion circle fill, star, add glyph,
-  selection bar, nav-pane list dot — binds to `ListAccentBrush`.
+- The shell keeps a `ListAccentBrush` in each theme dictionary. Changing lists
+  updates the existing brush in each palette so already-visible task rows change
+  with it. Smart lists use the window's system accent shade: Dark2 in Light,
+  Light3 in Dark. The completion circle and its checkmark must switch palettes
+  together, even when the app theme differs from Windows.
 - **High Contrast ignores list colours entirely.** `ListAccentBrush` redirects to
   `SystemColorHighlightColorBrush`. This is a hard requirement, not a nicety.
 - The colours live in `Themes/Colors.xaml` inside the Light/Dark/HighContrast
@@ -750,7 +774,10 @@ still visible at the edges. Each fixed category stores its selection in
 the selected theme's accent colour; when no background is selected, each fixed
 category uses its semantic accent. Appearance settings include a toggle that
 returns fixed-category glyphs to the neutral foreground without changing the
-selected background.
+selected background. The header glyph and its tint change together, before
+tasks finish loading. Switching between Light and Dark updates the existing
+sidebar icons in place, using the window's palette even when it differs from
+the Windows theme.
 
 - Ship 8 built-in images, each ≤ 200 KB, as `ms-appx` assets.
 - Decode at display size: set `BitmapImage.DecodePixelWidth` to the actual pane
@@ -883,7 +910,14 @@ week-start preference;
 
 Single scrolling page, `Frame`-navigated, `SettingsCard` /
 `SettingsExpander` from `CommunityToolkit.WinUI.Controls.SettingsControls`.
-Page padding 36, section spacing 24.
+Sections are 24 DIPs apart, with a 12-DIP right gutter for the scrollbar.
+The scroll viewport reaches the bottom of the pane; a 12-DIP inset follows
+the final card inside the scrolling content.
+
+The page title is a level-one UI Automation heading; each section title is
+level two. Appearance changes apply immediately. If saving fails, a dismissible
+inline error explains that the change may not survive a restart. Saving the
+last outstanding preference clears the error.
 
 Sections: **Appearance** (theme: System/Light/Dark; density: Comfortable/Compact;
 show list backgrounds; colour fixed-category icons) · **Tasks** (default reminder time; week starts on;
@@ -912,16 +946,54 @@ preselection in pending toast payloads. Launch at login stays in Notifications.
 
 Data lists every imported Microsoft account and its local import date.
 Data shows the resolved database path and file size from `StoreStats`, with
-a Show in Explorer command. About includes the repository link and locally
-bundled package/licence list and a command opening full notices from a bundled
-text file; both work offline.
+a Show in Explorer command. File size uses decimal units (KB through TB) and
+shows up to one decimal place in the user's display culture. About includes
+the repository link, the locally bundled package/licence list, and a command
+opening the full notices from a bundled text file; both work offline.
 
-The disconnected CalDAV card offers a Configure command opening a credential
-ContentDialog. Server and username drafts survive reopening; passwords clear
+When disconnected, Synchronization presents two settings cards at the same
+level: **Wintodo Cloud Sync** for Univera hosting (accent **Sign in to Cloud**
+action), and **Custom CalDAV server** for the user's own server (standard
+**Sign in to server** action). Each names the destination and explains how to
+sign in. The Cloud action opens the system browser and never asks for a
+server address or password. If Cloud sign-in is unavailable, keep its card
+visible as an informational row with a short availability message and no
+inactive sign-in button. Show the status line only when there is a status
+to report. The custom server action remains available.
+Compare Settings at 640 DIP: [the window without Cloud registration](design/windows-sync-options.png)
+and [the Synchronization section with Cloud sign-in enabled, in Dark theme](design/windows-cloud-sign-in.png).
+**Sign in to server** on the custom card opens the credential ContentDialog.
+Server and username drafts survive reopening; passwords clear
 when the dialog closes. Connect is disabled until all fields are filled and
 while a request runs. A failed connection keeps the dialog open with an inline
-error; success dismisses it and reveals account/sync controls. Settings action
-buttons share a 152 DIP minimum width.
+error; success dismisses it and reveals account/sync controls. When connected,
+Synchronization shows two cards: the connected account card (**Wintodo Cloud
+Sync** or **Custom CalDAV sync on this PC**) and **Lists to sync**. Lead with
+the current sync status, how many lists are set to sync, and the sync
+destination. Show the account name for a custom server; the Cloud account ID
+and host are available in the disconnect confirmation. For Wintodo Cloud Sync, the last reported future access status sits in the
+account card description, and sync itself verifies access against the server on
+each request so renewals continue without a separate check action. While Cloud
+is paused (after a missing/revoked credential or server `401`) the user can
+turn a list off; selecting a new list and syncing now wait until access is
+restored, and **Check Cloud access** replaces **Sync now** as the accent action
+on the account card. Status and custom
+account names wrap in the card description. **Sync now** is the accent action
+and **Disconnect** is secondary. Primary and secondary actions stack below
+640 DIP of available Settings content width and sit side by side at wider
+sizes. Disconnect names the account, explains what stays on each device, and
+defaults to **Keep syncing**. Single actions on other settings cards share a
+152 DIP minimum width.
+
+After connection, **Lists to sync** shows local and server lists together. Each
+row identifies where its list lives, gives its open-task count, and has a
+**Sync On** or **Sync Off** switch. Switching a private list on opens an
+upload confirmation naming the list, account and server; **Keep on this
+device** is the default. A matching name is never consent to merge lists.
+During a transfer, other switches still accept choices. An accepted change
+that must wait says so on its row. An indeterminate progress bar marks the
+row being updated or transferred. With no enabled calendar, show **No lists
+are syncing**. Cloud and custom CalDAV connections use the same list picker.
 
 The navigation footer shows sync status only when a CalDAV account exists.
 It appears after connecting and remains visible for syncing, offline and error
@@ -941,6 +1013,6 @@ to configure the first account.
 - Do not use emoji for product or command icons. User-selected list icons are the
   sole exception; all application glyphs use Segoe Fluent Icons.
 - Do not add a hamburger button at ≥ 640 px; the pane is already visible.
-- Do not show a splash screen or a loading spinner on launch. The app must paint
-  the shell immediately and fill the list asynchronously — a spinner on startup
-  is an admission that the perf budget was missed.
+- Do not show a launch spinner or delay the first view. Store and other
+  non-preview Release builds paint the shell first. The §1 trial allows the
+  existing logo during actual loading in Debug and private DEV only.

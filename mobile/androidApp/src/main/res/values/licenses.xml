@@ -1,0 +1,24 @@
+<resources>
+    <string name="license_app">App</string>
+    <string name="license_libraries">Libraries</string>
+    <string name="license_assets">Icons &amp; data</string>
+    <string name="license_wintodo">Wintodo source code</string>
+    <string name="license_wintodo_brand">The Wintodo name and Glide artwork are reserved. The source code license does not grant rights to these brand assets.</string>
+    <string name="license_source">Project website</string>
+    <string name="license_androidx">AndroidX and Jetpack Compose</string>
+    <string name="license_kotlin">Kotlin standard library</string>
+    <string name="license_kotlinx">Kotlinx coroutines, datetime and serialization</string>
+    <string name="license_okhttp">OkHttp</string>
+    <string name="license_okio">Okio</string>
+    <string name="license_sqlite">SQLite database engine</string>
+    <string name="license_guava">Guava ListenableFuture</string>
+    <string name="license_annotations">JetBrains annotations</string>
+    <string name="license_jspecify">JSpecify</string>
+    <string name="license_symbols">Material Symbols Rounded</string>
+    <string name="license_psl">Public Suffix List</string>
+    <string name="terms_apache">Apache License 2.0</string>
+    <string name="terms_mpl">Mozilla Public License 2.0</string>
+    <string name="terms_kotlin">Apache 2.0 and third-party notices</string>
+    <string name="terms_okhttp">Apache 2.0 and Unicode data terms</string>
+    <string name="terms_public_domain">Public domain</string>
+</resources>

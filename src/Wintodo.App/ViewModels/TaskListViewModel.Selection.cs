@@ -41,7 +41,9 @@ public sealed partial class TaskListViewModel
 
     private async Task ApplySelectionAsync(TaskBatchAction action, DateOnly? date = null, long? destinationListId = null)
     {
-        string[] uids = SelectedTasks.Select(item => item.Uid).ToArray();
+        var destination = action == TaskBatchAction.Move ? _lists.FirstOrDefault(l => l.Id == destinationListId) : null;
+        string[] uids = SelectedTasks.Where(item => destination?.ContainsList(item.ListId) != true)
+            .Select(item => item.Uid).ToArray();
         if (uids.Length == 0) return;
         await Task.Yield();
         var states = await _taskStore.CaptureTaskUndoAsync(uids, UndoFields(action));
@@ -58,6 +60,11 @@ public sealed partial class TaskListViewModel
 
     internal async Task MoveTasksToListAsync(IReadOnlyList<string> uids, long listId)
     {
+        if (_lists.FirstOrDefault(l => l.Id == listId) is { IncludedPublishedListId: not null } destination)
+        {
+            uids = uids.Where(uid => FindTask(uid) is not { } item || !destination.ContainsList(item.ListId)).ToArray();
+            if (uids.Count == 0) return;
+        }
         var states = await _taskStore.CaptureTaskUndoAsync(uids, TaskUndoFields.List);
         await _taskStore.ApplyTaskBatchAsync(uids, TaskBatchAction.Move, destinationListId: listId);
         RecordTaskUndo(states, "Undo_TaskMoved");

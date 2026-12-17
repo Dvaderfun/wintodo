@@ -1,5 +1,8 @@
 # Session handoff — UX-10 and UX-18 (2026-10-18)
 
+This is the original October handoff. Its progress records are in the
+[archive](PROGRESS-ARCHIVE.md#history). For active work, start from [Current state](PROGRESS.md#current-state).
+
 The user hit `Exceeded maximum number of images (50) allowed in the request`
 and chose to consider a fresh session. Continue from these edits; do not restart
 the investigation or discard the working tree. Avoid loading many separate

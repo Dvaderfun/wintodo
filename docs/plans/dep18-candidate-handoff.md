@@ -54,6 +54,15 @@ python -B scripts/Test-ReleaseCandidate.py artifacts/release-candidate/inputs.js
 python -B -m unittest discover -s tests/scripts -p test_release_candidate.py
 ```
 
+For the Windows 2.0 Cloud release, append
+`--store-cloud-registration <verified-Windows-JSON>` to the handoff command.
+Obtain the registration independently from the live service using
+`Prepare-CloudRegistration.py --production-dev windows --output <new-file>`.
+Both packages must match those bytes and their structural reports must use
+`STORE_RELEASE`. The checker records the registration SHA-256 and rechecks
+the input before writing the result. Without the flag, Cloud assets are
+rejected. A private 1.x qualification package cannot pass as a public release.
+
 Use the app-only, target-specific `dependencies.json` produced by
 `Invoke-CiDependencyAudit.ps1 -AppOnly -Architecture x64` (or `arm64`), with
 `AssetsSha256` in the matching new toolchain export. The checker now rejects

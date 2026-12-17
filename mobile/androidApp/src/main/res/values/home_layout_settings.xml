@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_screen">Home screen</string>
+    <string name="home_chooser">List chooser</string>
+    <string name="home_chooser_hint">Smart lists and Tasks first, then your lists.</string>
+    <string name="home_classic">Classic</string>
+    <string name="home_classic_hint">Highlight My Day and its date above your lists.</string>
+</resources>

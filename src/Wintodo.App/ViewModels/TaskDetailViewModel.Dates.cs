@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.Input;
 using Wintodo.Core.Models;
 using Wintodo.Core.Presentation;
+using Wintodo.Core.Services;
 using Wintodo.Services;
 
 namespace Wintodo.ViewModels;
@@ -33,7 +34,7 @@ public sealed partial class TaskDetailViewModel
         PendingDueDate = _model.Due;
         PendingDueTime = TimeSpan.Zero;
         UpdateActionLabels();
-        await PersistModelAsync();
+        await PersistFieldsAsync(_model, TaskDetailFields.Due);
     }
 
     [RelayCommand]
@@ -47,26 +48,24 @@ public sealed partial class TaskDetailViewModel
         _model.Due = CombineLocal(PendingDueDate.Value, PendingDueTime);
         _model.DueIsDateOnly = PendingDueTime == TimeSpan.Zero;
         UpdateActionLabels();
-        await PersistModelAsync();
+        await PersistFieldsAsync(_model, TaskDetailFields.Due);
     }
 
     [RelayCommand]
     private async Task ClearDueAsync()
     {
-        if (_model is null)
+        if (_model is not { Due: not null } owner) return;
+        var states = await CaptureUndoAsync(owner.Uid, Core.Services.TaskUndoFields.Due);
+        owner = CurrentVersionOf(owner);
+        owner.Due = null;
+        owner.DueIsDateOnly = false;
+        owner.DueTzid = null;
+        if (ReferenceEquals(_model, owner))
         {
-            return;
+            RefreshPendingDueDate(owner);
+            UpdateActionLabels();
         }
-
-        if (_model.Due is null) return;
-        var states = await CaptureUndoAsync(Core.Services.TaskUndoFields.Due);
-        _model.Due = null;
-        _model.DueIsDateOnly = false;
-        _model.DueTzid = null;
-        PendingDueDate = null;
-        PendingDueTime = TimeSpan.Zero;
-        UpdateActionLabels();
-        if (await PersistModelAsync()) RecordUndo(states, "Undo_DueCleared");
+        if (await PersistFieldsAsync(owner, TaskDetailFields.Due)) RecordUndo(states, "Undo_DueCleared");
     }
 
     [RelayCommand]
@@ -97,7 +96,7 @@ public sealed partial class TaskDetailViewModel
 
         SetReminder(reminder.Value);
         UpdateActionLabels();
-        await PersistModelAsync();
+        await PersistFieldsAsync(_model, TaskDetailFields.Reminder);
     }
 
     [RelayCommand]
@@ -110,24 +109,22 @@ public sealed partial class TaskDetailViewModel
 
         SetReminder(CombineLocal(PendingReminderDate.Value, PendingReminderTime));
         UpdateActionLabels();
-        await PersistModelAsync();
+        await PersistFieldsAsync(_model, TaskDetailFields.Reminder);
     }
 
     [RelayCommand]
     private async Task ClearReminderAsync()
     {
-        if (_model is null)
+        if (_model is not { Alarms.Count: > 0 } owner) return;
+        var states = await CaptureUndoAsync(owner.Uid, Core.Services.TaskUndoFields.Reminder);
+        owner = CurrentVersionOf(owner);
+        owner.Alarms.Clear();
+        if (ReferenceEquals(_model, owner))
         {
-            return;
+            RefreshPendingReminder(owner);
+            UpdateActionLabels();
         }
-
-        if (_model.Alarms.Count == 0) return;
-        var states = await CaptureUndoAsync(Core.Services.TaskUndoFields.Reminder);
-        _model.Alarms.Clear();
-        PendingReminderDate = null;
-        PendingReminderTime = _preferences.DefaultReminderTime;
-        UpdateActionLabels();
-        if (await PersistModelAsync()) RecordUndo(states, "Undo_ReminderCleared");
+        if (await PersistFieldsAsync(owner, TaskDetailFields.Reminder)) RecordUndo(states, "Undo_ReminderCleared");
     }
 
     internal void RefreshDateLabels() => UpdateActionLabels();

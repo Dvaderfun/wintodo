@@ -45,7 +45,7 @@ configuration version `12.2`, with a checkpoint named `clean` whose creation
 time is `2026-10-14T03:04:35.855503+03:00`. Checkpoint creation time does not prove
 the current guest SDK version, OS build, desktop readiness or native architecture.
 No guest session was opened. The separate prior evidence in
-[PROGRESS Current state](../PROGRESS.md) records guest SDK `10.0.401` versus
+[archived gate record](../PROGRESS-ARCHIVE.md#current-state) records guest SDK `10.0.401` versus
 required minimum `10.0.403`, causing the attachment-provenance preflight to fail
 before its tests. That existing failure remains unresolved by this inventory.
 
@@ -85,7 +85,7 @@ They prepare useful regression evidence; none installs the signed candidate.
 dotnet build Wintodo.sln -p:Platform=x64 -warnaserror
 python -B tests/ui/New-SchemaGuardSeed.py
 .\scripts\Invoke-VmGate.ps1 -Gate run-schema-guard-gate.ps1 `
-  -Include 'tests\ui\artifacts\schema-guard\seed-v8.db'
+  -Include 'tests\ui\artifacts\schema-guard\seed-v10.db'
 .\scripts\Invoke-VmGate.ps1 -Gate run-import-gate.ps1
 .\scripts\Invoke-VmGate.ps1 -Gate run-attachment-provenance-gate.ps1
 .\scripts\Invoke-VmGate.ps1 -Gate run-undo-gate.ps1

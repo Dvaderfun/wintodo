@@ -9,6 +9,21 @@
 | Accessibility | `tests/ui/m8-design-accessibility.ps1` | `winapp ui` audit, gated at zero errors |
 | Performance | `scripts/Measure-Perf.ps1` | see [performance.md](performance.md) |
 
+## Testing sync without disturbing the owner's devices
+
+Run one heavy local job at a time: finish the Windows build or Gradle build
+before starting the next build or the Hyper-V guest. No local WSL instance or
+Android emulator is needed for the following checks.
+
+| Question | Where to test it |
+|---|---|
+| Will switching accounts publish a private list or lose a task? | Windows Sync/Data tests use temporary SQLite files and scripted HTTP responses. The [shared Android tests](../../mobile/shared/README.md) cover the phone's local state and retry rules. |
+| Do two implementations agree on what the server actually saved? | Run the [Windows–Android handoff](../../mobile/tools/caldav-gate/README.md) against disposable Radicale, Nextcloud and Univera fixtures. Use a disposable Linux VM for container workloads when the workstation is in use. |
+| Can a person actually connect and choose which list to share? | Run Windows UI automation only in `WintodoTest`; run the [Pixel gate](../../mobile/tools/pixel-sync/README.md) on the authorized Wi-Fi ADB phone. The phone gate has a separate package, database and temporary server. |
+| Does a real purchase grant access to the right account on a second device? | This requires store test accounts, registered identity providers, and test builds linked to the store. A callback, simulated entitlement, or library handoff does not establish this. See the [Cloud pilot guide](cloud-sync-pilot.md). |
+
+For the full Windows unit suite on a busy workstation use `dotnet test --solution Wintodo.sln -p:Platform=x64 --no-build --max-parallel-test-modules 1` after the build. Record the specific test that failed and whether it reached the app; a deployment failure is not a failed product assertion.
+
 ## Unit tests
 
 ```powershell
@@ -84,11 +99,13 @@ never persist it in a user/machine environment variable or shell profile. Run
 one desktop workflow at a time. Local synthetic input moves the real cursor and
 changes focus; contrast and reduced-motion gates also change Windows settings.
 
-Each `run-*-gate.ps1` launches the **already-built Debug x64 output**
+Most `run-*-gate.ps1` scripts launch the **already-built Debug x64 output**
 (`src\Wintodo.App\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64`) with
 `winapp run <folder> --detach --json`, points it at a throwaway database under
 `tests\ui\artifacts\<area>\run-<timestamp>\`, runs the matching suite, then
 stops the app. Artifacts (results JSON, screenshots, UI trees) are gitignored.
+Use the [local artifact retention policy](local-artifact-retention.md) to prune
+old runs and review VM checkpoints.
 
 The examples below show the gate scripts; on this machine, run each one through
 `.\scripts\Invoke-VmGate.ps1 -Gate <name>`.
@@ -97,7 +114,7 @@ The examples below show the gate scripts; on this machine, run each one through
 dotnet build Wintodo.sln -p:Platform=x64          # or .\BuildAndRun.ps1 once
 .\tests\ui\run-m0-gate.ps1                        # launch + m0-smoke, 4 checks
 .\tests\ui\run-m8-gate.ps1                        # design + accessibility, 17 checks
-.\tests\ui\run-composer-layout-gate.ps1           # composer layout, repeat due dates and completion; -Aot for publish
+.\tests\ui\run-composer-layout-gate.ps1           # composer layout, hover tooltips, Ctrl+N focus and repeat due dates; -Aot for publish
 .\tests\ui\run-navigation-startup-gate.ps1       # one selected category on first launch, restart and hover
 .\tests\ui\run-m5-gate.ps1                        # smart lists, search, restart
 .\tests\ui\run-m13-gate.ps1                       # starts a loopback CalDAV server
@@ -109,25 +126,28 @@ dotnet build Wintodo.sln -p:Platform=x64          # or .\BuildAndRun.ps1 once
 | `run-schema-guard-gate.ps1` | Newer-schema startup warning, localized update guidance, command/Escape close, byte-identical database after rejection/reopening; use the synthetic seed procedure below |
 | `run-release-diagnostics-gate.ps1` | Release JIT startup and newer-schema error, ignored Debug trace-file switch, safe localized guidance and unchanged rejected database; include the Release layout and synthetic schema seed |
 | `m2-shell.ps1`, `m2-theme.ps1` | Shell layout, Light/Dark/High Contrast |
+| `run-category-colors-gate.ps1` | Repeated Light/Dark switches with a user list present; checks the rendered sidebar palette and samples the first Completed header during navigation from All |
 | `run-m3-gate.ps1` / `m3-lists-tasks.ps1` / `m3-restart.ps1` | List CRUD, add/complete/reorder/delete/undo tasks and drag-order persistence after restart; runner uses a fresh database with delete confirmation off |
 | `run-list-stability-gate.ps1` | Scroll to the middle of 200 active tasks with a Completed section below; check that cards fill the top of the viewport. Ctrl+I and Alt+Down retain selection/focus; completion keeps the viewport within one row, retains completed-row focus, and Space restores that same task. |
+| `run-rapid-scroll-gate.ps1` | Scroll through 1,000 numbered tasks in `WintodoTest`. Record the list during wheel bursts, check the title column for blank sampled frames, and verify that the scroll crossed multiple screens. Keeps the recording, frames and JSON result. |
 | `run-sort-indicator-gate.ps1` | UX-14: actual defaults across five smart lists, Tasks and user lists; mode/direction changes, effective Completed ordering, keyboard reset, search/navigation, Light/Dark and detail/narrow layout, non-default and reset persistence across two restarts. M8 also checks the chip/reset in all four contrast palettes. |
 | `run-multiselect-gate.ps1` | Ctrl/Shift selection, SelectionPattern and detail visibility, bulk importance/My Day/due date/completion, move, delete/undo, Ctrl+A and Esc |
 | `run-completion-motion-gate.ps1 -BaselineTimings <timings.json>` | 200 tasks / 20 lists: 15 in-process UIA placement samples versus a matched UX-07 baseline from `run-completion-measure.ps1`, screenshot/video, uncompletion, star and undo. `-TestReducedMotion` temporarily changes Windows Animation effects: obtain owner permission first; checks three instant placements and verifies restoration in `finally`. |
 | `run-m4-gate.ps1` | Detail pane fields, local attachment copy/removal, and restart persistence, including a note typed immediately before Alt+F4 |
 | `run-m5-gate.ps1` | Smart lists, search, sort; single/repeated/multi-task drops on My Day and Important, original-list retention and restart persistence |
 | `run-my-day-gate.ps1` | Automatic membership, dismissal and undo, manual pins, rollover, due dates, recurring completion, and switching detail during a pending save. Suggestions checks cover grouping, Add and Complete, changes since a suggestion was shown, and recovery after a failed save. |
-| `run-suggestions-layout-gate.ps1` | With 36 suggestions, measures the gap from the date to the visible composer border at 640 and 960 DIPs with Suggestions open and closed. Also checks date and empty-state clipping, toolbar spacing, the viewport's bottom edge, and an Add click beside the scrollbar. Saves screenshots and measured geometry. |
+| `run-suggestions-layout-gate.ps1` | Checks that the expanded task scrollbar stays outside the cards at 960 DIPs and with detail open at 1180 DIPs. With 36 suggestions, measures the date-to-composer gap at 640 and 960 DIPs with Suggestions open and closed. Also checks date and empty-state clipping, toolbar spacing, the viewport's bottom edge, and an Add click beside the scrollbar. Saves screenshots and measured geometry. |
 | `run-m6-gate.ps1` | `.ics` import/export through the UI |
 | `run-import-gate.ps1` | Onboarding Welcome on a fresh database, Microsoft To Do wizard end to end against `tests/fixtures/mstodo/basic` (`--import-fixture`, Debug only), dry-run counts, second import from Settings duplicates nothing, cancel, expired sign-in returns to sign-in and keeps choices (`--import-fixture-expire-once`), Start fresh, scratch databases skip Welcome, accessibility audit |
 | `run-attachment-provenance-gate.ps1` | DEP-10: synthetic staging/final metadata and cleanup regressions, real wizard import with hostile filename confinement, benign document opening through Windows, removal/restart and failed-download cleanup; uses an existing guest document association |
 | `run-m7-gate.ps1` | Reminders, toasts, badge, jump list (`-VerifyToastCompletion`, `-VerifyToastSnooze`) |
 | `run-m8-gate.ps1` | Design, responsive layout, all four Windows contrast palettes (selected/unselected custom list, search border and header focus), accessibility audit |
-| `run-m13-gate.ps1` | CalDAV Configure dialog, cancel/retry, list toggles, restart and disconnect. A second client adds and completes tasks on the loopback server; activation sync updates the same open Suggestions pane (`-Aot` for published x64). |
+| `run-m13-gate.ps1` | CalDAV Configure dialog, cancel/retry, list toggles, restart and disconnect. With a long account name at 640 DIPs, both action buttons fit in the Settings viewport. A second client adds and completes tasks on the loopback server; activation sync updates the same open Suggestions pane (`-Aot` for published x64). |
 | `run-notification-settings-gate.ps1` | Reminder enable/disable, actual scheduled payload defaults, restart, Data/About and accessibility |
-| `run-settings-gate.ps1` | Tasks settings, inline rename, immediate delete/undo, restart, reminder default, ordering and accessibility |
+| `run-settings-gate.ps1` | Tasks settings, inline rename, immediate delete/undo, restart, reminder defaults, ordering, named UI Automation headings, inline appearance save failure and recovery against a disposable database, and the rendered bottom inset while scrolling and at the end of Settings. |
+| `run-detail-row-edits-gate.ps1` | Open a task, star it and add it to My Day. Check that F2 focuses the inline editor, Escape discards a draft, and Enter and moving focus both save. Verify the committed title, star and My Day by UID before and after choosing Tomorrow in the same detail pane. |
 | `run-list-icon-gate.ps1` | Emoji list icons and navigation counts; UX-15 unset header dot, hover, keyboard focus/Enter, clear, Light/Dark, detail-open and minimum-width screenshots |
-| `run-header-alignment-gate.ps1` | Screenshot ink-center alignment for five fixed categories and new user lists in Light/Dark; fixed glyphs within 1 px; unset dot uses owner-selected 2 px optical lowering (±1 px) against the cap-to-baseline band; Latin and Cyrillic descender titles must draw ≥5 px below the baseline (no clipping); fixed-icon crop follows its 44 px XAML slot |
+| `run-header-alignment-gate.ps1` | Screenshot ink-center alignment for five fixed categories and new user lists in Light/Dark; fixed glyphs and Sort/menu centers within 1 px of the heading; unset dot uses owner-selected 2 px optical lowering (±1 px) against the cap-to-baseline band; Latin and Cyrillic descender titles must draw ≥5 px below the baseline (no clipping); fixed-icon crop follows its 44 px XAML slot |
 | `run-undo-gate.ps1` | Undo history across navigation/expiry, preserved newer title, due/reminder/repeat clears, step/list deletion, moves and bulk field/completion actions |
 | `run-share-gate.ps1 -Aot` | Real Windows Share source, target discovery, Text/WebLink, errors, exact local persistence, process exit and open-main/restart refresh; include the host-built source fixture |
 | `run-ux-regression-gate.ps1` | Runs existing M4/M13/M8/M7/M0 gates sequentially in one guest restore |
@@ -138,7 +158,79 @@ explicit opt-in above. The VM being unavailable does not authorize host automati
 
 ## Running gates in the test VM
 
-For the schema-compatibility startup gate, create a synthetic schema-8 database
+To check list icon colors on an installed DEV build, run this from the host:
+
+```powershell
+$preview = 'artifacts/dev-preview/1.0.1.275-a52353ed'
+.\scripts\Invoke-VmGate.ps1 -Gate run-category-colors-gate.ps1 -NoWarmup -Include $preview `
+    -GateArguments '-DevPackageDirectory',$preview
+```
+
+The gate uses a dark Windows desktop and restarts the app with a saved Light
+preference and 1,000 completed tasks. It checks the completed row's fill,
+checkmark and text on launch and after switches, both sidebar palettes, rapid
+keyboard changes, the All → Completed header transition and the accent dot
+when returning to a custom list. Without
+`-DevPackageDirectory` it tests the Debug
+layout instead; use a self-contained Windows App SDK layout if the guest lacks
+the corresponding runtime.
+
+For a reproducible crash on this gate, add `-KeepRunning -CaptureWintodoCrashDump`.
+WER then retains a full `Wintodo.exe` dump inside `C:\wintodo-crash-dumps` in
+the test VM. The runner does not enable dumps on the host or copy full dumps
+with the normal artifacts; the next checkpoint restore clears this guest setting.
+
+`run-startup-placement-gate.ps1` checks the first visible window and task row
+in a signed Native AOT DEV build. Supply the preview's repo-relative directory
+as both `-Include $candidate` and `-GateArguments '-InputDirectory',$candidate`
+to `Invoke-VmGate.ps1 -NoWarmup`. The gate also checks maximized close/reopen
+and Restore Down. The Debug M13 gate checks sync timer creation/removal on
+account changes; the My Day gate checks rollover after an unfocused restore.
+With the same parameters, `run-startup-targets-gate.ps1` runs the placement
+gate first, then reopens its signed fixture through the packaged New Task
+action. It verifies that the composer has keyboard focus before any interaction,
+commits a task through UI Automation and checks the saved theme selection.
+
+To verify foreground Cloud sync on Windows, run `tests\ui\Build-SyncSignInPilot.ps1`,
+then `scripts\Invoke-VmGate.ps1 -Gate run-foreground-cloud-gate.ps1 -Include artifacts\cloud-signin-ui-pilot -NoWarmup`.
+The packaged app signs in to a synthetic guest account. With My Day open and a draft
+in the composer, a peer writes a task. The gate checks that the row appears without
+losing the draft, then submits a task from My Day and checks the date and title on
+the peer. Each direction has a 12-second deadline and requires no manual refresh.
+The peer then publishes two custom calendars named Tasks. The gate includes one
+in the pinned Tasks view on this PC, checks that the other stays separate, then
+undoes the inclusion and verifies the chosen list still contains its task.
+
+To investigate a flash, pass `'-CaptureFrames'` after the candidate directory.
+This records actual guest desktop pixels from before activation through Welcome
+or the saved list, plus a relaunch with the opposite app theme. The per-launch
+`*-screen/frames.csv` identifies the PNGs and their times; HWND visibility,
+DWM cloak state and UI Automation row times are separate observations. Add
+`'-CaptureRecovery'` to exercise a real interrupted-import cleanup in the
+disposable DEV fixture, and `'-CaptureHighContrast'` for a launch under the
+Windows Desert contrast theme. The latter records and restores the actual
+guest palette. Keep these diagnostics separate from ordinary startup timings.
+The observer samples frames and can miss shorter-lived changes.
+
+Add `'-CaptureMotion'` to record two fresh launches with the same saved list,
+theme and bounds. The guest verifies Windows client animations are enabled in
+`motion-on`, disables them for `motion-off`, and restores the original setting.
+
+After copying the captures back, compare the packaged logo with the desktop
+pixels and check for a light/dark flash after the logo (Python with Pillow):
+
+```powershell
+py -3.13 tests/ui/check-startup-logo.py <capture-directory> <signed-candidate.msix>
+```
+
+Exit `0` confirms a logo during observed recovery with no detected handoff
+failure; `1` means failure; `2` means insufficient evidence. Inspect the
+sequence for blank frames and theme changes even when the logo matches.
+For a run with `-CaptureMotion`, also pass `--check-fade` to the pixel checker.
+It looks for intermediate frames where the logo fades and the controls appear
+together, then checks that the same launch cuts directly with animations off.
+
+For the schema-compatibility startup gate, create a synthetic schema-9 database
 on the host using the Python standard library, then copy only that fixture into
 the guest. The generator preserves any existing seed; keep it for subsequent
 runs. No live user database is used.
@@ -147,7 +239,7 @@ runs. No live user database is used.
 python .\tests\ui\New-SchemaGuardSeed.py  # once, if the seed does not exist
 dotnet build Wintodo.sln -p:Platform=x64 -warnaserror
 .\scripts\Invoke-VmGate.ps1 -Gate run-schema-guard-gate.ps1 `
-  -Include 'tests\ui\artifacts\schema-guard\seed-v8.db'
+  -Include 'tests\ui\artifacts\schema-guard\seed-v10.db'
 ```
 
 The gate runs five checks in one guest session and saves a warning screenshot
@@ -171,6 +263,40 @@ dotnet build Wintodo.sln -p:Platform=x64                       # Debug x64: ever
 .\scripts\Invoke-VmGate.ps1 -Gate run-m13-gate.ps1 -GateArguments '-Aot'
 .\scripts\Invoke-VmGate.ps1 -Gate run-m8-gate.ps1 -KeepRunning # leave the VM up to inspect it
 ```
+
+If registration fails because the clean guest lacks the Windows App Runtime
+required by the Debug app, add `-p:WindowsAppSDKSelfContained=true` to the
+Debug build command above. This puts the runtime in the layout sent to the
+guest and leaves the checkpoint unchanged.
+Failed warmups write the launch status, runtime versions and matching activation
+error codes to `tests/ui/artifacts/vm/<gate>-<timestamp>.log`.
+
+For changes to sync and its schema, run both M13 and the newer-database guard
+in one guest boot with separate databases:
+`./scripts/Invoke-VmGate.ps1 -Gate run-safe-sync-gate.ps1 -Include tests/ui/artifacts/schema-guard/seed-v10.db`.
+Each child keeps its normal assertions and artifacts; either failure fails the combined gate.
+
+To check the installer itself, point the rapid-scroll gate at a signed x64 DEV
+preview. This skips the framework-dependent Debug warmup. The gate checks the
+package signature, SHA-256, registered identity, and installed executable and
+resources before exercising the packaged app. The 1,000 numbered tasks go in
+the disposable guest's DEV profile. Run once per version from the clean checkpoint:
+
+```powershell
+$preview = 'artifacts/dev-preview/1.0.1.270-650849df'
+.\scripts\Invoke-VmGate.ps1 -Gate run-rapid-scroll-gate.ps1 -NoWarmup -Include $preview `
+    -GateArguments '-InputDirectory',$preview,'-WheelNotchesPerPulse','8','-CheckRename','-CheckWheelDistance'
+```
+
+Use `1` for regular wheel pulses or `8` for rapid scrolling. Both send 140
+pulses with two direction reversals; compare the same setting across builds.
+`-CheckRename` verifies F2 focus, Escape, Enter and moving focus away on a row
+reached by scrolling. `-CheckWheelDistance` checks that a short burst and a
+reversal move the expected distance without reaching an end of the list, then
+verifies that an ordinary wheel step still moves. Look in `tests/ui/artifacts/rapid-scroll/<run>/` for
+`scroll.mp4`, the timestamped frame bundle and `results.json`. A gap over
+100 ms in the measured interval fails the recording coverage check even if
+the available frames show no blank list. This is a visibility check, not an FPS benchmark.
 
 `-GateArguments` passes arguments through to the gate. `-Include` adds extra
 repo-relative files or folders to the copy, such as a baseline under `tests/ui/artifacts`:
@@ -204,11 +330,13 @@ $baseline = 'tests\ui\artifacts\completion-measure\vm\timings.json'
 5. Copies the guest's `tests/ui/artifacts` into `tests/ui/artifacts/`, the gate's
    console output into `tests/ui/artifacts/vm/<gate>-<timestamp>.log`, and
    `docs/PERF.md` if the gate changed it (unless the host copy changed meanwhile).
-6. Turns the VM off (unless `-KeepRunning`) and exits with the gate's exit code.
+6. Unless `-KeepRunning` was requested, turns the VM off. After a verified
+   success and successful evidence transfer, it also restores `clean` to free
+   the run's disk changes. A failed or interrupted run keeps its working disk
+   for inspection until the next run restores `clean`.
 
-Only one run at a time; a second concurrent run fails immediately. Gates may
-change Windows settings in the guest (contrast, animations); the next restore
-discards them.
+Only one run at a time; a second concurrent run fails immediately. Restoring
+`clean` also resets guest Windows settings such as contrast and animations.
 
 The real Share fixture is a BCL-free native C++ desktop source using the Windows
 DataTransferManager HWND interop. Build it on the host with
@@ -315,8 +443,8 @@ launches before starting another process; failure evidence must not use an old H
    button the capture shows as invokable, the bound command threw: WinRT
    swallows the exception at the `ICommand` boundary and the button stays
    drawn as pressed. Capture a trace and fix the product; don't retry.
-6. Record the gate result in `docs/PROGRESS.md`. A partial pass is reported as
-   partial, naming what failed.
+6. Record the gate result in the relevant plan or PR. Report a partial pass as
+   partial and name the checks that failed or did not run.
 
 ## CI
 

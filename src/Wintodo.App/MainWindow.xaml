@@ -8,11 +8,24 @@
     xmlns:local="using:Wintodo"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
-    <Window.SystemBackdrop>
-        <MicaBackdrop Kind="Base" />
-    </Window.SystemBackdrop>
-
     <Grid x:Name="WindowRoot">
+        <Grid.Resources>
+            <DataTemplate x:Key="StartupLogoTemplate">
+                <Grid
+                    Grid.RowSpan="2"
+                    Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                    IsHitTestVisible="False">
+                    <Image
+                        x:Uid="StartupLogo"
+                        Width="152"
+                        Height="152"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="Todo.Startup.Logo"
+                        Stretch="Uniform" />
+                </Grid>
+            </DataTemplate>
+        </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="48" />
             <RowDefinition Height="*" />

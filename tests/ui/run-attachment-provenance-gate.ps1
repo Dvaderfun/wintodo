@@ -147,8 +147,11 @@ try {
         Save-Screenshot '01-imported-attachment.png'
     }
     Test-UI 'App attachment command opens benign document through Windows warning and existing handler' {
-        $before = @(Get-Windows | ForEach-Object { [int]$_.processId })
-        Invoke-Ui @('invoke', (Get-AttachmentSelector Open))
+        $previousWindows = @(Get-Windows)
+        $before = @($previousWindows | ForEach-Object { [int]$_.processId })
+        # LaunchFileAsync requires a foreground app. A UIA Invoke can run the
+        # command in the background, so exercise the user's click in the guest.
+        Invoke-Ui @('click', (Get-AttachmentSelector Open))
         $timer = [Diagnostics.Stopwatch]::StartNew()
         $documentWindow = $null
         $warningHandled = $false
@@ -156,10 +159,13 @@ try {
             $windows = Get-Windows
             $documentWindow = $windows | Where-Object {
                 $_.title -match 'wintodo-dep10-benign\.txt' -and [int]$_.processId -ne $appPid -and
+                $_.hwnd -notin $previousWindows.hwnd -and
                 $_.title -notmatch 'Security Warning|Open File|Open file'
             } | Select-Object -First 1
             if (-not $documentWindow -and -not $warningHandled) {
-                foreach ($window in ($windows | Where-Object { $_.title -match 'Security Warning|Open File|Open file|Wintodo' })) {
+                foreach ($window in ($windows | Where-Object {
+                    $_.hwnd -notin $previousWindows.hwnd -and $_.title -match 'Security Warning|Open File|Wintodo'
+                })) {
                     $inspection = Invoke-Ui @('search', 'wintodo-dep10-benign.txt', '--json') -Window "$($window.hwnd)" | ConvertFrom-Json
                     $buttons = (Invoke-Ui @('search', 'Open', '--type', 'Button', '--json') -Window "$($window.hwnd)" | ConvertFrom-Json).matches
                     $openButtons = @($buttons | Where-Object { $_.name -eq 'Open' })
@@ -173,7 +179,11 @@ try {
             }
             if (-not $documentWindow) { Start-Sleep -Milliseconds 250 }
         }
-        if (-not $documentWindow) { throw 'No existing document handler opened the benign file; association/setup remains pending.' }
+        if (-not $documentWindow) {
+            $notepad = [bool](Get-AppxPackage -Name Microsoft.WindowsNotepad)
+            $choice = Get-ItemPropertyValue -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.txt\UserChoice' -Name ProgId -ErrorAction SilentlyContinue
+            throw "No document window opened. Warning handled=$warningHandled, Notepad installed=$notepad, .txt user choice=$([bool]$choice)."
+        }
         if ($before -notcontains [int]$documentWindow.processId) { $externalPids.Add([int]$documentWindow.processId) }
         Save-Screenshot '03-benign-document-open.png' -Window "$($documentWindow.hwnd)"
         if ([IO.File]::ReadAllText($finalFile + ':Zone.Identifier') -ne "[ZoneTransfer]`r`nZoneId=3`r`n") {
@@ -192,10 +202,16 @@ try {
         Invoke-Ui @('wait-for', 'Send the quarterly report', '-t', '8000')
         $row = (Invoke-Ui @('search', 'Send the quarterly report', '--json') | ConvertFrom-Json).matches |
             Where-Object { $_.type -eq 'ListItem' -and $_.automationId -match '^Todo\.Row\.' } | Select-Object -First 1
+        if (-not $row) { throw 'Imported task row missing after restart.' }
         Invoke-Ui @('invoke', $row.automationId)
         Invoke-Ui @('wait-for', 'Todo.Detail.Title', '-t', '5000')
-        $matches = (Invoke-Ui @('search', 'Todo.Detail.AttachmentOpen.', '--json') | ConvertFrom-Json).matches
-        if (@($matches | Where-Object { $_.automationId -match '^Todo\.Detail\.AttachmentOpen\.\d+$' }).Count) {
+        # WinApp 0.8 exits nonzero on zero matches. Require a live detail pane and
+        # inspect all its controls so an empty result or CLI error cannot pass.
+        $detail = (Invoke-Ui @('search', 'Todo.Detail.', '--max', '200', '--json') | ConvertFrom-Json).matches
+        if ('Todo.Detail.Title' -notin $detail.automationId -or $detail.Count -ge 200) {
+            throw 'Could not inspect the complete task detail pane after restart.'
+        }
+        if ($detail.automationId -match '^Todo\.Detail\.Attachment(Open|Remove)\.\d+$') {
             throw 'Removed attachment returned after restart.'
         }
     }

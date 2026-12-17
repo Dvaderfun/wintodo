@@ -1,5 +1,9 @@
 {
   "mcpServers": {
+    "klibs": {
+      "type": "http",
+      "url": "https://api.klibs.io/mcp"
+    },
     "microsoft-learn": {
       "type": "http",
       "url": "https://learn.microsoft.com/api/mcp"

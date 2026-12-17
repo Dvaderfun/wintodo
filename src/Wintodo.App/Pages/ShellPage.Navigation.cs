@@ -16,6 +16,8 @@ namespace Wintodo.Pages;
 
 public sealed partial class ShellPage
 {
+    private HashSet<string> _mixedOriginListNames = new(StringComparer.CurrentCultureIgnoreCase);
+
     private async Task SelectNavigationAsync(
         object selectedItem,
         CancellationToken cancellationToken)
@@ -76,11 +78,6 @@ public sealed partial class ShellPage
             return;
         }
 
-        await ViewModel.SelectAsync(
-            navigationKey,
-            navigationItem.Content?.ToString() ?? string.Empty,
-            ReferenceEquals(navigationItem, MyDayNavigationItem),
-            cancellationToken);
         _selectedList = navigationKey.StartsWith(
                 UserListNavigationPrefix,
                 StringComparison.Ordinal)
@@ -88,7 +85,15 @@ public sealed partial class ShellPage
                 list => list.NavigationKey == navigationKey)
             : null;
         ApplyListAccent(_selectedList);
+        Task selection = ViewModel.SelectAsync(
+            navigationKey,
+            navigationItem.Content?.ToString() ?? string.Empty,
+            ReferenceEquals(navigationItem, MyDayNavigationItem),
+            cancellationToken);
+        // SelectAsync sets the header and background before it reads the tasks.
+        // An older query must never repaint a newer selection when it finishes.
         ApplyListBackground();
+        await selection;
     }
 
     // NavigationView caps its menu ScrollViewer with a MaxHeight computed from the
@@ -129,6 +134,10 @@ public sealed partial class ShellPage
 
     private void PopulateUserListNavigationItems()
     {
+        _mixedOriginListNames = ViewModel.UserLists
+            .GroupBy(list => list.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+            .Where(group => group.Any(list => list.IsServerList) && group.Any(list => !list.IsServerList))
+            .Select(group => group.Key).ToHashSet(StringComparer.CurrentCultureIgnoreCase);
         _navigationItems.Clear();
         ConfigureDefaultListNavigationItem();
 
@@ -188,6 +197,8 @@ public sealed partial class ShellPage
             DefaultListNavigationItem,
             GetListAccessibleName(list));
         _navigationItems[list.NavigationKey] = DefaultListNavigationItem;
+        if (list.IncludedPublishedListUid is { } uid)
+            _navigationItems[UserListNavigationPrefix + uid] = DefaultListNavigationItem;
     }
 
     private NavigationViewItem CreateListNavigationItem(ShellListItemViewModel list)
@@ -208,7 +219,7 @@ public sealed partial class ShellPage
         navigationItem.RegisterPropertyChangedCallback(
             NavigationViewItem.IsSelectedProperty,
             OnUserListSelectionChanged);
-        RefreshUserListAccentBrush(navigationItem, list, _isHighContrast);
+        RefreshUserListAccentBrush(navigationItem, list, IsHighContrast);
         _navigationItems[list.NavigationKey] = navigationItem;
         return navigationItem;
     }
@@ -234,7 +245,6 @@ public sealed partial class ShellPage
             {
                 Width = 16,
                 Height = 16,
-                Fill = ResolveBrush(list.AccentResourceKey),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
             };
@@ -243,7 +253,7 @@ public sealed partial class ShellPage
         AutomationProperties.SetAutomationId(icon, $"Todo.Nav.Icon.{list.Uid}");
         var label = new TextBlock
         {
-            Text = list.DisplayName,
+            Text = GetListNavigationLabel(list),
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -267,7 +277,7 @@ public sealed partial class ShellPage
     {
         var label = new TextBlock
         {
-            Text = list.DisplayName,
+            Text = GetListNavigationLabel(list),
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
         };
@@ -311,14 +321,21 @@ public sealed partial class ShellPage
 
     private string GetListAccessibleName(ShellListItemViewModel list)
     {
+        string label = GetListNavigationLabel(list);
         return list.IncompleteTaskCount == 0
-            ? list.DisplayName
+            ? label
             : string.Format(
                 DisplayCulture.Current,
                 _resources.GetString("List_AccessibleNameWithCount"),
-                list.DisplayName,
+                label,
                 list.IncompleteTaskCount);
     }
+
+    private string GetListNavigationLabel(ShellListItemViewModel list) =>
+        _mixedOriginListNames.Contains(list.DisplayName)
+            ? string.Format(DisplayCulture.Current, _resources.GetString(
+                list.IsServerList ? "List_NavServerNamesake" : "List_NavDeviceNamesake"), list.DisplayName)
+            : list.DisplayName;
 
     private MenuFlyout CreateListContextFlyout(ShellListItemViewModel list)
     {
@@ -480,6 +497,7 @@ public sealed partial class ShellPage
             if (selectedKey is not null)
             {
                 ShellNavigation.SelectedItem = ResolveNavigationItem(selectedKey);
+                selectedKey = (ShellNavigation.SelectedItem as NavigationViewItem)?.Tag as string;
                 _selectedList = ViewModel.UserLists.FirstOrDefault(
                     list => list.NavigationKey == selectedKey);
                 ApplyListAccent(_selectedList);

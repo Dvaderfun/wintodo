@@ -31,6 +31,17 @@ public sealed class NotificationSettingsGateTests
             Trigger = clock.UtcNow.AddHours(1),
             Description = task.Summary,
         }, ct);
+
+        // Exercise an MB-sized database in Settings without adding visible tasks.
+        await using var connection = TestSqliteConnections.Create(databasePath);
+        await connection.OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            CREATE TABLE gate_file_size (payload BLOB);
+            INSERT INTO gate_file_size VALUES (zeroblob(3360000));
+            PRAGMA wal_checkpoint(TRUNCATE);
+            """;
+        await command.ExecuteNonQueryAsync(ct);
     }
 
     [Fact]

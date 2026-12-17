@@ -29,6 +29,9 @@
     <Content Include="..\fixtures\ical\**\*.ics"
              Link="fixtures\ical\%(RecursiveDir)%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\contracts\cases\rename-with-step.json"
+             Link="contracts\cases\rename-with-step.json"
+             CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

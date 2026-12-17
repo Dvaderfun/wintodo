@@ -6,8 +6,8 @@ Status: **IN PROGRESS — DEP-01, DEP-03, DEP-04, DEP-05, DEP-06, DEP-07, DEP-08
 
 **Release check, 2026-11-19: ready for review; NOT READY for publication.** Both [locally built unsigned Glide MSIX files](#2026-11-19--glide-packages-and-store-gallery) match the reserved Store identity. The [hosted restore fix](#2026-11-19--pr-ci-and-local-store-candidates) was verified on an earlier PR revision. The [English screenshots, captions and hero art](../releases/store/en-US/README.md) are ready for listing review. Effective ref protection, rights, native dependency evidence, Store certification and installed customer tests remain open.
 
-20 November: all five Store sections are complete. The [first-party licence](../../LICENSE.md)
-is active; the individual author approved keeping the eight backgrounds in the
+On 20 November, all five Store sections were complete. The [licence at that revision](https://github.com/Dvaderfun/wintodo/blob/98476b1be027637a50e404143f2c2611c84bf9f6/LICENSE.md)
+was active. The individual author approved keeping the eight backgrounds in the
 private draft, without claiming third-party rights. See [ADR-023](../adr/ADR-023-first-party-rights-and-draft-artwork.md).
 
 This plan turns the deployment-readiness audit into work packages for a safe
@@ -105,8 +105,8 @@ of their respective sessions and release stages.
 - Keep x64/ARM64 packaging, the manifest, AOT analyzers and warnings-as-errors.
   New dependencies must meet PLAN's banned-dependency and AOT requirements.
 - Track one owner/implementer per active work package, preserve others' edits,
-  and commit reviewable units. Update affected docs and PROGRESS with actual
-  results. UI work requires `winui-code-review` with no issue above informational.
+  and commit reviewable units. Record actual results against the work package here
+  or in its PR. UI work requires `winui-code-review` with no issue above informational.
 - All future planning documents belong under `docs/plans/`.
 
 ## 4. Work tracking and order
@@ -125,7 +125,7 @@ complete only when its acceptance criteria pass and its evidence is recorded.
 | DEP-07 | Bound network bodies and attachment downloads | Security | DEP-05, DEP-06 | Codex / dep07_network_limits | COMPLETE; automated acceptance PASS |
 | DEP-08 | Sanitize all diagnostic paths | Privacy blocker | DEP-01 | Codex / dep08_diagnostics | COMPLETE; automated app/CI privacy acceptance PASS |
 | DEP-09 | End sensitive import sessions correctly | Security | DEP-01 | Codex / dep09_import_lifecycle | COMPLETE; automated acceptance PASS |
-| DEP-10 | Preserve untrusted attachment provenance | Security | DEP-07; API/policy review | Codex / dep10_provenance | IMPLEMENTED; host/AOT PASS; guest preflight FAIL, UI acceptance PENDING |
+| DEP-10 | Preserve untrusted attachment provenance | Security | DEP-07; API/policy review | Codex / dep10_provenance | Host/AOT PASS. [Guest 4/5](dep10-attachment-provenance.md#wintodotest-on-2026-12-16), opening the imported document FAIL |
 | DEP-11 | Reject unsupported database schemas | Data safety | DEP-01 | Codex / dep11_schema_guard | COMPLETE; automated acceptance PASS |
 | DEP-12 | Resolve production test/storage overrides | Policy | Policy A selected | Codex / dep12_overrides + production_override_policy | A SELECTED/DOCUMENTED; 26 host launch-policy tests PASS; actual guest/Release/AOT/default/broker/final-package acceptance PENDING |
 | DEP-13 | Verify repository/history and source privacy | Privacy blocker | Attribution decision | Codex / dep13_archive_review | Archive/fixture/asset checks PASS; the nine previous template icons were replaced with original Glide artwork. Background rights, public attribution and final-source acceptance PENDING. |
@@ -894,7 +894,7 @@ target. Read-only inventory PASS does not close any final runtime gate.
 - [ ] Establish dependency/Actions advisory monitoring, scheduled trusted AOT
       checks, signing expiry/renewal alerts and subsequent release verification.
 - [ ] Publish limitations and security/support reporting instructions; record
-      final release evidence in PROGRESS and mark only completed rows done.
+      final release evidence in this plan and mark only completed rows done.
 
 Acceptance: the approved Store release is obtainable with the verified identity,
 version/signatures and matched source/provenance, public source rights/metadata
@@ -1793,10 +1793,8 @@ NuGet archives and the paired report check passed. Private outputs:
 The [English listing](../releases/store/en-US/README.md) has five plain
 desktop screenshots, five promos and a text-free checklist illustration.
 
-20 November follow-up: the owner chose a free public launch without a tester
-group. The [Store draft](deployment-store-first-preparation.md#partner-center-draft--20-november-2026)
-contains the approved privacy text and the publisher's saved IARC ratings. All
-five required portal sections are complete. Effective main/tag protection, native vendor evidence, the eight
+20 November follow-up: the [public Store launch decision](../adr/ADR-022-public-free-store-launch.md)
+and privacy policy had been approved. Effective main/tag protection, native vendor evidence, the eight
 background rights, licence terms and final artifact review remain open.
 The [owner's Store-signed install/update/uninstall checks](../guides/release-checklist.md)
 on x64 and native ARM64 and the hosted main packaging run remain open.
@@ -1804,7 +1802,8 @@ on x64 and native ARM64 and the hosted main packaging run remain open.
 Record each result with work ID, PASS/FAIL/PENDING/SKIPPED/DEFERRED status,
 source commit, candidate hash where relevant, environment, evidence location and
 limitations. Keep sensitive/raw evidence private and public records sanitized.
-Update this register and PROGRESS after execution, not from intention alone.
+Update this register after execution. Update [Current state](../PROGRESS.md#current-state)
+when a result changes shipped status, a blocker, or the next gate.
 
 ## 7. Completion condition
 

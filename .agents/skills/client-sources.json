@@ -1,0 +1,51 @@
+{
+  "projectSkills": ["wintodo-gtk4", "wintodo-caldav-interop"],
+  "upstreams": {
+    "android-cli": {
+      "repository": "https://github.com/android/skills",
+      "commit": "7f7b21730a605d112ca9f79b6e40105ce7b670ee",
+      "paths": {
+        "devtools/android-cli/": ".",
+        "LICENSE.txt": "LICENSE.txt"
+      },
+      "license": "Apache-2.0",
+      "vendoredDirectory": ".",
+      "sha256": "f9f3e75f3db74d0143ae94865627f4d4ba4d7cc8956ece5cc60b6838c52b4aee"
+    },
+    "edge-to-edge": {
+      "repository": "https://github.com/android/skills",
+      "commit": "7f7b21730a605d112ca9f79b6e40105ce7b670ee",
+      "paths": {
+        "system/edge-to-edge/": ".",
+        "LICENSE.txt": "LICENSE.txt"
+      },
+      "license": "Apache-2.0",
+      "vendoredDirectory": ".",
+      "sha256": "e19f1c5e79c0c657eb2afff5e781b530736ead864c22bba856d07aa46264077d"
+    },
+    "jetpack-compose-performance": {
+      "repository": "https://github.com/android/skills",
+      "commit": "7f7b21730a605d112ca9f79b6e40105ce7b670ee",
+      "paths": {
+        "jetpack-compose/jetpack-compose-performance/": ".",
+        "LICENSE.txt": "LICENSE.txt"
+      },
+      "license": "Apache-2.0",
+      "vendoredDirectory": ".",
+      "sha256": "aedf20516642050d9da3a4b747cf94c96008f2750efc3b023633f588c2163951"
+    },
+    "kotlin-tooling-native-build-performance": {
+      "repository": "https://github.com/Kotlin/kotlin-agent-skills",
+      "commit": "087f5689c1934135ed58718cdf524525e452b7e9",
+      "paths": {
+        "skills/kotlin-tooling-native-build-performance/SKILL.md": "SKILL.md",
+        "skills/kotlin-tooling-native-build-performance/references/": "references",
+        "skills/kotlin-tooling-native-build-performance/scripts/audit-native-build.sh": "scripts/audit-native-build.sh",
+        "LICENSE": "LICENSE"
+      },
+      "license": "Apache-2.0",
+      "vendoredDirectory": ".",
+      "sha256": "d82297461433b79f214cd92555b3c6f755245a83ffe660c173a0729bd39dfef3"
+    }
+  }
+}

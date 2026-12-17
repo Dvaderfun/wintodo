@@ -2,19 +2,19 @@
 
 Prepared 2026-10-18 after the completion viewport repair (`23881eb`). This is
 the remaining-work checklist, not a record of passed manual gates. Record
-observed results in `docs/PROGRESS.md`; only the owner can close UX-20 rows.
+observed results in the [result record](#result-record); only the owner can close UX-20 rows.
 M9 performance remains owner-deferred.
 
 ## Owner decisions
 
 | Decision | Current value | Needed before |
 |---|---|---|
-| App display name | Wintodo and the Glide icon selected; rights to eight retained backgrounds pending | Final listing and artwork acceptance |
+| App display name | Wintodo and the Glide icon selected; all eight list backgrounds replaced with verified CC0 1.0 photographs (`src/Wintodo.App/Assets/ListBackgrounds/PROVENANCE.md`, ADR-027) | Next Store submission updates backgrounds |
 | Package identity / publisher | Partner Center reservation for Wintodo / Univera LLC is in the manifest | Verify actual Store-delivered package family |
 | Distribution | Store-first selected (ADR-019); public source after review selected; actual protection/visibility/submission pending | Store certification and release CI |
 | Release version | Manifest `1.0.0.0` on the reserved family; first tag is `v1.0.0` when authorized | Keep the test family separate and verify a staged higher-version update |
 | Production overrides | DEP-12 A selected: retain/document established local database/clock controls | Default-storage/time, precedence and final installed-package gates |
-| Source licence / contact | [First-party source licence](../../LICENSE.md); individual rights holder, official publisher Univera LLC; support@univera.app | Preserve third-party rights and separate Store customer terms |
+| Source licence / contact | [MPL-2.0](../../LICENSE) for code + [TRADEMARKS.md](../../TRADEMARKS.md) for reserved brand/visuals ([ADR-027](../adr/ADR-027-mpl-2-0-open-source-license.md)); official publisher Univera LLC; support@univera.app | External contributor consent recorded in #14; preserve third-party rights and Store terms |
 
 For Store distribution, use the exact reserved Partner Center identity and
 publisher. For direct distribution, the signing certificate subject must match
@@ -25,13 +25,9 @@ production updates must preserve tasks, attachments, settings and credential
 access under the approved family, with actual installed-update evidence. A new
 identity has a different data folder; do not uninstall the owner's test app.
 
-The [Store-first preparation](../plans/deployment-store-first-preparation.md)
-lists the exact identity handoff and Store-signed deployment requirements. A
-purchased CA certificate is outside this first route. The
-[owner decision packet](../plans/deployment-owner-decisions.md) records
-the selected route/override policy, reserved identity and remaining licensing,
-asset and protection work. Those selections do not authorize
-certificate trust, machine changes or publication. A custom SQLite path does
+The [package handoff](../plans/deployment-store-first-preparation.md) covers
+Store-signed package verification. Consult the [release decisions](../plans/deployment-owner-decisions.md)
+for the distribution terms that apply to this version. A custom SQLite path does
 not move attachments, credentials or broker-share state; final installed tests
 must also verify ordinary package LocalState and real-time defaults.
 
@@ -157,14 +153,13 @@ not evidence for the new Store family.
 - [x] Verify the nine [approved Glide icons](../adr/ADR-021-store-package-icon-proposal.md) in both unsigned MSIX files.
 - [ ] Confirm redistribution rights for the eight background JPEGs and review final logo/tile/splash presentation.
 - [x] Prepare [English screenshots, captions, hero art, listing copy and certification notes](../releases/store/en-US/README.md).
-- [x] Save the approved privacy text in Partner Center. Confirm Free, public audience and Store discoverability for the first launch.
-- [x] Verify the publisher's saved IARC ratings and the manual publication hold. All five required sections are Complete; the draft has not been submitted.
+- [x] Verify that the first release lists the published privacy policy and age ratings.
 - [x] Compare the gallery with the reviewed UI: no app source, artwork or resource changed between the approved gallery build and merged `98476b1`.
 - [x] Build and inspect local unsigned self-contained Native AOT x64 and ARM64
       packages: manifests, executable architecture, assets, extensions and
       the single `runFullTrust` capability. [Source and SHA-256 for each target](../plans/deployment-readiness.md#2026-11-19--glide-packages-and-store-gallery).
 - [x] Merge reviewed source and dispatch the [hosted main packaging workflow](https://github.com/Dvaderfun/wintodo/actions/runs/44630077895).
-      See the [handoff record](../plans/deployment-store-first-preparation.md#reviewed-main-packages--20-november-2026) for the per-architecture reports, hash comparison and portal status.
+      See the [package handoff](../plans/deployment-store-first-preparation.md#reviewed-main-packages--20-november-2026) for the supported architectures and installed-package checks.
 - [ ] Verify effective GitHub protection and the tag/source/hash handoff. Submit
       the reviewed uploads through the controlled Partner Center session and
       verify the resulting Microsoft signatures. Keep GitHub CI read-only.
@@ -221,5 +216,5 @@ Use one row per observation when the owner reports results:
 | M10 clean install / launch | PENDING | | | |
 | M10 uninstall cleanup | PENDING | | | |
 
-Append the confirmed results to PROGRESS History and update Current state.
-Keep failed, skipped and deferred rows visible.
+Keep failed, skipped and deferred rows visible here. Update [Current state](../PROGRESS.md#current-state)
+when a confirmed result changes shipped status, a blocker, or the next gate.

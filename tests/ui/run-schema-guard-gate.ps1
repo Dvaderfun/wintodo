@@ -1,5 +1,5 @@
 param(
-    [string]$SeedDatabase = (Join-Path $PSScriptRoot 'artifacts\schema-guard\seed-v8.db')
+    [string]$SeedDatabase = (Join-Path $PSScriptRoot 'artifacts\schema-guard\seed-v10.db')
 )
 if ($env:WINTODO_ALLOW_LOCAL_UI -ne '1') {
     throw 'Run this gate through scripts/Invoke-VmGate.ps1 in WintodoTest; host UI automation requires explicit session permission.'
@@ -10,7 +10,7 @@ $appDirectory = Join-Path $repositoryRoot 'src\Wintodo.App\bin\x64\Debug\net10.0
 $artifactDirectory = Join-Path $PSScriptRoot ('artifacts\schema-guard\run-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $artifactDirectory | Out-Null
 if (-not (Test-Path -LiteralPath $SeedDatabase -PathType Leaf)) {
-    throw 'Copy the synthetic newer-schema seed into the guest with Invoke-VmGate.ps1 -Include tests/ui/artifacts/schema-guard/seed-v8.db.'
+    throw 'Copy the synthetic newer-schema seed into the guest with Invoke-VmGate.ps1 -Include tests/ui/artifacts/schema-guard/seed-v10.db.'
 }
 $databasePath = Join-Path $artifactDirectory 'newer-schema.db'
 Copy-Item -LiteralPath $SeedDatabase -Destination $databasePath
@@ -51,6 +51,33 @@ function Assert-AppExited {
     if (Get-Process -Id $script:appPid -ErrorAction SilentlyContinue) { throw 'Closing the warning did not exit.' }
 }
 
+function Set-SchemaWindowForeground {
+    # Older guest winapp versions require an already-active window even for `ui focus`.
+    # Restore the exact reopened process's main window, as in the M5/M13 guest gates.
+    Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class SchemaGateWindow {
+    [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hwnd, int command);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
+}
+'@
+    $hwnd = (Get-Process -Id $script:appPid -ErrorAction Stop).MainWindowHandle
+    if ($hwnd -eq [IntPtr]::Zero) { throw 'Reopened app has no main window.' }
+    if ([SchemaGateWindow]::GetForegroundWindow() -ne $hwnd) {
+        [void][SchemaGateWindow]::ShowWindowAsync($hwnd, 6) # SW_MINIMIZE
+        $until = [DateTime]::UtcNow.AddSeconds(3)
+        while (![SchemaGateWindow]::IsIconic($hwnd) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 50 }
+        [void][SchemaGateWindow]::ShowWindowAsync($hwnd, 9) # SW_RESTORE activates
+        [void][SchemaGateWindow]::SetForegroundWindow($hwnd)
+        $until = [DateTime]::UtcNow.AddSeconds(5)
+        while ([SchemaGateWindow]::GetForegroundWindow() -ne $hwnd -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 50 }
+    }
+    if ([SchemaGateWindow]::GetForegroundWindow() -ne $hwnd) { throw 'Reopened schema warning did not become foreground.' }
+}
+
 function Assert-DatabaseUnchanged {
     if ((Get-FileHash -LiteralPath $databasePath -Algorithm SHA256).Hash -ne $originalHash) {
         throw 'Rejected database bytes changed.'
@@ -84,6 +111,7 @@ try {
     Test-UI 'Reopening still rejects; Escape closes safely' {
         if (Get-Process -Id $appPid -ErrorAction SilentlyContinue) { throw 'Previous launch still running.' }
         Start-SchemaApp
+        Set-SchemaWindowForeground
         Invoke-UiChecked @('send-keys', 'esc', '--via', 'send-input')
         Assert-AppExited
         Assert-DatabaseUnchanged

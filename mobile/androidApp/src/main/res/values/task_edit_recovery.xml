@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="edited_task_removed">Task was removed</string>
+    <string name="keep_draft_hint">Keep the title and note as a new task in Tasks, or discard your edit. The original task will stay deleted.</string>
+    <string name="save_as_new_task">Save as new task</string>
+    <string name="discard_edit">Discard edit</string>
+    <string name="edited_text_changed">This field changed while you were editing</string>
+    <string name="current_text">Current version</string>
+    <string name="your_edit">Your edit</string>
+    <string name="keep_my_edit">Keep my edit</string>
+    <string name="use_current_text">Use current version</string>
+</resources>

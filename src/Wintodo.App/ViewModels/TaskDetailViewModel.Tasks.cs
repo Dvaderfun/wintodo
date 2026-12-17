@@ -11,9 +11,11 @@ public sealed partial class TaskDetailViewModel
 
     internal async Task PersistStepOrderAsync(CancellationToken cancellationToken = default)
     {
-        for (int index = 0; index < Steps.Count; index++)
+        // A different task's steps may replace the bound collection while the store writes.
+        var reordered = Steps.Cast<StepItemViewModel>().ToArray();
+        for (int index = 0; index < reordered.Length; index++)
         {
-            var step = (StepItemViewModel)Steps[index];
+            var step = reordered[index];
             double sortOrder = (index + 1) * 1024d;
             step.Model.SortOrder = sortOrder;
             await _taskStore.ReorderStepAsync(step.Uid, sortOrder, cancellationToken);
@@ -37,8 +39,8 @@ public sealed partial class TaskDetailViewModel
     {
         if (_model is not { } owner || !await FlushPendingEditsAsync()) return;
 
-        int editRevision = _textSaves.Revision;
-        if (owner.Status == Core.Models.TaskStatus.Completed)
+        bool wasCompleted = owner.Status == Core.Models.TaskStatus.Completed;
+        if (wasCompleted)
         {
             await _taskStore.UncompleteTaskAsync(owner.Uid);
         }
@@ -49,21 +51,10 @@ public sealed partial class TaskDetailViewModel
 
         TodoTask updated = await _taskStore.GetTaskAsync(owner.Uid)
             ?? throw new InvalidOperationException("The edited task no longer exists.");
-        if (!ReferenceEquals(_model, owner))
-        {
-            TaskChanged?.Invoke(CloneTask(updated));
-            return;
-        }
-        if (editRevision != _textSaves.Revision)
-        {
-            updated.Summary = owner.Summary;
-            updated.Description = owner.Description;
-        }
-        _model = updated;
-        ApplyModelToEditor(updated);
-        OnPropertyChanged(nameof(IsCompleted));
-        RebuildAttachments();
-        TaskChanged?.Invoke(CloneTask(updated));
+        // Keep the owner of any title, note or repeat draft typed during the write.
+        ApplyRowCompletion(updated, !wasCompleted && updated.Status != Core.Models.TaskStatus.Completed);
+        if (_model?.Uid == updated.Uid) OnPropertyChanged(nameof(IsCompleted));
+        TaskChanged?.Invoke(updated);
     }
 
     [RelayCommand]
@@ -78,7 +69,7 @@ public sealed partial class TaskDetailViewModel
             ? (int)TaskPriority.Undefined
             : (int)TaskPriority.High;
         IsImportant = !IsImportant;
-        await PersistModelAsync();
+        await PersistFieldsAsync(_model, TaskDetailFields.Importance);
     }
 
     [RelayCommand]
@@ -117,6 +108,23 @@ public sealed partial class TaskDetailViewModel
         if (current is null || !uids.Contains(current.Uid)) return;
         TodoTask? updated = await _taskStore.GetTaskAsync(current.Uid);
         if (updated is not null && ReferenceEquals(_model, current)) ApplyTaskDates(current, updated);
+    }
+
+    internal void ApplyRowFields(TodoTask updated, TaskDetailFields fields)
+    {
+        if (_model is not { } current || current.Uid != updated.Uid) return;
+        if (fields.HasFlag(TaskDetailFields.Summary) && !_textSaves.IsSaving(TaskDetailFields.Summary))
+        {
+            _isLoading = true;
+            Summary = current.Summary = updated.Summary;
+            _isLoading = false;
+        }
+        if (fields.HasFlag(TaskDetailFields.Importance))
+        {
+            current.Priority = updated.Priority;
+            current.SortOrder = updated.SortOrder;
+            IsImportant = current.Priority is >= 1 and <= 4;
+        }
     }
 
     internal void ApplyRowCompletion(TodoTask updated, bool occurrenceAdvanced)
@@ -158,15 +166,31 @@ public sealed partial class TaskDetailViewModel
     [RelayCommand(CanExecute = nameof(CanAddStep))]
     private async Task AddStepAsync()
     {
-        if (_model is null || string.IsNullOrWhiteSpace(NewStepTitle))
+        if (_model is not { } owner)
         {
             return;
         }
 
-        TodoTask step = await _taskStore.AddStepAsync(_model.Uid, NewStepTitle.Trim());
-        Steps.Add(CreateStepViewModel(step));
-        NewStepTitle = string.Empty;
-        TaskChanged?.Invoke(CloneTask(_model));
+        TodoTask? step;
+        try
+        {
+            step = await _stepDrafts.SubmitAsync(owner.Uid, (uid, title) => _taskStore.AddStepAsync(uid, title));
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Trace.WriteLine($"WINTODO_ADD_STEP_EXCEPTION={DiagnosticException.Describe(exception)}");
+            if (_model?.Uid == owner.Uid) ShowError(_resources.GetString("Detail_SaveFailed"));
+            return;
+        }
+        if (step is null) return;
+        ++_stepRevision;
+        if (_model is not { } current || current.Uid != owner.Uid) return;
+
+        RestoreStepDraft(owner.Uid);
+        // A same-task reload may already have picked up the committed step.
+        if (!Steps.OfType<StepItemViewModel>().Any(item => item.Uid == step.Uid))
+            Steps.Add(CreateStepViewModel(step));
+        TaskChanged?.Invoke(CloneTask(current));
     }
 
     [RelayCommand]
@@ -218,7 +242,7 @@ public sealed partial class TaskDetailViewModel
         }
 
         item.Model.Summary = summary.Trim();
-        await _taskStore.UpdateTaskAsync(item.Model);
+        await _taskStore.RenameTaskAsync(item.Uid, item.Model.Summary);
     }
 
     private async Task ToggleStepCompletionAsync(StepItemViewModel item)

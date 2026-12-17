@@ -105,6 +105,21 @@
         Padding="16"
         AutomationProperties.AutomationId="Todo.Detail.Root">
         <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="NoteEditingStates">
+                <VisualState x:Name="WritingNote">
+                    <VisualState.StateTriggers>
+                        <StateTrigger IsActive="{x:Bind local:TaskDetailView.IsWritingNote(NoteEditor.FocusState, NoteEditor.Text), Mode=OneWay}" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="NoteEditor.VerticalAlignment" Value="Stretch" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="CompactNote">
+                    <VisualState.StateTriggers>
+                        <StateTrigger IsActive="True" />
+                    </VisualState.StateTriggers>
+                </VisualState>
+            </VisualStateGroup>
             <VisualStateGroup x:Name="MyDayOptionStates">
                 <VisualState x:Name="MyDayUnset">
                     <VisualState.StateTriggers>
@@ -194,24 +209,36 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <Button
+            x:Uid="DetailCloseButton"
+            Width="32"
+            Height="32"
+            Padding="0"
+            HorizontalAlignment="Right"
+            AutomationProperties.AutomationId="Todo.Detail.Close"
+            Command="{x:Bind ViewModel.CloseCommand, Mode=OneWay}"
+            Style="{StaticResource SubtleButtonStyle}">
+            <FontIcon Glyph="&#xE711;" />
+        </Button>
+
         <InfoBar
             x:Uid="DetailErrorBar"
-            Margin="0,0,0,8"
+            Grid.Row="1"
             AutomationProperties.AutomationId="Todo.Detail.Error"
             IsClosable="False"
             IsOpen="{x:Bind ViewModel.IsErrorOpen, Mode=OneWay}"
             Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
             Severity="Error" />
 
-        <Grid Grid.Row="1" ColumnSpacing="4">
+        <Grid Grid.Row="2" Margin="0,8,0,0" ColumnSpacing="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="32" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="32" />
                 <ColumnDefinition Width="32" />
             </Grid.ColumnDefinitions>
             <ToggleButton
@@ -270,6 +297,7 @@
                 Width="32"
                 Height="32"
                 Padding="0"
+                VerticalAlignment="Top"
                 AutomationProperties.AutomationId="Todo.Detail.Importance"
                 AutomationProperties.Name="{x:Bind local:TaskDetailView.ImportanceName(ViewModel.IsImportant), Mode=OneWay}"
                 Command="{x:Bind ViewModel.ToggleImportanceCommand, Mode=OneWay}"
@@ -285,28 +313,17 @@
                     Foreground="{ThemeResource ListAccentBrush}"
                     Glyph="{x:Bind local:TaskDetailView.ImportanceGlyph(ViewModel.IsImportant), Mode=OneWay}" />
             </ToggleButton>
-            <Button
-                x:Uid="DetailCloseButton"
-                Grid.Column="3"
-                Width="32"
-                Height="32"
-                Padding="0"
-                AutomationProperties.AutomationId="Todo.Detail.Close"
-                Command="{x:Bind ViewModel.CloseCommand, Mode=OneWay}"
-                Style="{StaticResource SubtleButtonStyle}">
-                <FontIcon Glyph="&#xE711;" />
-            </Button>
         </Grid>
 
         <Rectangle
-            Grid.Row="2"
+            Grid.Row="3"
             Height="1"
             Margin="0,12"
             Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
         <ListView
             x:Name="StepsList"
-            Grid.Row="3"
+            Grid.Row="4"
             MaxHeight="180"
             AutomationProperties.AutomationId="Todo.Detail.Steps"
             AllowDrop="True"
@@ -327,7 +344,7 @@
             </ListView.ItemContainerTransitions>
         </ListView>
 
-        <Grid Grid.Row="4" Height="36" ColumnSpacing="4">
+        <Grid Grid.Row="5" Height="36" ColumnSpacing="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="32" />
                 <ColumnDefinition Width="*" />
@@ -355,18 +372,31 @@
         </Grid>
 
         <Rectangle
-            Grid.Row="5"
+            Grid.Row="6"
             Height="1"
             Margin="0,12"
             Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
         <ScrollViewer
-            Grid.Row="6"
+            x:Name="DetailBodyViewport"
+            Grid.Row="7"
             HorizontalScrollBarVisibility="Disabled"
             HorizontalScrollMode="Disabled"
             VerticalScrollBarVisibility="Auto"
             VerticalScrollMode="Auto">
-            <StackPanel Spacing="4">
+            <Grid
+                MinHeight="{x:Bind DetailBodyViewport.ViewportHeight, Mode=OneWay}"
+                RowSpacing="4">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
                 <Grid ColumnSpacing="4">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -408,7 +438,7 @@
                     </Button>
                 </Grid>
 
-                <Grid ColumnSpacing="4">
+                <Grid Grid.Row="1" ColumnSpacing="4">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="32" />
@@ -497,7 +527,7 @@
                     </Button>
                 </Grid>
 
-                <Grid ColumnSpacing="4">
+                <Grid Grid.Row="2" ColumnSpacing="4">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="32" />
@@ -586,12 +616,13 @@
                     </Button>
                 </Grid>
 
-                <Grid ColumnSpacing="4">
+                <Grid Grid.Row="3" ColumnSpacing="4">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="32" />
                     </Grid.ColumnDefinitions>
                     <DropDownButton
+                        x:Name="RepeatButton"
                         Grid.Column="0"
                         AutomationProperties.AutomationId="Todo.Detail.Repeat"
                         AutomationProperties.Name="{x:Bind ViewModel.RepeatLabel, Mode=OneWay}"
@@ -721,12 +752,14 @@
                 </Grid>
 
                 <Rectangle
+                    Grid.Row="4"
                     Height="1"
                     Margin="0,12"
                     Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
                 <Button
                     x:Uid="DetailAddFileButton"
+                    Grid.Row="5"
                     AutomationProperties.AutomationId="Todo.Detail.AddFile"
                     Command="{x:Bind ViewModel.RequestAddAttachmentCommand, Mode=OneWay}"
                     Style="{StaticResource DetailActionButtonStyle}">
@@ -744,23 +777,27 @@
                 </Button>
 
                 <ItemsRepeater
+                    Grid.Row="6"
                     AutomationProperties.AutomationId="Todo.Detail.Attachments"
                     ItemTemplate="{StaticResource AttachmentTemplate}"
                     ItemsSource="{x:Bind ViewModel.Attachments, Mode=OneWay}" />
 
                 <TextBox
+                    x:Name="NoteEditor"
                     x:Uid="DetailNoteBox"
+                    Grid.Row="7"
                     MinHeight="88"
                     Margin="0,12,0,0"
+                    VerticalAlignment="Top"
                     AcceptsReturn="True"
                     AutomationProperties.AutomationId="Todo.Detail.Note"
                     Background="{ThemeResource ControlFillColorDefaultBrush}"
                     Text="{x:Bind ViewModel.Note, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     TextWrapping="Wrap" />
-            </StackPanel>
+            </Grid>
         </ScrollViewer>
 
-        <Grid Grid.Row="7" Margin="0,12,0,0">
+        <Grid Grid.Row="8" Margin="0,12,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="32" />

@@ -21,7 +21,8 @@ Runs one UI gate (or Measure-Perf.ps1) inside the WintodoTest VM and returns its
 5. Copies the guest's tests/ui/artifacts back into tests/ui/artifacts/, the gate's
    console output to tests/ui/artifacts/vm/<gate>-<timestamp>.log, and
    docs/PERF.md if the gate changed it.
-6. Turns the VM off (state is discarded at the next restore) unless -KeepRunning.
+6. Unless -KeepRunning, turns the VM off. A successful run with its evidence copied
+   returns to 'clean' immediately. A failed run keeps its disk until the next restore.
 
 Nothing runs on the host desktop. Build first (see docs/guides/testing.md).
 
@@ -41,7 +42,8 @@ param(
     [string]$VmName = 'WintodoTest',
     [int]$TimeoutMinutes = 30,
     [switch]$NoWarmup,
-    [switch]$KeepRunning
+    [switch]$KeepRunning,
+    [switch]$CaptureWintodoCrashDump
 )
 
 $ErrorActionPreference = 'Stop'
@@ -49,6 +51,14 @@ $ErrorActionPreference = 'Stop'
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $gateName = Split-Path -Leaf $Gate
+$cloudSignInGate = $gateName -in 'run-sync-sign-in-gate.ps1', 'run-foreground-cloud-gate.ps1'
+if ($cloudSignInGate -and ($VmName -cne 'WintodoTest' -or $KeepRunning)) {
+    throw 'The sign-in fixture requires the disposable WintodoTest guest and automatic shutdown.'
+}
+if ($CaptureWintodoCrashDump -and ($VmName -cne 'WintodoTest' -or
+        $gateName -ne 'run-category-colors-gate.ps1' -or !$KeepRunning)) {
+    throw 'Guest crash capture requires WintodoTest, run-category-colors-gate.ps1 and -KeepRunning.'
+}
 $debugOutput = 'src\Wintodo.App\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64'
 $releaseOutput = 'src\Wintodo.App\bin\x64\Release\net10.0-windows10.0.26100.0\win-x64'
 $aotOutput = 'publish\aot\win-x64'
@@ -110,6 +120,9 @@ $perfPath = Join-Path $repositoryRoot 'docs\PERF.md'
 $perfHash = (Get-FileHash -LiteralPath $perfPath).Hash
 $session = $null
 $gateExitCode = 1
+$evidenceCopied = $false
+$brokerThumbprint = $null
+$brokerCertScript = Join-Path $repositoryRoot 'tests\ui\Set-GuestCloudBrokerCertificate.ps1'
 
 try {
     Write-Host 'Packing sources and build output'
@@ -124,6 +137,32 @@ try {
     Start-VM -Name $VmName
     $session = Wait-TestVmSession -VmName $VmName -Credential $credential
     Wait-TestVmDesktop -Session $session
+
+    if ($CaptureWintodoCrashDump) {
+        # LocalDumps requires HKLM. Run this in the disposable guest's elevated
+        # PowerShell Direct session; keep the app and its UI test non-elevated.
+        Invoke-Command -Session $session -ScriptBlock {
+            $ErrorActionPreference = 'Stop'
+            if ((Get-ItemPropertyValue 'HKLM:\SOFTWARE\Microsoft\Virtual Machine\Guest\Parameters' VirtualMachineName) -cne 'WintodoTest') {
+                throw 'Refusing to enable dumps outside WintodoTest.'
+            }
+            $dir = 'C:\wintodo-crash-dumps'
+            $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\Wintodo.exe'
+            if ((Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $key)) { throw 'Expected a fresh guest dump location.' }
+            $null = New-Item -ItemType Directory -Path $dir
+            $acl = Get-Acl -LiteralPath $dir
+            $acl.AddAccessRule([System.Security.AccessControl.FileSystemAccessRule]::new(
+                [System.Security.Principal.WindowsIdentity]::GetCurrent().User, 'Modify', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
+            Set-Acl -LiteralPath $dir -AclObject $acl
+            $parentKey = Split-Path -Parent $key
+            if (!(Test-Path -LiteralPath $parentKey)) { $null = New-Item -Path $parentKey -Force }
+            $null = New-Item -Path $key -Force
+            $null = New-ItemProperty -Path $key -Name DumpType -PropertyType DWord -Value 2
+            $null = New-ItemProperty -Path $key -Name DumpCount -PropertyType DWord -Value 2
+            $null = New-ItemProperty -Path $key -Name DumpFolder -PropertyType ExpandString -Value $dir
+        }
+        Write-Host 'Full Wintodo.exe crash dumps stay in C:\wintodo-crash-dumps in the retained guest.'
+    }
 
     Write-Host 'Copying payload into the guest'
     Copy-TestVmPayload -Session $session -Path $payloadPath -Destination $guestRoot
@@ -150,11 +189,23 @@ try {
         $warmup = @"
 `$app = '$guestRoot\$warmupOutput'
 `$started = Get-Date
-`$launch = winapp run `$app --detach --json -- --database-path '$guestRoot-warmup\warmup.db' | ConvertFrom-Json
-if (`$LASTEXITCODE -ne 0 -or -not `$launch.ProcessId) { 'launch failed' | Set-Content '$guestRoot\warmup.txt'; exit 1 }
+`$output = @(winapp run `$app --detach --json -- --database-path '$guestRoot-warmup\warmup.db' 2>&1)
+`$launchCode = `$LASTEXITCODE
+`$stdout = (`$output | Where-Object { `$_ -isnot [System.Management.Automation.ErrorRecord] }) -join [Environment]::NewLine
+try { `$launch = ConvertFrom-Json -InputObject `$stdout -ErrorAction Stop } catch { `$launch = `$null }
+if (`$launchCode -ne 0 -or -not `$launch.ProcessId) {
+    # Only copy status and numeric errors out of the guest, never raw CLI or app output.
+    `$codes = [regex]::Matches((`$output -join ' '), '(?i)\b0x[0-9a-f]{8}\b').Value | Sort-Object -Unique
+    'winapp run exit={0}; JSON={1}; PID returned={2}; HRESULTs=[{3}]' -f `$launchCode, (`$null -ne `$launch), [bool]`$launch.ProcessId, (`$codes -join ', ') | Set-Content '$guestRoot\warmup.txt'
+    exit 1
+}
 winapp ui wait-for 'Todo.List.AddTaskBox' -a `$launch.ProcessId -t 120000 | Out-Null
 `$code = `$LASTEXITCODE
-'{0:N1}' -f ((Get-Date) - `$started).TotalSeconds | Set-Content '$guestRoot\warmup.txt'
+if (`$code -eq 0) {
+    '{0:N1}' -f ((Get-Date) - `$started).TotalSeconds | Set-Content '$guestRoot\warmup.txt'
+} else {
+    "winapp ui wait-for Todo.List.AddTaskBox exit=`$code" | Set-Content '$guestRoot\warmup.txt'
+}
 Stop-Process -Id `$launch.ProcessId -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 2
 Get-AppxPackage -Name (([xml](Get-Content "`$app\AppxManifest.xml")).Package.Identity.Name) | Reset-AppxPackage
@@ -166,10 +217,42 @@ exit `$code
             New-Item -ItemType Directory -Force -Path "$GuestRoot-warmup" | Out-Null
             Set-Content -LiteralPath (Join-Path $GuestRoot 'warmup.ps1') -Value $Warmup -Encoding UTF8
         }
-        $warmupResult = Invoke-TestVmInteractive -Session $session -TimeoutMinutes 5 `
-            -Execute 'C:\Program Files\PowerShell\7\pwsh.exe' `
-            -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File $guestRoot\warmup.ps1" `
-            -WorkingDirectory $guestRoot
+        $warmupResult = $null
+        try {
+            $warmupResult = Invoke-TestVmInteractive -Session $session -TimeoutMinutes 5 `
+                -Execute 'C:\Program Files\PowerShell\7\pwsh.exe' `
+                -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File $guestRoot\warmup.ps1" `
+                -WorkingDirectory $guestRoot
+        } finally {
+            if ($warmupResult -ne 0) {
+                # The normal gate log does not exist yet. Keep evidence before the next checkpoint restore.
+                New-Item -ItemType Directory -Force -Path (Split-Path -Parent $logPath) | Out-Null
+                "Warm-up task result: $warmupResult (empty if the task did not finish)." | Set-Content -LiteralPath $logPath
+                try {
+                    Invoke-Command -Session $session -ArgumentList $guestRoot, $warmupOutput -ScriptBlock {
+                        param($GuestRoot, $WarmupOutput)
+                        Get-Content -LiteralPath "$GuestRoot\warmup.txt" -ErrorAction SilentlyContinue
+                        $since = (Get-Item -LiteralPath "$GuestRoot\warmup.ps1").LastWriteTime
+                        $manifest = [xml](Get-Content -LiteralPath "$GuestRoot\$WarmupOutput\AppxManifest.xml" -Raw)
+                        foreach ($dep in $manifest.Package.Dependencies.PackageDependency | Where-Object Name -like 'Microsoft.WindowsAppRuntime*') {
+                            $installed = @(Get-AppxPackage -Name $dep.Name -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Architecture) $($_.Version)" })
+                            "$($dep.Name) required >= $($dep.MinVersion); installed for guest user: [$($installed -join ', ')]."
+                        }
+                        $app = '\bWintodo\.exe\b'
+                        if ($manifest.Package.Identity.Name) { $app += '|' + [regex]::Escape([string]$manifest.Package.Identity.Name) }
+                        foreach ($log in 'Microsoft-Windows-AppXDeploymentServer/Operational', 'Microsoft-Windows-AppModel-Runtime/Admin', 'Application') {
+                            $events = Get-WinEvent -FilterHashtable @{ LogName = $log; StartTime = $since } -MaxEvents 128 -ErrorAction SilentlyContinue
+                            foreach ($event in $events) {
+                                if ($event.Message -notmatch $app) { continue }
+                                $codes = [regex]::Matches($event.Message, '(?i)\b0x[0-9a-f]{8}\b').Value | Sort-Object -Unique
+                                '{0:u} {1} event={2}; codes=[{3}]' -f $event.TimeCreated.ToUniversalTime(), $event.ProviderName, $event.Id, ($codes -join ', ')
+                            }
+                        }
+                    } | Add-Content -LiteralPath $logPath
+                } catch { 'Could not collect all guest activation diagnostics.' | Add-Content -LiteralPath $logPath }
+                Write-Host "Warm-up diagnostics: $logPath"
+            }
+        }
         $warmupDetail = Invoke-Command -Session $session -ArgumentList $guestRoot -ScriptBlock {
             param($GuestRoot)
             Get-Content -LiteralPath (Join-Path $GuestRoot 'warmup.txt') -ErrorAction SilentlyContinue
@@ -196,6 +279,10 @@ exit `$code
         Set-Content -LiteralPath (Join-Path $GuestRoot 'run-gate.ps1') -Value $Wrapper -Encoding UTF8
     }
 
+    if ($cloudSignInGate) {
+        $brokerThumbprint = Invoke-Command -Session $session -FilePath $brokerCertScript -ArgumentList 'Install'
+        if ($brokerThumbprint -notmatch '^[A-Fa-f0-9]{40}$') { throw 'Guest broker setup did not return a thumbprint.' }
+    }
     Write-Host "Running $gateName in the guest desktop session"
     $taskResult = Invoke-TestVmInteractive -Session $session -TimeoutMinutes $TimeoutMinutes `
         -Execute 'C:\Program Files\PowerShell\7\pwsh.exe' `
@@ -213,7 +300,8 @@ exit `$code
 
     Write-Host 'Copying artifacts back'
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $logPath) | Out-Null
-    Copy-Item -FromSession $session -LiteralPath "$guestRoot\gate.log" -Destination $logPath -ErrorAction SilentlyContinue
+    $logErrorAction = if ($gateExitCode -eq 0) { 'Stop' } else { 'Continue' }
+    Copy-Item -FromSession $session -LiteralPath "$guestRoot\gate.log" -Destination $logPath -ErrorAction $logErrorAction
     if ($guestState.HasArtifacts) {
         Copy-Item -FromSession $session -Path "$guestRoot\tests\ui\artifacts\*" -Destination $hostArtifacts -Recurse -Force
     }
@@ -227,16 +315,43 @@ exit `$code
             Write-Host 'docs/PERF.md updated from the guest.'
         }
     }
+    $evidenceCopied = ($guestState.ExitCode -ceq '0' -and $null -ne $taskResult -and $taskResult -eq 0)
 } finally {
     if ($session) {
+        if ($brokerThumbprint) {
+            try {
+                Invoke-Command -Session $session -FilePath $brokerCertScript -ArgumentList 'Remove', $brokerThumbprint
+                Write-Host 'Removed the temporary loopback broker certificate and private key in WintodoTest.'
+            } catch {
+                $gateExitCode = 1
+                Write-Warning 'Guest broker certificate cleanup failed. The guest will be turned off and restored before reuse.'
+            }
+        }
         Remove-PSSession $session
     }
-    if (-not $KeepRunning -and (Get-VM -Name $VmName).State -ne 'Off') {
-        Stop-VM -Name $VmName -TurnOff -Force
+    try {
+        if (-not $KeepRunning) {
+            if ((Get-VM -Name $VmName).State -ne 'Off') {
+                Stop-VM -Name $VmName -TurnOff -Force
+            }
+            if ($gateExitCode -eq 0 -and $evidenceCopied) {
+                Write-Host "Discarding successful run's guest disk changes after copying evidence"
+                Restore-VMCheckpoint -VMName $VmName -Name clean -Confirm:$false
+                # A standard checkpoint can also restore saved memory. Discard only the
+                # working VM's saved state; the checkpoint still contains its unlocked desktop.
+                if ((Get-VM -Name $VmName).State -eq 'Saved') {
+                    Remove-VMSavedState -VMName $VmName -Confirm:$false
+                }
+                if ((Get-VM -Name $VmName).State -ne 'Off') {
+                    Stop-VM -Name $VmName -TurnOff -Force
+                }
+            }
+        }
+    } finally {
+        Remove-Item -LiteralPath $payloadPath -ErrorAction SilentlyContinue
+        $mutex.ReleaseMutex()
+        $mutex.Dispose()
     }
-    Remove-Item -LiteralPath $payloadPath -ErrorAction SilentlyContinue
-    $mutex.ReleaseMutex()
-    $mutex.Dispose()
 }
 
 if (Test-Path -LiteralPath $logPath) {

@@ -7,6 +7,12 @@ Read what the task needs, not everything. Start from `AGENTS.md`, then
 
 | Doc | Read before |
 |---|---|
+| [Client layout and Cloud Sync](adr/ADR-028-client-repository-topology.md) | Starting work on an additional platform or hosted onboarding |
+| [Safe sync delivery plan](plans/safe-sync.md) | First connection, explicit list uploads, account switching, Cloud trials, native subscriptions and their release gates |
+| [Cloud sign-in providers](guides/wintodo-identity-providers.md) | Verify native sign-in across devices and see the current limits on iOS |
+| [Cloud Sync client and service contract](guides/cloud-sync-pilot.md) | Configure Windows and Android DEV for restricted production and verify selected-list sync across devices |
+| [Windows Store billing qualification](guides/windows-store-qualification.md) | Build the restricted Store flight and qualify the monthly and annual subscriptions before taking payments |
+| [Shared client contracts](../contracts/README.md) | Changing behavior that another device or CalDAV client can observe |
 | [DESIGN.md](DESIGN.md) | Writing or changing any XAML, theme resource, motion, or keyboard map |
 | [DATA-MODEL.md](DATA-MODEL.md) | Changing models, the SQLite schema, or the `VTODO` mapping |
 | [../PLAN.md](../PLAN.md) | Starting a milestone (scope, deliverables, gate) or touching a §7 budget |
@@ -25,10 +31,12 @@ job and the separate update PRs and reports on GitHub.
 | Plan | Scope |
 |---|---|
 | [Deployment readiness and GitHub release](plans/deployment-readiness.md) | Audit remediation, data/API security, privacy, CI/CD, signing and final deployment gates (`DEP-01`–`DEP-20`) |
-| [Owner release decisions](plans/deployment-owner-decisions.md) | Selected name/artwork, future public source, fresh first release/version and remaining signer/publisher/licence values |
-| [Signing and licensing research](plans/deployment-signing-licensing-recommendation.md) | Selected Store signing and source-available policy, with researched alternatives and unresolved exact terms |
-| [Store-first preparation](plans/deployment-store-first-preparation.md) | Exact Univera LLC Partner Center identity handoff, rights evidence and Store-signed deployment requirements |
-| [Source-available licence](../LICENSE.md) | Free self-builds and free unbranded community copies; the individual author reserves official branding and monetization |
+| [Windows release decisions](plans/deployment-owner-decisions.md) | Public distribution terms, package identity, and update checks |
+| [Windows signing and licensing references](plans/deployment-signing-licensing-recommendation.md) | Store signing and the licence for this version |
+| [Microsoft Store package handoff](plans/deployment-store-first-preparation.md) | Public package identity and installed-update verification |
+| [MPL-2.0 source licence](../LICENSE) | First-party source code and documentation under Mozilla Public License 2.0 (ADR-027) |
+| [Trademarks and brand assets](../TRADEMARKS.md) | Official Wintodo name, Glide icon/logo, Store identity, and excluded asset rules |
+| [Contributing guide](../CONTRIBUTING.md) | Inbound = outbound MPL-2.0 contribution terms and build/test commands |
 | [Recoverable synced moves implementation plan](plans/dep04-synced-moves.md) | DEP-04 baseline reproduction and accepted durable recovery under ADR-017 |
 | [Downloaded attachment provenance](plans/dep10-attachment-provenance.md) | DEP-10 Internet-zone metadata, Windows opening policy and verification limits |
 | [Production override policy proposal](plans/dep12-production-overrides.md) | DEP-12 launch/storage/clock inventory, affected AOT gates and concrete owner policy choices |
@@ -45,12 +53,14 @@ job and the separate update PRs and reports on GitHub.
 
 The [privacy policy](releases/PRIVACY.md) is published with Wintodo 1.0 in the Microsoft Store. The
 [installation, update and recovery guide](releases/INSTALLATION.md) is also included under `docs/releases/`.
+Store and Cloud documentation must reflect the services actually available. Publisher drafts are kept privately until approved.
 
 ## Records
 
 | Doc | What it holds |
 |---|---|
-| [PROGRESS.md](PROGRESS.md) | Current state at the top, then one entry per milestone or change: gate result, what shipped, deviations |
+| [Current state](PROGRESS.md#current-state) | What ships, open gates and the plans to resume. Record new results and deviations in the relevant plan or PR. |
+| [Progress archive](PROGRESS-ARCHIVE.md#history) | Frozen milestone and gate records through 2026-12-01; consult for historical evidence. |
 | [PERF.md](PERF.md) | Every measured perf row from `scripts/Measure-Perf.ps1`. No estimates. |
 | [adr/README.md](adr/README.md) | Architecture decisions — index and template |
 
@@ -58,6 +68,7 @@ The [privacy policy](releases/PRIVACY.md) is published with Wintodo 1.0 in the M
 
 - [guides/build-and-run.md](guides/build-and-run.md) — prerequisites, build, run, debug a crash, AOT publish
 - [guides/testing.md](guides/testing.md) — unit tests, UI gate scripts, AutomationIds, writing a new gate
+- [guides/local-artifact-retention.md](guides/local-artifact-retention.md) — expire local preview and gate outputs, retain evidence, review VM checkpoints
 - [guides/diagnostics.md](guides/diagnostics.md) — safe app traces, private diagnostic limits and sanitized CI test summaries
 - [guides/network-limits.md](guides/network-limits.md) — response, attachment and import byte budgets, deadlines and staging cleanup
 - [guides/migrations.md](guides/migrations.md) — adding a SQLite schema migration

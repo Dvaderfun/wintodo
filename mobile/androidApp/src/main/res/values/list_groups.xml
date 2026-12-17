@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="group_name">Group name</string>
+    <string name="add_list_to_group">Add a list to %1$s</string>
+    <string name="group_actions">Options for %1$s</string>
+    <string name="rename_group">Rename group</string>
+    <string name="remove_group">Remove group</string>
+    <string name="remove_group_named">Remove “%1$s”?</string>
+    <string name="remove_group_hint">Your lists will move out of this group. Their tasks will stay in their lists.</string>
+</resources>

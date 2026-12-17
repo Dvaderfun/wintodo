@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remind_me">Remind me</string>
+    <string name="reminder_at">Remind me at %1$s</string>
+    <string name="remove_reminder">Remove reminder</string>
+    <string name="remind_in_hour">In one hour</string>
+    <string name="remind_tomorrow">Tomorrow at %1$s</string>
+    <string name="pick_date_time">Choose date and time…</string>
+    <string name="pick_time">Choose time</string>
+    <string name="reminder_invalid_time">Choose a future time that exists on this date.</string>
+    <string name="reminder_invalid_input">Enter a valid hour and minutes from 00 to 59.</string>
+    <string name="task_row_reminder">Reminder</string>
+    <string name="reminder_notifications_off">Notifications are off · Open settings</string>
+    <string name="reminder_schedule_retry">Reminder saved. Tap to retry scheduling.</string>
+    <string name="reminder_delivery_hint">Android may delay reminders to save battery.</string>
+    <string name="reminder_completed_hint">Reopen this task to receive reminders.</string>
+    <string name="repeat_task">Repeat</string>
+    <string name="next_occurrence_due">Next occurrence due %1$s</string>
+    <string name="stop_repeat">Stop repeating</string>
+    <string name="repeat_selected">Selected</string>
+    <string name="repeat_daily">Daily</string>
+    <string name="repeat_weekdays">Weekdays</string>
+    <string name="repeat_weekly">Weekly</string>
+    <string name="repeat_monthly">Monthly</string>
+    <string name="repeat_yearly">Yearly</string>
+    <string name="repeat_custom">Custom repeat</string>
+    <string name="repeat_first_due">The first occurrence will be due today.</string>
+    <string name="repeat_every">Repeat every</string>
+    <string name="repeat_days">Days</string>
+    <string name="repeat_weeks">Weeks</string>
+    <string name="repeat_months">Months</string>
+    <string name="repeat_years">Years</string>
+    <string name="repeat_choose_days">Repeat on</string>
+    <string name="repeat_due_weekday">Uses the weekday of the due date.</string>
+    <string name="repeat_on_days">%1$s · %2$s</string>
+    <plurals name="repeat_every_days"><item quantity="one">Every %d day</item><item quantity="other">Every %d days</item></plurals>
+    <plurals name="repeat_every_weeks"><item quantity="one">Every %d week</item><item quantity="other">Every %d weeks</item></plurals>
+    <plurals name="repeat_every_months"><item quantity="one">Every %d month</item><item quantity="other">Every %d months</item></plurals>
+    <plurals name="repeat_every_years"><item quantity="one">Every %d year</item><item quantity="other">Every %d years</item></plurals>
+</resources>

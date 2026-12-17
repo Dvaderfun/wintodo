@@ -9,16 +9,20 @@ $artifacts = Join-Path $PSScriptRoot "artifacts/my-day/$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path $artifacts | Out-Null
 $database = Join-Path $artifacts 'my-day.db'
 $clock = Join-Path $artifacts 'clock.txt'
+$trace = Join-Path $artifacts 'my-day.trace'
 function Set-TestClock([DateTime]$LocalTime) {
     $utc = [TimeZoneInfo]::ConvertTimeToUtc($LocalTime)
     $staged = "$clock.next"
     [IO.File]::WriteAllText($staged, $utc.ToString('O'))
     [IO.File]::Move($staged, $clock, $true)
 }
+function Start-GateApp {
+    $launch = winapp run $app --detach --json -- --database-path $database --clock-file $clock --trace-file $trace | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or -not $launch.ProcessId) { throw 'My Day gate launch failed.' }
+    [int]$launch.ProcessId
+}
 Set-TestClock ([DateTime]::new(2026, 11, 20, 18, 0, 0))
-$launch = winapp run $app --detach --json -- --database-path $database --clock-file $clock | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or -not $launch.ProcessId) { throw 'My Day gate launch failed.' }
-$appPid = [int]$launch.ProcessId
+$appPid = Start-GateApp
 
 function Ui([string[]]$Command) {
     $output = winapp ui @Command -a $appPid
@@ -48,6 +52,14 @@ function Select-GateRow([string]$Id) {
     Ui @('invoke', $items[0].selector, '--action', 'select') | Out-Null
 }
 
+function Test-MyDayMetadata($Nodes) {
+    foreach ($node in $Nodes) {
+        if ($node.automationId -ceq 'MetadataText' -and (($node.name -split ' · ') -ccontains 'My Day')) { return $true }
+        if ($node.children -and (Test-MyDayMetadata $node.children)) { return $true }
+    }
+    return $false
+}
+
 function Assert-MyDay([bool]$Included) {
     $label = if ($Included) { 'Added to My Day' } else { 'Add to My Day' }
     $navigationName = if ($Included) { 'My Day, 1 tasks' } else { 'My Day' }
@@ -56,12 +68,30 @@ function Assert-MyDay([bool]$Included) {
     $deadline = [DateTime]::UtcNow.AddSeconds(5)
     do {
         $tree = (Ui @('inspect', '--depth', '30', '--hide-offscreen', '--json')) -join "`n"
-        $hasMetadata = $tree -match ' (?:·|\\u00b7) My Day'
+        $hasMetadata = Test-MyDayMetadata ($tree | ConvertFrom-Json).windows.elements
         if ($hasMetadata -eq $Included) { return }
         Start-Sleep -Milliseconds 200
     } while ([DateTime]::UtcNow -lt $deadline)
     $tree | Set-Content (Join-Path $artifacts 'failure-tree.txt')
     throw "Expected My Day row metadata visibility to be $Included."
+}
+
+function Wait-TimerState([string]$Marker) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    do {
+        if ((Test-Path -LiteralPath $trace) -and
+            (Select-String -LiteralPath $trace -SimpleMatch "WINTODO_SHELL_TIMERS=$Marker" -Quiet)) { return }
+        Start-Sleep -Milliseconds 100
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Missing timer transition: $Marker"
+}
+
+function Get-GateWindow {
+    $window = (Ui @('list-windows', '--json') | ConvertFrom-Json) |
+        Where-Object title -like 'Wintodo*' | Select-Object -First 1
+    if (-not $window) { throw 'The Wintodo window was not found for rollover.' }
+    if ("$($window.hwnd)" -match '^0x') { return [IntPtr]::new([Convert]::ToInt64("$($window.hwnd)".Substring(2), 16)) }
+    [IntPtr]::new([long]$window.hwnd)
 }
 
 try {
@@ -83,7 +113,7 @@ try {
     Ui @('invoke', 'Todo.Detail.MyDay') | Out-Null
     Assert-MyDay $true
 
-    # Re-activate the same window to exercise the date-change path with detail still open.
+    # Restore normally for the editing and keyboard scenarios that follow.
     Add-Type @'
 using System;
 using System.Runtime.InteropServices;
@@ -92,20 +122,18 @@ public static class MyDayGateWindow
     [DllImport("user32.dll")]
     public static extern bool ShowWindowAsync(IntPtr hwnd, int command);
     [DllImport("user32.dll")]
+    public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hwnd);
 }
 '@
-    Set-TestClock ([DateTime]::new(2026, 11, 21, 0, 1, 0))
-    $window = (Ui @('list-windows', '--json') | ConvertFrom-Json) |
-        Where-Object title -like 'Wintodo*' | Select-Object -First 1
-    if (-not $window) { throw 'The Wintodo window was not found for rollover.' }
-    $handle = if ("$($window.hwnd)" -match '^0x') {
-        [IntPtr]::new([Convert]::ToInt64("$($window.hwnd)".Substring(2), 16))
-    } else { [IntPtr]::new([long]$window.hwnd) }
+    $handle = Get-GateWindow
     [MyDayGateWindow]::ShowWindowAsync($handle, 6) | Out-Null
-    Start-Sleep -Milliseconds 500
-    [MyDayGateWindow]::ShowWindowAsync($handle, 9) | Out-Null
+    Wait-TimerState 'minimize;SYNC=absent;MIDNIGHT=off'
+    Set-TestClock ([DateTime]::new(2026, 11, 21, 0, 1, 0))
+    [MyDayGateWindow]::ShowWindowAsync($handle, 9) | Out-Null # SW_RESTORE activates
     [MyDayGateWindow]::SetForegroundWindow($handle) | Out-Null
+    Wait-TimerState 'restore;SYNC=absent;MIDNIGHT=running'
     Assert-MyDay $false
 
     # Changing a due date from the row must refresh the same open detail.
@@ -324,12 +352,17 @@ END;
     Ui @('invoke', 'Todo.Suggestions.Close') | Out-Null
 
     # Reject only this synthetic text write. A failed flush must leave the editor, draft and error visible.
+    $switchTarget = Add-GateTask 'Switch target during rejected draft'
     Ui @('invoke', $overdueRow) | Out-Null
     Ui @('wait-for', 'Todo.Detail.Note', '-t', '5000') | Out-Null
     $reject = "CREATE TRIGGER reject_suggestion_draft BEFORE UPDATE OF description ON tasks WHEN NEW.description='Suggestions recovery fixture' BEGIN SELECT RAISE(ABORT, 'fixture write failure'); END;"
     Invoke-SuggestionsFixtureSql $database $reject | Out-Null
     try {
         Ui @('set-value', 'Todo.Detail.Note', 'Suggestions recovery fixture') | Out-Null
+        Select-GateRow $switchTarget
+        Ui @('wait-for', 'Todo.Detail.Error', '-t', '5000') | Out-Null
+        Ui @('wait-for', 'Todo.Detail.Title', '--value', 'Overdue suggestion gate task', '-t', '5000') | Out-Null
+        Ui @('wait-for', 'Todo.Detail.Note', '--value', 'Suggestions recovery fixture', '-t', '5000') | Out-Null
         Ui @('invoke', 'Todo.Suggestions.Open') | Out-Null
         Ui @('wait-for', 'Todo.Detail.Error', '-t', '5000') | Out-Null
         Ui @('wait-for', 'Todo.Detail.Note', '--value', 'Suggestions recovery fixture', '-t', '5000') | Out-Null
@@ -341,7 +374,45 @@ END;
     Ui @('invoke', 'Todo.Suggestions.Open') | Out-Null
     Ui @('wait-for', 'Todo.Suggestions.Close', '-t', '5000') | Out-Null
     if ((Invoke-SuggestionsFixtureSql $database "SELECT count(*) FROM tasks WHERE summary='Overdue suggestion gate task' AND description='Suggestions recovery fixture';") -ne '1') { throw 'Retry did not persist the draft to its original task.' }
-    Write-Host 'My Day UI gate: PASS (membership, undo, rollover, recurrence, pending writes, Suggestions, stale occurrence, saved action with failed refresh, failed-save recovery)'
+    # A detail-only read error must not reveal the last task's note or accept an edit for it.
+    Ui @('invoke', 'Todo.Suggestions.Close') | Out-Null
+    $invalidDetail = "INSERT INTO attachments(task_id,file_name,relative_path,size_bytes,added_utc) SELECT id,'retry.txt','detail-retry-fixture.txt',0,'invalid-fixture-date' FROM tasks WHERE summary='Switch target during rejected draft'; SELECT changes();"
+    if ((Invoke-SuggestionsFixtureSql $database $invalidDetail) -ne '1') { throw 'Expected one retry fixture.' }
+    try {
+        Select-GateRow $switchTarget
+        Ui @('wait-for', 'Todo.Detail.PreviewTitle', '--value', 'Switch target during rejected draft', '-t', '5000') | Out-Null
+        Ui @('wait-for', 'Todo.Detail.RetryOpen', '-t', '5000') | Out-Null
+        Ui @('wait-for', 'Todo.Detail.Note', '--gone', '-t', '5000') | Out-Null
+    } finally {
+        Invoke-SuggestionsFixtureSql $database "DELETE FROM attachments WHERE relative_path='detail-retry-fixture.txt';" | Out-Null
+    }
+    Ui @('invoke', 'Todo.Detail.RetryOpen') | Out-Null
+    Ui @('wait-for', 'Todo.Detail.Title', '--value', 'Switch target during rejected draft', '-t', '5000') | Out-Null
+
+    # A separate fixture ends with a background restore. No subsequent input
+    # should activate this window and accidentally refresh the date for us.
+    Stop-Process -Id $appPid
+    Wait-Process -Id $appPid -Timeout 10 -ErrorAction SilentlyContinue
+    $database = Join-Path $artifacts 'unfocused.db'
+    $trace = Join-Path $artifacts 'unfocused.trace'
+    Set-TestClock ([DateTime]::new(2026, 11, 20, 18, 0, 0))
+    $appPid = Start-GateApp
+    Ui @('wait-for', 'Todo.Nav.DefaultList', '-t', '10000') | Out-Null
+    Ui @('invoke', 'Todo.Nav.DefaultList') | Out-Null
+    $row = Add-GateTask 'Unfocused midnight fixture'
+    Ui @('invoke', $row) | Out-Null
+    Ui @('invoke', 'Todo.Detail.MyDay') | Out-Null
+    Assert-MyDay $true
+    $handle = Get-GateWindow
+    [MyDayGateWindow]::ShowWindowAsync($handle, 6) | Out-Null
+    Wait-TimerState 'minimize;SYNC=absent;MIDNIGHT=off'
+    Set-TestClock ([DateTime]::new(2026, 11, 21, 0, 1, 0))
+    [MyDayGateWindow]::ShowWindowAsync($handle, 4) | Out-Null # SW_SHOWNOACTIVATE
+    Wait-TimerState 'restore;SYNC=absent;MIDNIGHT=running'
+    if ([MyDayGateWindow]::GetForegroundWindow() -eq $handle) { throw 'Rollover restore unexpectedly activated the window.' }
+    Assert-MyDay $false
+    if ([MyDayGateWindow]::GetForegroundWindow() -eq $handle) { throw 'The window gained focus before rollover was verified.' }
+    Write-Host 'My Day UI gate: PASS (membership, undo, foreground and unfocused rollover, recurrence, pending writes, Suggestions, stale occurrence, saved action with failed refresh, failed-save recovery, detail retry)'
 } finally {
     Stop-Process -Id $appPid -ErrorAction SilentlyContinue
 }

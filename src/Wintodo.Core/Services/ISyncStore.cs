@@ -55,8 +55,16 @@ public interface ISyncStore
         Account account,
         CancellationToken cancellationToken = default);
 
+    Task SetAccountDisplayNameAsync(long accountId, string displayName,
+        CancellationToken cancellationToken = default);
+
     Task DeleteAccountAsync(
         long accountId,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteAccountAsync(
+        long accountId,
+        bool clearPendingMoves,
         CancellationToken cancellationToken = default);
 
     Task UpdateAccountDiscoveryAsync(
@@ -83,6 +91,9 @@ public interface ISyncStore
         string? syncToken,
         CancellationToken cancellationToken = default);
 
+    Task<TodoList> UpsertRemoteListAsync(long accountId, string remoteUrl, string displayName, string? remoteCTag,
+        string? syncToken, bool usePristineDeviceDefault, CancellationToken cancellationToken = default);
+
     Task SetListSyncMetadataAsync(
         long listId,
         long? accountId,
@@ -97,9 +108,41 @@ public interface ISyncStore
         bool isEnabled,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Reconciles a synced list confirmed missing (404) on the server: soft-deletes it
+    /// locally when clean, or detaches it to a local-only list if unsynced edits exist.
+    /// Returns true if the list was soft-deleted, false if preserved locally or unchanged.
+    /// </summary>
+    Task<bool> ReconcileRemotelyDeletedListAsync(
+        long listId,
+        long accountId,
+        string expectedRemoteUrl,
+        CancellationToken cancellationToken = default);
+
+    Task<CalendarPublication> ReserveCalendarPublicationAsync(long listId, long accountId, string suggestedUrl,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Bind an explicitly chosen local list to its confirmed newly created, empty calendar.</summary>
+    Task PublishLocalListAsync(long listId, long accountId, string remoteUrl,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Locally include or separate one verified connected calendar in the pinned Tasks view.</summary>
+    Task SetCloudDefaultInclusionAsync(long accountId, long listId, bool included, CancellationToken cancellationToken = default,
+        string? expectedRemoteUrl = null);
+
+    /// <summary>Join an explicitly selected private built-in list to its verified canonical Cloud calendar.</summary>
+    Task<bool> JoinCloudDefaultAsync(long privateListId, long accountId, string canonicalUrl,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<SyncChange>> GetPendingSyncChangesAsync(
         long accountId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Read only list identities with outstanding journal or move work, without loading task payloads.</summary>
+    Task<IReadOnlySet<long>> GetPendingSyncListIdsAsync(long accountId, CancellationToken cancellationToken = default);
+
+    /// <summary>Includes paused and deleted bindings so a home listing cannot re-enable them.</summary>
+    Task<IReadOnlySet<string>> GetKnownCollectionUrlsAsync(long accountId, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<RemoteTaskState>> GetRemoteTaskStatesAsync(
         long listId,
@@ -111,6 +154,10 @@ public interface ISyncStore
 
     Task<IReadOnlyList<TodoTask>> GetTaskFamilyForSyncAsync(string uid,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Recheck the tombstone and any outstanding direct steps before a conditional DELETE.</summary>
+    Task<bool> CanPushTaskDeletionAsync(TodoTask expected, CancellationToken cancellationToken = default);
+    Task<bool> IsRestoringAcknowledgedDeletionAsync(string uid, string href, CancellationToken cancellationToken = default);
 
     Task<bool> ResolveRemoteConflictAsync(SyncConflict conflict, SyncConflictChoice choice,
         CancellationToken cancellationToken = default);

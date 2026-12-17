@@ -252,16 +252,22 @@ public sealed partial class ShellPage
                 ViewModel.IsSyncConflictDialogLoaded = true;
                 await Task.Yield();
                 SyncConflictDialog.XamlRoot = XamlRoot;
+                bool isFamilyDeletion = conflict.TaskMoveId is null && conflict.LocalTask.IsDeleted
+                    && conflict.LocalTask.ParentUid is null && conflict.LocalFamily.Any(
+                        step => !step.IsDeleted && step.ParentUid == conflict.LocalTask.Uid);
+                SyncConflictDialog.DefaultButton = isFamilyDeletion
+                    ? conflict.RemoteDeleted ? ContentDialogButton.Close : ContentDialogButton.Secondary
+                    : ContentDialogButton.Primary;
+                string messageKey;
+                if (conflict.TaskMoveId is not null)
+                    messageKey = conflict.IsMoveDestinationConflict ? "Sync_MoveDestinationConflictMessage" : "Sync_MoveSourceConflictMessage";
+                else if (isFamilyDeletion)
+                    messageKey = conflict.RemoteDeleted ? "Sync_FamilyDeletedBothMessage" : "Sync_FamilyDeletedHereMessage";
+                else
+                    messageKey = conflict.RemoteDeleted ? "Sync_ConflictDeletedMessage" : "Sync_ConflictMessage";
                 SyncConflictMessage.Text = string.Format(
                     DisplayCulture.Current,
-                    _resources.GetString(
-                        conflict.TaskMoveId is not null
-                            ? conflict.IsMoveDestinationConflict
-                                ? "Sync_MoveDestinationConflictMessage"
-                                : "Sync_MoveSourceConflictMessage"
-                            : conflict.RemoteDeleted
-                                ? "Sync_ConflictDeletedMessage"
-                                : "Sync_ConflictMessage"),
+                    _resources.GetString(messageKey),
                     conflict.LocalTask.Summary,
                     conflict.ListName);
                 ContentDialogResult result = await SyncConflictDialog.ShowAsync();
