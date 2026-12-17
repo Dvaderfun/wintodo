@@ -121,3 +121,13 @@ Internet marker intact while diagnosing the launch. All four screenshots
 from each run were reviewed. The guest logs are
 `run-attachment-provenance-gate-20261216-210923.log` and
 `run-attachment-provenance-gate-20261216-212331.log`.
+
+**17 December evidence review.** The screenshot shows the open-error text.
+The missing-file message is different. Both opening and removal use
+`TryResolveAttachmentPath`, and removal deleted this same file. That makes a
+false return from [`LaunchFileAsync`](https://learn.microsoft.com/uwp/api/windows.system.launcher.launchfileasync)
+the likeliest explanation. The saved results cannot distinguish a rejected
+path from a declined launch. For the next diagnostic run, capture which
+branch ran, whether Wintodo was in the foreground at the call, and whether
+the call was on the UI thread. Keep paths and document contents out of the
+trace. The existing 4/5 result stands.

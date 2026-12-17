@@ -82,7 +82,7 @@ have project homes. Windows is the only shipping client.
 | M13: complete the Windows real-server scenarios, including **Keep both**, and verify the conflict dialog with UI Automation. The library handoff does not close these rows. | [M13 procedure](guides/release-checklist.md#m13-real-server-convergence-and-conflicts) |
 | Microsoft To Do import: the personal-account gate passed. Work/school sign-in, consent and import still need an owner test. | [Import acceptance](IMPORT-PLAN.md#10-as-built-2026-10-19) |
 | M9: the owner deferred the full idle performance matrix. Native ARM64 runtime performance is unmeasured. | [M9 gate and measurements](PERF.md#m9-gate-result) |
-| M10: clean install, data-preserving update and uninstall still need customer-path evidence on x64 and native ARM64. Release-ref protection and native dependency provenance also remain open. | [Deployment gate matrix](plans/dep19-deployment-gate-matrix.md#requirement-to-evidence-matrix) · [Release plan](plans/deployment-readiness.md) |
+| M10: verify the protected tag run and native dependency provenance, then exercise clean install, update with retained data and uninstall on x64 and native ARM64. | [GitHub rules](guides/ci.md#repository-rules) · [Deployment gate matrix](plans/dep19-deployment-gate-matrix.md#requirement-to-evidence-matrix) · [Release plan](plans/deployment-readiness.md) |
 
 **Source release:** Rights for the original Store backgrounds remain unverified.
 All eight replacements on `dev` have documented CC0 provenance. [Written contributor consent in #14](https://github.com/Dvaderfun/wintodo/issues/14#issuecomment-7416582569)

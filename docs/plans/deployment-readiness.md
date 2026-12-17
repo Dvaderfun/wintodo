@@ -669,8 +669,9 @@ Targets: `.github/workflows/`, dependency update/scanner configuration,
       trusted-source x64/ARM64 Release AOT validation on an appropriate cadence.
 - [x] Record compiler/SDK/CLI/package versions and source commit. Sanitize TRX,
       coverage/log artifacts; set deliberate retention and upload paths.
-- [ ] Verify actual GitHub protection/plan support, required checks and protected
-      release refs; record settings evidence without exposing account identities.
+- [x] Verify the GitHub plan supports active branch and tag rules and check
+      the required CI context against the [live settings](../guides/ci.md#repository-rules).
+- [ ] Confirm the protected-ref flag and release checks on an authorized tag run.
 
 Acceptance: a fresh checkout reproduces successful CI with reviewed dependency
 resolution, no unresolved scanner findings and no PR access to signing authority.
@@ -682,11 +683,10 @@ audit checks pass. Twenty checked-in lockfiles cover ordinary and AOT target
 graphs; 17 focused checks verify all eight supported restore forms and reject
 dependency/hash drift, missing direct/reference locks and locked force-evaluate.
 Explicit update mode remains available. SDK runtime downloads and serviced
-native tools still need exact candidate evidence. Actual `windows-2025`
-execution, native/tool advisory dispositions and required-ref/check enforcement
-remain open.
-The private repository's protection/ruleset APIs return the recorded HTTP 403
-plan limitation; no remote settings or visibility changed.
+native tools still need exact candidate evidence. The
+[17 December Windows run](https://github.com/Dvaderfun/wintodo/actions/runs/50049333084)
+passed the build and test job. Native/tool review and the protected
+candidate run remain open.
 
 ### DEP-16 — Finalize identity, version and package contents
 
@@ -1798,6 +1798,19 @@ and privacy policy had been approved. Effective main/tag protection, native vend
 background rights, licence terms and final artifact review remain open.
 The [owner's Store-signed install/update/uninstall checks](../guides/release-checklist.md)
 on x64 and native ARM64 and the hosted main packaging run remain open.
+
+### 17 December 2026 — DEP-15 and DEP-18 GitHub checks
+
+**PASS for settings.** At `main` commit `37221ad`, GitHub reported
+`protected: true` and the [required check and tag rules](../guides/ci.md#repository-rules)
+were active. GitHub marked a failing `build-and-test` as required and
+blocked the affected PR. The manual Windows run on `215c2b2` succeeded.
+GitHub's check-run API marked that job required for draft PR #21, while
+the PR summary showed no checks.
+
+**PENDING for release.** Recheck the PR on the final commit. The reviewed
+main pin is unset. No release tag was created, so the tag event and both
+hosted candidate builds still need verification.
 
 Record each result with work ID, PASS/FAIL/PENDING/SKIPPED/DEFERRED status,
 source commit, candidate hash where relevant, environment, evidence location and
