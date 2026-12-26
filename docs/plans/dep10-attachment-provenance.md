@@ -131,3 +131,27 @@ path from a declined launch. For the next diagnostic run, capture which
 branch ran, whether Wintodo was in the foreground at the call, and whether
 the call was on the UI thread. Keep paths and document contents out of the
 trace. The existing 4/5 result stands.
+
+### WintodoTest on 2026-12-26
+
+The diagnostic run confirmed that Wintodo was in the foreground, on the
+UI thread and had an available handler. `LaunchFileAsync` returned false.
+Initializing `LauncherOptions` with the main window handle made the Windows
+confirmation visible. The app still sets `TreatAsUntrusted` and preserves the
+Internet marker and Windows file restrictions.
+
+**4/5 passed.** The guest identified the new “Did you mean to switch apps?”
+window, verified that Wintodo requested Notepad and captured the prompt.
+WinApp 0.8 supplied the button name without a slug. The invocation failed
+before the document opened. The test now selects the uniquely identified
+button by name and type in that specific dialog. Recheck Notepad opening
+and preservation of the Internet marker before closing this row.
+The diagnostic and prompt runs are recorded in
+`run-attachment-provenance-gate-20261225-232026.log`,
+`run-attachment-provenance-gate-20261225-233547.log` and
+`run-attachment-provenance-gate-20261225-234206.log` (UTC).
+
+The full import wizard passed 25/25 in `WintodoTest`, including duplicate
+prevention, expired sign-in and retry. All 13 captures were reviewed.
+See `run-import-gate-20261226-000130.log`. The wizard uses synthetic data
+and does not exercise opening the attachment in a separate app.

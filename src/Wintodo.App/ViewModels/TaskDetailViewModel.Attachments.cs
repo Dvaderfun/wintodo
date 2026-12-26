@@ -114,9 +114,10 @@ public sealed partial class TaskDetailViewModel
         try
         {
             StorageFile file = await StorageFile.GetFileFromPathAsync(path);
-            // Imported and locally picked files are external content. Retain the
-            // Windows file-type restrictions and ask Windows to show its warning.
-            if (!await Launcher.LaunchFileAsync(file, new LauncherOptions { TreatAsUntrusted = true }))
+            // The Windows warning for untrusted files needs a desktop owner window.
+            var options = new LauncherOptions { TreatAsUntrusted = true };
+            WinRT.Interop.InitializeWithWindow.Initialize(options, App.WindowHandle);
+            if (!await Launcher.LaunchFileAsync(file, options))
             {
                 ShowError(_resources.GetString("Detail_AttachmentOpenFailed"));
             }
