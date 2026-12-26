@@ -3,24 +3,29 @@
 ## Current state
 
 **Windows ships in the Microsoft Store.** The last verified Store install is
-`1.0.1.0`. The [DEV preview](guides/design-dev-preview.md) offers custom CalDAV
-and Cloud sign-in. Both unsigned Store qualification packages passed structure
-and privacy checks. The x64 qualification and release layouts passed the
+`1.0.1.0`. On December 26 the unsigned x64 and ARM64 Store qualification
+packages and [2.0 rehearsal](plans/dep18-candidate-handoff.md) passed structure
+and privacy checks. Both extracted x64 layouts passed the
 [billing control checks](guides/windows-store-qualification.md) in `WintodoTest`.
-Real checkout and restore need a Store-installed flight.
+Real checkout and restore need a Store-installed flight. The native
+dependency inventory and signed package checks are still open.
 
 Windows on `dev` supports bounded `429 Retry-After` backoff and in-app Cloud
-account deletion with local task retention. The build passed with zero
-warnings, all 878 .NET tests passed with default parallelism and all 273 script
-checks passed. The [attachment gate](plans/dep10-attachment-provenance.md)
-passed 4/5. Opening an imported text file still fails in the guest.
+account deletion with local task retention, even after declining a trial.
+The build passed with zero warnings, all 884 .NET tests passed with default
+parallelism and all 273 script checks passed. The guest passed 25/25 import,
+10/10 configured sign-in and 5/5 newer-database checks. The
+[attachment gate](plans/dep10-attachment-provenance.md) passed 4/5. Windows
+showed the expected warning. The corrected test still needs to verify that
+Notepad opens and the Internet marker remains.
 M11 (deep subtasks) and M12 (tags and saved filters) are outside this release.
 
 **Production My Day sync:** On December 8 the owner confirmed that tasks added
 on Windows appear on the Pixel 10 Pro and vice versa with both DEV apps open,
 without manual refresh. **Next Cloud gate:** publish a new custom list and
 check that its tasks reach the other device while an unselected local list
-stays private.
+stays private. The December 26 [isolated Windows run](plans/safe-sync.md#windows-account-deletion-and-cross-device-checks--2026-12-26)
+passed selective sharing and offline restart. The Pixel was unavailable.
 
 The December 10 Windows/Android library run passed selective sharing,
 offline restart with peer edits, and a fresh 359-resource download against
@@ -79,7 +84,7 @@ have project homes. Windows is the only shipping client.
 | Verify purchase, restore, renewal, expiry and refunds with a Store-associated installation. | [Store qualification](guides/windows-store-qualification.md) · [Safe sync plan](plans/safe-sync.md#work-and-release-gates) |
 | Pixel 10 Pro wireless ADB verification (pending device availability over Wi-Fi) and hosted two-device custom-list publish test. | [Isolated Pixel checks](../mobile/tools/pixel-sync/README.md) · [M13 procedure](guides/release-checklist.md#m13-real-server-convergence-and-conflicts) |
 | M6–M8: import an exported calendar into Nextcloud Tasks or Thunderbird; check a reminder after reboot and the visible badge; listen with Narrator. | [Owner checklist and result rows](guides/release-checklist.md#result-record) |
-| M13: complete the Windows real-server scenarios, including **Keep both**, and verify the conflict dialog with UI Automation. The library handoff does not close these rows. | [M13 procedure](guides/release-checklist.md#m13-real-server-convergence-and-conflicts) |
+| M13: all three conflict choices passed on x64 Debug and Native AOT with a local test server. Repeat with the final installed package and finish Radicale and Nextcloud convergence checks. | [M13 procedure](guides/release-checklist.md#m13-real-server-convergence-and-conflicts) |
 | Microsoft To Do import: the personal-account gate passed. Work/school sign-in, consent and import still need an owner test. | [Import acceptance](IMPORT-PLAN.md#10-as-built-2026-10-19) |
 | M9: the owner deferred the full idle performance matrix. Native ARM64 runtime performance is unmeasured. | [M9 gate and measurements](PERF.md#m9-gate-result) |
 | M10: verify the protected tag run and native dependency provenance, then exercise clean install, update with retained data and uninstall on x64 and native ARM64. | [GitHub rules](guides/ci.md#repository-rules) · [Deployment gate matrix](plans/dep19-deployment-gate-matrix.md#requirement-to-evidence-matrix) · [Release plan](plans/deployment-readiness.md) |

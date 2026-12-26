@@ -76,6 +76,16 @@ passed the same availability checks against the ordinary Debug app in
 `run-cloud-store-qualification-gate-20261216-220132.log` (UTC).
 Each run used the extracted MSIX layout without a Store account or purchase.
 
+**2026-12-26** — Source `9ce5270b615b` produced a provisional unsigned
+`1.9.1.0` pair for private testing. The x64 and ARM64 packages passed
+structure and privacy checks. Both carried the same verified public
+registration as the [2.0 rehearsal](../plans/dep18-candidate-handoff.md).
+In `WintodoTest`, Restore, plan selection and renewal management were absent
+from ordinary Settings and enabled with the expected names in each extracted
+x64 layout. The logs are `run-cloud-store-qualification-gate-20261226-002938.log`
+and `run-cloud-store-qualification-gate-20261226-003136.log` (UTC).
+No package was submitted and no checkout or restore was performed.
+
 ## Record the result
 
 Using the designated Wintodo account, verify the Store's actual product,

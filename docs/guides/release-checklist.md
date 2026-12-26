@@ -213,7 +213,7 @@ Use one row per observation when the owner reports results:
 | M8 Narrator | PENDING | | | |
 | M13 Radicale convergence/unknown properties | PENDING | | | |
 | M13 Nextcloud convergence/unknown properties | PENDING | | | |
-| M13 conflict chooser / UI Automation on the final package | PENDING | | | Debug x64 loopback passed 22/22 on December 26. Guest log `run-m13-gate-20261225-235035.log` (UTC). |
+| M13 conflict chooser / UI Automation on the final package | PENDING | | | Debug and Native AOT x64 each passed 22/22 against the loopback server, including all three choices. Guest logs `run-m13-gate-20261225-235035.log` and `run-m13-gate-20261226-003438.log` (UTC). |
 | M10 clean install / launch | PENDING | | | |
 | M10 uninstall cleanup | PENDING | | | |
 

@@ -67,6 +67,14 @@ In `WintodoTest`, the configured browser fixture passed cancellation, deletion
 without a trial or a device, rejection of a different ID with the same name,
 and verified deletion with local tasks retained. The ordinary M13 suite passed
 19 checks in the same run (`run-sync-sign-in-gate-20261225-232829.log`).
+All ten configured checks passed again on the qualification source
+(`run-sync-sign-in-gate-20261226-004545.log`). The packaged app shared only
+the selected list, retained an offline completion across restart and received
+a new peer task on reconnect without a manual refresh
+(`run-foreground-cloud-gate-20261226-004244.log`). The newer-schema guard
+passed all five checks including closing and reopening without writing
+(`run-schema-guard-gate-20261226-004925.log`).
+
 The [two-library handoff](../../mobile/tools/caldav-gate/README.md) also
 passed against the disposable in-memory service on Windows. It covered
 selected lists, task and step IDs, offline restart, conflicts, resubscription
