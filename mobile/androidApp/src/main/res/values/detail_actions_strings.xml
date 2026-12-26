@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="delete_task_question">Delete this task?</string>
+    <string name="task_deleted">Task deleted</string>
+    <string name="delete_named_task_hint">“%1$s” and its steps will be deleted. You can undo this.</string>
+</resources>

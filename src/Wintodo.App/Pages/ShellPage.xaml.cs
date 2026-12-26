@@ -25,6 +25,7 @@ public sealed partial class ShellPage : Page
     private const uint HighContrastOn = 0x0001;
     private readonly ResourceLoader _resources = new();
     private readonly UISettings _uiSettings = new();
+    internal bool AreAnimationsEnabled => _uiSettings.AnimationsEnabled;
     private readonly Dictionary<string, NavigationViewItem> _navigationItems =
         new(StringComparer.Ordinal);
     private readonly IClock _clock;
@@ -37,7 +38,6 @@ public sealed partial class ShellPage : Page
     private bool _isSyncConflictDialogOpen;
     private bool _isNavigationInitialized;
     private bool _isRebuildingNavigation;
-    private bool _isHighContrast;
     private bool _isShortcutsDialogOpen;
     private bool _taskListEventsAttached;
     private ShellListItemViewModel? _selectedList;
@@ -46,24 +46,14 @@ public sealed partial class ShellPage : Page
     internal ShellPage(
         ITaskStore taskStore,
         IClock clock,
-        ShellStateService stateService,
         WindowsIntegrationService windowsIntegration,
-        IStartupTaskService startupTaskService,
-        CalDavSyncService syncService,
-        ImportEnvironment importEnvironment)
+        ShellViewModel viewModel)
     {
         _clock = clock;
         _taskStore = taskStore;
         _windowsIntegration = windowsIntegration;
-        _isHighContrast = IsSystemHighContrastEnabled();
-        ViewModel = new ShellViewModel(
-            taskStore,
-            clock,
-            stateService,
-            startupTaskService,
-            syncService,
-            windowsIntegration,
-            importEnvironment);
+        IsHighContrast = IsSystemHighContrastEnabled();
+        ViewModel = viewModel;
         KeyboardShortcuts = CreateKeyboardShortcuts();
         InitializeComponent();
         AddPunctuationAccelerators();
@@ -80,6 +70,7 @@ public sealed partial class ShellPage : Page
         ViewModel.AppearanceSettingsChanged += OnAppearanceSettingsChanged;
         ViewModel.UserListVisited += OnUserListVisited;
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ViewModel.RestoreDetailSelectionRequested += task => TaskList.SelectTask(task);
         ViewModel.SyncConflictsRequested += OnSyncConflictsRequested;
         ViewModel.CustomListIconRequested += OnCustomListIconRequested;
         ShellRoot.ActualThemeChanged += OnActualThemeChanged;
@@ -100,6 +91,15 @@ public sealed partial class ShellPage : Page
 
     public ShellViewModel ViewModel { get; }
 
+    public static readonly DependencyProperty IsHighContrastProperty =
+        DependencyProperty.Register(nameof(IsHighContrast), typeof(bool), typeof(ShellPage), new PropertyMetadata(false));
+
+    public bool IsHighContrast
+    {
+        get => (bool)GetValue(IsHighContrastProperty);
+        private set => SetValue(IsHighContrastProperty, value);
+    }
+
     public IList<object> KeyboardShortcuts { get; }
 
     internal event Action? SearchFocusRequested;
@@ -113,7 +113,18 @@ public sealed partial class ShellPage : Page
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(ShellViewModel.IsCreatingList)
+        if (args.PropertyName == nameof(ShellViewModel.IsSyncConnected) && _backgroundSyncStarted)
+        {
+            // Connect performs its own initial sync. Only arm the recurring timer here.
+            if (ViewModel.IsSyncConnected) _lastSyncAttempt = _clock.UtcNow;
+            UpdateBackgroundSyncTimer();
+            TraceTimerState("account");
+        }
+        else if (args.PropertyName == nameof(ShellViewModel.SyncListSummary) && _backgroundSyncStarted && !_pollRunning)
+        {
+            UpdateBackgroundSyncTimer();
+        }
+        else if (args.PropertyName == nameof(ShellViewModel.IsCreatingList)
             && ViewModel.IsCreatingList)
         {
             DispatcherQueue.TryEnqueue(() =>
@@ -145,10 +156,11 @@ public sealed partial class ShellPage : Page
         {
             if (ViewModel.IsDetailPaneOpen)
             {
-                VisualStateManager.GoToState(this, "DetailOpen", useTransitions: true);
+                VisualStateManager.GoToState(this, "DetailOpen", useTransitions: false);
             }
             else
             {
+                if (ViewModel.IsDetailPaneLoaded) TaskDetail?.DismissTaskPickers();
                 if (_taskListEventsAttached && ViewModel.TaskList.SelectionCount <= 1)
                 {
                     TaskList.ClearTaskSelection();
@@ -157,11 +169,15 @@ public sealed partial class ShellPage : Page
                 _ = CloseDetailVisualAsync();
             }
         }
+        else if (args.PropertyName == nameof(ShellViewModel.IsDetailEditorReady) && !ViewModel.IsDetailEditorReady)
+        {
+            TaskDetail?.DismissTaskPickers();
+        }
     }
 
-    private async void OnTaskOpenRequested(TaskItemViewModel task)
+    private async void OnTaskOpenRequested(TaskItemViewModel task, bool explicitlyActivated)
     {
-        await ViewModel.OpenDetailAsync(task);
+        await ViewModel.OpenDetailAsync(task, refresh: explicitlyActivated && ViewModel.IsEditingSelectedTask(task.Uid));
     }
 
     private void OnTaskCloseRequested()
@@ -189,7 +205,7 @@ public sealed partial class ShellPage : Page
     private async Task CloseDetailVisualAsync()
     {
         VisualStateManager.GoToState(this, "DetailClosing", useTransitions: true);
-        if (new UISettings().AnimationsEnabled)
+        if (AreAnimationsEnabled)
         {
             await Task.Delay(TimeSpan.FromMilliseconds(150));
         }

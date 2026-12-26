@@ -13,6 +13,35 @@ namespace Wintodo.Sync.Tests;
 public sealed partial class CalDavSyncServiceTests
 {
     [Fact]
+    public async Task CompletingSparseRemoteTaskPublishesCompletionEvenWhenOriginallyAbsent()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using MoveTestFixture fixture = await MoveTestFixture.CreateAsync();
+        string href = fixture.SourceHref;
+        byte[] original = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory,
+            "fixtures", "ical", "task-move-missing-revision.ics"), ct);
+        fixture.Server.Seed(href, original);
+        Assert.Equal(SyncRunStatus.Success, (await fixture.SyncAsync()).Status);
+
+        const string uid = "move-revision-test";
+        await fixture.Store.CompleteTaskAsync(uid, ct);
+        Assert.Equal(SyncRunStatus.Success, (await fixture.SyncAsync()).Status);
+        TodoTask completed = Assert.Single(fixture.Server.Tasks(fixture.Source.RemoteUrl!));
+        Assert.Equal(uid, completed.Uid);
+        Assert.Equal(Wintodo.Core.Models.TaskStatus.Completed, completed.Status);
+        Assert.Equal(100, completed.PercentComplete);
+        Assert.Equal(fixture.Clock.UtcNow, completed.CompletedAt);
+
+        await fixture.Store.UncompleteTaskAsync(uid, ct);
+        Assert.Equal(SyncRunStatus.Success, (await fixture.SyncAsync()).Status);
+        TodoTask reopened = Assert.Single(fixture.Server.Tasks(fixture.Source.RemoteUrl!));
+        Assert.Equal(Wintodo.Core.Models.TaskStatus.NeedsAction, reopened.Status);
+        Assert.Null(reopened.CompletedAt);
+        Assert.Contains("X-SYNTHETIC-MOVE-UNKNOWN:retained",
+            Encoding.UTF8.GetString(fixture.Server.Content(href)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task RestoredList_RecreatesCollectionBeforePushingItsTasks()
     {
         await using SyncFixture f = await SyncFixture.CreateAsync();

@@ -47,8 +47,7 @@ public sealed partial class CalDavSyncService
             }
             catch (CalDavProtocolException exception)
             {
-                result.Status = SyncRunStatus.Error;
-                result.ErrorMessage = DiagnosticException.Describe(exception, exception.StatusCode);
+                SetProtocolFailure(result, exception);
             }
         }
         if ((await _store.GetPendingTaskMovesAsync(accountId, cancellationToken)

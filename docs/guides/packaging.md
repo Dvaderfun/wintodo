@@ -10,7 +10,9 @@ Store signing/certification and
 data-preserving updates of the production family remain to be tested.
 [ADR-019](../adr/ADR-019-store-first-source-available-release.md)
 selects Store-first under Univera LLC; no purchased CA certificate or direct
-production-signing job is needed for that route. See
+production-signing job is needed for that route. [ADR-027](../adr/ADR-027-mpl-2-0-open-source-license.md)
+relicences first-party source under [MPL-2.0](../../LICENSE) while keeping
+official brand and visual assets reserved in [TRADEMARKS.md](../../TRADEMARKS.md). See
 [Store preparation](../plans/deployment-store-first-preparation.md) and the
 [signing/licensing recommendation](../plans/deployment-signing-licensing-recommendation.md).
 The remaining decisions, owner-run checks and clean-install premise are tracked
@@ -90,9 +92,15 @@ symbols/build recipes and embedded first-party PDBs, and checks profile paths an
 explicit private roots/markers in UTF-8/UTF-16 and JSON-escaped forms. Supply a
 private JSON string array through `--marker-file` for synthetic private markers;
 matches and filenames are never printed. Review its sanitized JSON counters and
-hashes. Nonidentifying vendor CodeView paths are counted separately; this gate
-does not claim to remove Microsoft's own build paths or replace the source secret
-scan and final attribution review. Bundles require scanning each contained MSIX.
+hashes. Nonidentifying vendor CodeView paths are counted separately. For Windows
+App SDK 2.7.0, the scanner also reports Microsoft's generic NuGet build-account
+prefix as informational in the [reviewed DLLs](../../scripts/windowsappsdk-2.7.0-vendor-profile.json).
+The manifest records the signed NuGet archive, catalog digest, archive entry and
+DLL SHA-256 for each architecture. The shipped file must match the expected
+package-relative name, PE architecture and bytes. Every other profile path, and
+every explicitly supplied private marker, is still checked in those DLLs.
+An SDK update needs its own provenance review. Bundles require scanning each
+contained MSIX.
 
 Any package content change requires rebuilding/repackaging/re-signing and a fresh
 scan. Intermediate/unsigned PASS cannot close final signed-package acceptance.
@@ -108,8 +116,26 @@ signing material, certificate installation, GitHub Release creation or Store
 publishing in CI. The selected first route is now Store-first; existing unsigned
 jobs remain preparation, not Store-upload or certification acceptance.
 Ordinary main pushes and PRs run build/test and security
-checks. Tag names do not change the placeholder manifest version. See
+checks. Tag names do not change the committed manifest version. See
 [CI policy and remaining enforcement gates](ci.md).
+
+[Test-ReleasePackage.py](../../scripts/Test-ReleasePackage.py) rejects
+`Assets/WintodoCloud.json` by default, including when the rest of the payload
+is allowlisted. The DEV builder passes its verified production registration as
+`--approved-cloud-registration <JSON>`. The checker validates the public fields
+and HTTPS addresses and compares the file with the signed package byte for byte.
+That flag cannot admit the shipping Store identity.
+
+| Build | Cloud policy for the exact MSIX |
+|---|---|
+| Maintenance and other release tags | `--require-cloud-disabled` rejects a packaged Cloud registration. |
+| [Restricted Store flight](windows-store-qualification.md) | `WintodoStoreQualification=true` and `--store-qualification-registration <JSON>` require the Store identity and verified production registration. |
+| Protected `v2.0.0` tag, committed version `2.0.0.0` | `WintodoStoreRelease=true` and `--store-cloud-registration <JSON>` require the same identity and registration. The public policy rejects the 1.x flight. |
+
+For the Cloud release, pass the same independently verified Windows registration
+to `Export-ReleaseSbom.py` and `Test-ReleaseCandidate.py` using
+`--store-cloud-registration <JSON>`. Never derive the expected bytes from the
+package under review. These checks do not authorize distribution.
 
 Tag candidates also require the exact source/tag/main and version checks in
 [the release-ref policy](../plans/dep18-release-ref-policy.md). Configure the

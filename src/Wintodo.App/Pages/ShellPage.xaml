@@ -10,7 +10,30 @@
     xmlns:sizers="using:CommunityToolkit.WinUI.Controls"
     xmlns:viewModels="using:Wintodo.ViewModels"
     x:Name="RootPage"
+    KeyboardAcceleratorPlacementMode="Hidden"
     mc:Ignorable="d">
+
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="ListAccentBrush" Color="{ThemeResource SystemAccentColorDark2}" />
+                    <StaticResource x:Key="ListHeaderPlaceholderBrush" ResourceKey="ListAccentBrush" />
+                    <StaticResource x:Key="NavigationViewSelectionIndicatorForeground" ResourceKey="ListAccentBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="ListAccentBrush" Color="{ThemeResource SystemAccentColorLight3}" />
+                    <StaticResource x:Key="ListHeaderPlaceholderBrush" ResourceKey="ListAccentBrush" />
+                    <StaticResource x:Key="NavigationViewSelectionIndicatorForeground" ResourceKey="ListAccentBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <StaticResource x:Key="ListAccentBrush" ResourceKey="SystemColorHighlightColorBrush" />
+                    <StaticResource x:Key="ListHeaderPlaceholderBrush" ResourceKey="SystemColorWindowTextColorBrush" />
+                    <StaticResource x:Key="NavigationViewSelectionIndicatorForeground" ResourceKey="SystemColorHighlightColorBrush" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </Page.Resources>
 
     <Page.KeyboardAccelerators>
         <KeyboardAccelerator Key="L" Modifiers="Control" Invoked="OnNewListAccelerator" />
@@ -103,9 +126,6 @@
             <VisualStateGroup x:Name="DetailPaneStates">
                 <VisualStateGroup.Transitions>
                     <VisualTransition
-                        To="DetailOpen"
-                        GeneratedDuration="0:0:0.2" />
-                    <VisualTransition
                         To="DetailClosing"
                         GeneratedDuration="0:0:0.15" />
                 </VisualStateGroup.Transitions>
@@ -156,7 +176,7 @@
                     <NavigationViewItem.Icon>
                         <FontIcon
                             x:Name="MyDayNavigationIcon"
-                            Foreground="{x:Bind ViewModel.MyDayIconBrush, Mode=OneWay}"
+                            Style="{x:Bind controls:CategoryIconStyles.ForNavigation(ViewModel.MyDayIconColor, IsHighContrast), Mode=OneWay}"
                             Glyph="&#xE706;" />
                     </NavigationViewItem.Icon>
                     <NavigationViewItem.InfoBadge>
@@ -177,7 +197,7 @@
                     <NavigationViewItem.Icon>
                         <FontIcon
                             x:Name="ImportantNavigationIcon"
-                            Foreground="{x:Bind ViewModel.ImportantIconBrush, Mode=OneWay}"
+                            Style="{x:Bind controls:CategoryIconStyles.ForNavigation(ViewModel.ImportantIconColor, IsHighContrast), Mode=OneWay}"
                             Glyph="&#xE734;" />
                     </NavigationViewItem.Icon>
                     <NavigationViewItem.InfoBadge>
@@ -198,7 +218,7 @@
                     <NavigationViewItem.Icon>
                         <FontIcon
                             x:Name="PlannedNavigationIcon"
-                            Foreground="{x:Bind ViewModel.PlannedIconBrush, Mode=OneWay}"
+                            Style="{x:Bind controls:CategoryIconStyles.ForNavigation(ViewModel.PlannedIconColor, IsHighContrast), Mode=OneWay}"
                             Glyph="&#xE787;" />
                     </NavigationViewItem.Icon>
                     <NavigationViewItem.InfoBadge>
@@ -219,7 +239,7 @@
                     <NavigationViewItem.Icon>
                         <FontIcon
                             x:Name="AllNavigationIcon"
-                            Foreground="{x:Bind ViewModel.AllIconBrush, Mode=OneWay}"
+                            Style="{x:Bind controls:CategoryIconStyles.ForNavigation(ViewModel.AllIconColor, IsHighContrast), Mode=OneWay}"
                             Glyph="&#xE8FD;" />
                     </NavigationViewItem.Icon>
                     <NavigationViewItem.InfoBadge>
@@ -240,7 +260,7 @@
                     <NavigationViewItem.Icon>
                         <FontIcon
                             x:Name="CompletedNavigationIcon"
-                            Foreground="{x:Bind ViewModel.CompletedIconBrush, Mode=OneWay}"
+                            Style="{x:Bind controls:CategoryIconStyles.ForNavigation(ViewModel.CompletedIconColor, IsHighContrast), Mode=OneWay}"
                             Glyph="&#xE930;" />
                     </NavigationViewItem.Icon>
                     <NavigationViewItem.InfoBadge>
@@ -260,7 +280,7 @@
                     <NavigationViewItem.Icon>
                         <FontIcon
                             x:Name="TasksNavigationIcon"
-                            Foreground="{x:Bind ViewModel.TasksIconBrush, Mode=OneWay}"
+                            Style="{x:Bind controls:CategoryIconStyles.ForNavigation(ViewModel.TasksIconColor, IsHighContrast), Mode=OneWay}"
                             Glyph="&#xE80F;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
@@ -471,6 +491,7 @@
                             Padding="24,16,24,0">
                             <controls:TaskListView
                                 x:Name="TaskList"
+                                Margin="0,0,-24,0"
                                 Loaded="OnTaskListLoaded"
                                 ViewModel="{x:Bind ViewModel.TaskList, Mode=OneWay}"
                                 Visibility="{x:Bind controls:TaskListView.BoolToVisibility(ViewModel.IsTaskListVisible), Mode=OneWay}" />
@@ -494,10 +515,11 @@
                     x:Name="DetailHost"
                     Grid.Column="1"
                     MinWidth="320"
-                    MaxWidth="720"
+                    MaxWidth="960"
                     Margin="8"
                     HorizontalAlignment="Right"
                     Visibility="Collapsed"
+                    SizeChanged="OnDetailHostSizeChanged"
                     Width="{x:Bind ViewModel.DetailPaneWidth, Mode=TwoWay}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="12" />
@@ -508,6 +530,8 @@
                         Grid.Column="0"
                         AutomationProperties.AutomationId="Todo.Detail.Sizer"
                         IsDragInverted="True"
+                        ManipulationStarted="OnDetailResizeStarted"
+                        ManipulationCompleted="OnDetailResizeCompleted"
                         Orientation="Vertical"
                         TargetControl="{x:Bind DetailHost, Mode=OneTime}" />
                     <Border
@@ -532,8 +556,76 @@
                                 x:Name="TaskDetail"
                                 AutomationProperties.AutomationId="Todo.Detail.View"
                                 Loaded="OnTaskDetailLoaded"
+                                Visibility="{x:Bind local:ShellPage.BoolToVisibility(ViewModel.IsDetailEditorReady), Mode=OneWay}"
                                 ViewModel="{x:Bind ViewModel.Detail, Mode=OneWay}"
                                 x:Load="{x:Bind ViewModel.IsDetailPaneLoaded, Mode=OneWay}" />
+                            <!-- This header can paint without constructing the editor or exposing the previous task. -->
+                            <Grid
+                                Margin="16"
+                                VerticalAlignment="Top"
+                                ColumnSpacing="4"
+                                RowSpacing="8"
+                                Visibility="{x:Bind local:ShellPage.BoolToVisibility(ViewModel.HasDetailPreview), Mode=OneWay}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="32" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="32" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Button
+                                    x:Uid="DetailCloseButton"
+                                    Grid.Column="2"
+                                    Width="32" Height="32" Padding="0" HorizontalAlignment="Right"
+                                    AutomationProperties.AutomationId="Todo.Detail.PreviewClose"
+                                    Command="{x:Bind ViewModel.CloseDetailPreviewCommand, Mode=OneTime}"
+                                    Style="{StaticResource SubtleButtonStyle}">
+                                    <FontIcon Glyph="&#xE711;" />
+                                </Button>
+                                <Grid Grid.Row="1" Width="24" Height="24" Margin="0,4,0,0" VerticalAlignment="Top"
+                                      AutomationProperties.AccessibilityView="Raw">
+                                    <Ellipse Stroke="{ThemeResource TextFillColorSecondaryBrush}" StrokeThickness="1" />
+                                    <Grid Visibility="{x:Bind local:ShellPage.BoolToVisibility(ViewModel.IsPreviewCompleted), Mode=OneWay}">
+                                        <Ellipse Fill="{ThemeResource ListAccentBrush}" />
+                                        <FontIcon Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" Glyph="&#xE73E;" />
+                                    </Grid>
+                                </Grid>
+                                <TextBlock
+                                    Grid.Row="1"
+                                    Grid.Column="1"
+                                    Margin="12,8,8,0"
+                                    MaxLines="3"
+                                    AutomationProperties.AutomationId="Todo.Detail.PreviewTitle"
+                                    Style="{StaticResource BodyTextBlockStyle}"
+                                    Text="{x:Bind ViewModel.DetailPreviewTitle, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis"
+                                    TextWrapping="Wrap" />
+                                <FontIcon
+                                    Grid.Row="1"
+                                    Grid.Column="2"
+                                    Height="32"
+                                    VerticalAlignment="Top"
+                                    AutomationProperties.AccessibilityView="Raw"
+                                    Foreground="{ThemeResource ListAccentBrush}"
+                                    Glyph="{x:Bind controls:TaskDetailView.ImportanceGlyph(ViewModel.IsPreviewImportant), Mode=OneWay}" />
+                                <StackPanel
+                                    Grid.Row="2" Grid.ColumnSpan="3"
+                                    Spacing="8"
+                                    Visibility="{x:Bind local:ShellPage.BoolToVisibility(ViewModel.IsDetailLoadError), Mode=OneWay}">
+                                    <TextBlock
+                                        AutomationProperties.LiveSetting="Polite"
+                                        Style="{StaticResource BodyTextBlockStyle}"
+                                        Text="{x:Bind ViewModel.DetailLoadFailedText, Mode=OneTime}"
+                                        TextWrapping="Wrap" />
+                                    <Button
+                                        x:Uid="DetailLoadRetry"
+                                        AutomationProperties.AutomationId="Todo.Detail.RetryOpen"
+                                        Command="{x:Bind ViewModel.RetryDetailLoadCommand, Mode=OneTime}" />
+                                </StackPanel>
+                            </Grid>
                         </Grid>
                     </Border>
                 </Grid>

@@ -102,8 +102,8 @@ runtime/assets, capabilities and activation declarations. Its sanitized
 `release-package.json` report accompanies the candidate. The independently
 approved complete payload inventory remains pending; source-manifest consistency
 does not by itself prove a Store reservation. The source now uses the
-[reserved Store identity](../plans/deployment-store-first-preparation.md#owner-supplied-identity-handoff)
-and version `1.0.0.0`; tags do not rewrite it. The Store supplies the production
+[reserved Store identity](../plans/deployment-store-first-preparation.md#owner-supplied-identity-handoff).
+Tags never rewrite the committed manifest. The Store supplies the production
 signature after approved submission. Installation and certification remain separate.
 
 Tag pushes must pass [the release-ref checker](../plans/dep18-release-ref-policy.md)
@@ -123,11 +123,25 @@ code. Synthetic real-Git regressions run in the existing script-test discovery.
 full lowercase reviewed `refs/remotes/origin/main` commit. A missing, malformed
 or stale pin rejects tag candidates. Optional `RELEASE_PREVIOUS_MSIX_VERSION`
 enables a strictly increasing four-part version check; omitting it leaves prior-
-version acceptance pending. Neither variable is configured by this local change.
+version acceptance pending. See [repository rules](#repository-rules) for the
+verified settings and the remaining release checks.
 These caller-supplied pins do not authenticate owner approval or replace actual
 remote protection. Both policy and privacy reports join the explicit artifact
 allowlist on tag runs, with `release_authorized: false`. Scheduled/manual main
 builds remain unsigned maintenance checks and omit the tag-only reports.
+
+Only a push of `v2.0.0` that passes those checks with manifest version
+`2.0.0.0` selects the Cloud Store build. Each runner verifies the Windows
+registration against the live service and sets `WintodoStoreRelease=true`
+and `WintodoCloudRegistrationFile` for restore, publish and packaging.
+Before publishing, the job checks that the release, billing and registration
+symbols are present and that preview and qualification symbols are absent.
+The package inspector and SBOM exporter must both accept the same verified
+registration via `--store-cloud-registration`. A failed check stops the job.
+Other tags and scheduled or manual main builds still require Cloud to be
+disabled. Review the tag selection before a later Cloud release.
+The [private billing flight](windows-store-qualification.md) has a separate
+builder. Neither path submits anything to the Store.
 
 Each unsigned matrix artifact also includes `release-sbom.json` and its
 separate `release-sbom-privacy.json` check. The CycloneDX exporter binds actual
@@ -243,16 +257,25 @@ the private report, update the narrow affected dependency/tool and rerun the
 full gate. A dependency/scanner exception requires an explicit documented owner
 disposition; do not suppress advisory warnings or silently skip scans.
 
-GitHub enforcement remains a release blocker. Read-only checks on 2026-11-08
-found the private repository's branch-protection and ruleset APIs both returned
-HTTP 403: “Upgrade to GitHub Pro or make this repository public to enable this
-feature.” No settings were changed. Required checks and protected release refs
-cannot be claimed as enforced until the owner resolves plan/visibility support
-and the exact protection settings are verified. Fresh remote CI and native
-advisory dispositions remain pending; see the
-[native/tool review](../plans/dep02-toolchain-review.md) for current evidence.
+### Repository rules
 
-Local verification (no app launch or desktop automation):
+On 17 December 2026 GitHub reported `main` protected at `37221ad`. The
+[branch rule](https://github.com/Dvaderfun/wintodo/rules/29806561) requires
+the `build-and-test` check from GitHub Actions (app ID `15368`) and blocks
+force pushes and deletion. The [tag rule](https://github.com/Dvaderfun/wintodo/rules/29806562)
+blocks updates and deletion for `refs/tags/v*`. Both rules are active
+with no bypass actors. The branch rule applies only to `main`.
+
+The previous Store version was verified as `1.0.1.0` and saved in
+`RELEASE_PREVIOUS_MSIX_VERSION`. Recheck it after any new Store delivery.
+Set `RELEASE_REVIEWED_MAIN_SHA` only after the final source is reviewed.
+Before creating a tag, verify the exact version, merged commit, required
+check and approved pin. During the first authorized tag run, confirm
+`GITHUB_REF_PROTECTED=true` and the successful release-ref check on both
+architectures. Native dependency review remains open in the
+[toolchain record](../plans/dep02-toolchain-review.md).
+
+### Local verification
 
 DEP-15 locked-restore checks pass on SDK 10.0.403: eight supported restore
 shapes, unchanged hashes for all 20 lockfiles, requested-version/content-hash

@@ -301,7 +301,7 @@ scope here.
 | IMP-04 | Sign-in spike → `MicrosoftSignInService` (activation routing, consent errors) | M | IMP-00 | code done (loopback redirect); personal-account sign-in, consent and token exchange passed 2026-10-19; **work/school account pending** |
 | IMP-05 | Import wizard control + Settings → Data entry + `--import-fixture` seam | L | IMP-02, IMP-03, IMP-04 | done |
 | IMP-06 | Onboarding Welcome surface (first-run detection, `.ics` card reuses M6) | M | IMP-05 | done |
-| IMP-07 | Import UI gate in the VM, M8 re-run, `/winui-code-review`, docs, PROGRESS, owner manual gate | M | IMP-06 | automated parts done; personal-account owner gate passed 2026-10-19 (see §10); expired-sign-in finding fixed; **work/school account open** |
+| IMP-07 | Import UI gate in the VM, M8 re-run, `/winui-code-review`, docs, owner manual gate (results in §10) | M | IMP-06 | automated parts done; personal-account owner gate passed 2026-10-19 (see §10); expired-sign-in finding fixed; **work/school account open** |
 
 IMP-02/03/04 can run in parallel once IMP-01 lands. Skills: `winui-design`
 before IMP-05/06 XAML, `winui-ui-testing` for IMP-07, and `winui-code-review`
@@ -471,7 +471,7 @@ here. IMP-18 needs a work account to verify the admin-consent path.
 | IMP-19 | Settings → Data shows every imported account | P2 UX | S | — | SettingsView, ShellVM settings, ImportWizardVM | done (7bd00d8; import 18/18) |
 | IMP-20 | Faster read: bounded parallel requests, measured | P3 perf | M | IMP-09 | MicrosoftTodoReader, GraphTodoClient, `docs/PERF.md` | done (3abee14; fixture perf 1/1, import 18/18) |
 | IMP-21 | Interrupted imports leave nothing behind | P3 robustness | S | IMP-09 | App startup, ImportWizardVM, Data import | done (fa1cd4d; cleanup tests pass, import 18/18) |
-| IMP-22 | Gate rows, M8 re-run, code review and docs for the polish | P3 | M | IMP-08…21 | `tests/ui/run-import-gate.ps1`, DESIGN §10.2/§12, PROGRESS | done (HEAD — IMP-22; import 20/20, M8 17/17, settings 9/9) |
+| IMP-22 | Gate rows, M8 re-run, code review and docs for the polish | P3 | M | IMP-08…21 | `tests/ui/run-import-gate.ps1`, DESIGN §10.2/§12, [archived results](PROGRESS-ARCHIVE.md#history) | done (HEAD — IMP-22; import 20/20, M8 17/17, settings 9/9) |
 | IMP-23 | 🔒 Remove an earlier import from Settings | P4 | M | IMP-12, IMP-19 | ADR-016 amendment, SettingsView, Data import | awaiting owner |
 | IMP-24 | 🔒 Refresh the token in memory during long imports | P4 | S | IMP-10 | ADR-016 amendment, MicrosoftSignInService | awaiting owner |
 | IMP-25 | Sanitize existing import exception traces | follow-up | S | — | ImportWizardVM, shell import traces | complete (DEP-08: safe formatter regressions, import VM 25/25 and capture review PASS) |
@@ -696,8 +696,8 @@ unclaimed. New rows in `run-import-gate.ps1`:
 - Select all and the live totals.
 
 Then rerun M8 for the changed surfaces, run `/winui-code-review` with nothing
-above informational, update DESIGN §10.2/§12, update this section's status
-table, and add a PROGRESS entry.
+above informational, update DESIGN §10.2/§12, record the results and any deviations
+in this section or its PR, and update the status table.
 
 ### 11.5 P4 — needs the owner first (🔒)
 

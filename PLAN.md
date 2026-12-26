@@ -3,7 +3,7 @@
 > **Audience:** any implementing agent (see `AGENTS.md`) and the human owner.
 > **Status:** approved plan, in progress. M0–M9 and M13 implemented (some gate rows
 > still open); M10 release preparation is in progress. M11–M12 are outside this release.
-> Current state: top of `docs/PROGRESS.md`. Code as built: `ARCHITECTURE.md`.
+> [Current state](docs/PROGRESS.md#current-state). Code as built: `ARCHITECTURE.md`.
 > Restructured by [ADR-010](docs/adr/ADR-010-ai-friendly-repo-docs.md): section
 > numbers are stable; moved sections are now pointers.
 
@@ -17,8 +17,8 @@
    this file to do a task.
 3. Work milestone by milestone. **Do not skip ahead.** Each milestone has an
    acceptance gate. If the gate fails, fix before moving on.
-4. At the end of every milestone: update `docs/PROGRESS.md` with what shipped,
-   what deviated from this plan, and why.
+4. At the end of every milestone, record what shipped, what deviated, and why in the
+   milestone plan or PR. Update the project handoff if that changes status or the next gate.
 
 `Wintodo` is the reserved Store name. The production package identity is
 assigned by Partner Center and must stay stable across updates. Keep localized
@@ -93,7 +93,7 @@ by ADR-010). Index and template: [`docs/adr/README.md`](docs/adr/README.md).
 
 | Layer | Choice | Why |
 |---|---|---|
-| UI framework | **WinUI (WinUI 3)**, Windows App SDK **2.3.1+ stable** (2.5.1 since 2026-10-10) | Current native Windows stack. Microsoft now writes "WinUI" for what was WinUI 3. |
+| UI framework | **WinUI (WinUI 3)**, Windows App SDK **2.3.1+ stable** (2.7.0 since 2026-11-25) | Current native Windows stack. Microsoft now writes "WinUI" for what was WinUI 3. |
 | Runtime | **.NET 10** (`net10.0-windows10.0.26100.0`) | Current LTS. Pin the exact SDK with its lockfiles ([ADR-020](docs/adr/ADR-020-pin-sdk-with-lockfiles.md)). |
 | Language | C# 14 | Partial properties (required by the modern `[ObservableProperty]` pattern), collection expressions. |
 | Packaging | **Packaged MSIX**, x64 + ARM64 | Required for `winapp run`, toasts, jump lists, badges, Store. |
@@ -313,8 +313,7 @@ hydration, initial query — and is the row that a real regression trips.
 ## 8. Milestones
 
 Each milestone: **Goal → Deliverables → Skills to invoke → Acceptance gate.**
-A milestone is done only when its gate passes. Record the result in
-`docs/PROGRESS.md`.
+A milestone is done only when its gate passes. Record the result with the milestone or its PR.
 
 Tooling named in completed milestones (`winui-search.exe`, installing skills into
 Codex, `BuildAndRun.ps1` flags) is as it was at the time. Current commands and
@@ -634,8 +633,11 @@ single pass), then `/winui-code-review`.
 ### M10 — Packaging and release
 
 Selected first production route: [ADR-019](docs/adr/ADR-019-store-first-source-available-release.md)
-uses Store MSIX under Univera LLC, Microsoft-managed Store signing, public
-source after review and free self-builds with commercial redistribution reserved.
+uses Store MSIX under Univera LLC and Microsoft-managed Store signing;
+[ADR-027](docs/adr/ADR-027-mpl-2-0-open-source-license.md) switches first-party
+source to [MPL-2.0](LICENSE) with brand and visual assets reserved separately
+in [TRADEMARKS.md](TRADEMARKS.md) (external contributor consent recorded in
+[#14](https://github.com/Dvaderfun/wintodo/issues/14#issuecomment-7416582569)).
 Development test signatures remain groundwork; direct production signing and
 downloads are a separate later route. The Store identity and `1.0.0.0` are in
 the manifest. Rights, Store certification and customer/runtime gates remain pending.
@@ -751,7 +753,7 @@ reminders become untestable.
 
 | Risk | Mitigation |
 |---|---|
-| ~~XAML compiler under `dotnet build` gives no diagnostic on malformed XAML~~ | Retired by ADR-010: fixed in Windows App SDK 2.1.3; we are on 2.5.1. |
+| ~~XAML compiler under `dotnet build` gives no diagnostic on malformed XAML~~ | Retired by ADR-010: fixed in Windows App SDK 2.1.3. |
 | `win-dev-skills` is preview v0.x; skill names and tooling can change (0.7 removed `BuildAndRun.ps1` and the bundled analyzer) | Skills are vendored at a pinned tag; bump deliberately with `scripts/Update-AgentSkills.ps1` after reading the changelog. Map by description if a name doesn't resolve. |
 | Native AOT surfaces a broken dependency late | `IsAotCompatible` + analyzers from M0; a weekly `dotnet publish -p:PublishAot=true` check from M1. |
 | Scheduled toasts are a UWP-API workaround, not a first-class WinAppSDK feature | Isolate behind `IReminderScheduler`; if the SDK ships a real scheduling API, swap one implementation. |

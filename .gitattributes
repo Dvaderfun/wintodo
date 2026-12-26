@@ -4,10 +4,27 @@
 # Release-ref checks bind the worktree manifest to its committed bytes on Windows.
 /src/Wintodo.App/Package.appxmanifest text eol=lf
 
+# The mobile wrapper and Xcode build script also run on Unix checkouts.
+/mobile/gradlew text eol=lf
+/mobile/gradlew.bat text eol=crlf
+/mobile/iosApp/*.sh text eol=lf
+
 # Preserve supplier legal bytes, including original line endings and whitespace.
 /src/Wintodo.App/Assets/ThirdPartyNotices.txt -text -whitespace
+/mobile/licenses/MaterialSymbols-LICENSE.txt -text -whitespace
 /.agents/skills/LICENSE -text
 /.claude/skills/LICENSE -text
+
+# Keep the exact reviewed client skill resources (including the Bash helper's LF).
+/.agents/skills/client-sources.json text eol=lf
+/.agents/skills/android-cli/** -text
+/.claude/skills/android-cli/** -text
+/.agents/skills/edge-to-edge/** -text
+/.claude/skills/edge-to-edge/** -text
+/.agents/skills/jetpack-compose-performance/** -text
+/.claude/skills/jetpack-compose-performance/** -text
+/.agents/skills/kotlin-tooling-native-build-performance/** -text
+/.claude/skills/kotlin-tooling-native-build-performance/** -text
 
 # Local indexing scaffolding is unnecessary in distributable source archives.
 /.codegraph export-ignore

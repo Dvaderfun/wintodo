@@ -1,0 +1,21 @@
+<resources>
+    <string name="list_accent_colors">List theme</string>
+    <string name="list_colors">List colors</string>
+    <string name="list_colors_hint">Each list has matching backgrounds and controls. Choose a color for your own lists in List options.</string>
+    <string name="material_you">Material You</string>
+    <string name="material_you_hint">Use your device’s color palette across all lists.</string>
+    <string name="material_you_fallback_hint">Use the app’s theme colors across all lists.</string>
+    <string name="saved_list_color_hint">Your choice is saved for the List colors theme.</string>
+    <string name="selected_list_color">List color: %1$s</string>
+    <string name="color_selected">Selected</string>
+    <string name="list_red">Red</string>
+    <string name="list_orange">Orange</string>
+    <string name="list_yellow">Yellow</string>
+    <string name="list_teal">Teal</string>
+    <string name="list_lime">Lime</string>
+    <string name="list_purple">Purple</string>
+    <string name="list_pink">Pink</string>
+    <string name="list_olive">Olive</string>
+    <string name="list_graphite">Graphite</string>
+    <string name="list_navy">Navy</string>
+</resources>

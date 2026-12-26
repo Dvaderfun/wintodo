@@ -1,4 +1,5 @@
 using System.Net;
+using Wintodo.Core.Models;
 
 namespace Wintodo.Sync;
 
@@ -52,6 +53,7 @@ public sealed class CalDavContent
 public sealed class CalDavWriteResult
 {
     public HttpStatusCode StatusCode { get; set; }
+    public CalendarWriteRejection? WriteRejection { get; init; }
 
     public string? ETag { get; set; }
 

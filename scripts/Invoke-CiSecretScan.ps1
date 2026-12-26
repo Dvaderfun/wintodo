@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
-$privateRoot = Join-Path $repositoryRoot ('artifacts/ci-security/' + [Guid]::NewGuid().ToString('N'))
+$privateBase = Join-Path $repositoryRoot 'artifacts/ci-security'
+$privateRoot = Join-Path $privateBase ([Guid]::NewGuid().ToString('N'))
 $archive = Join-Path $privateRoot 'gitleaks.zip'
 New-Item -ItemType Directory -Force -Path $privateRoot | Out-Null
 try {
@@ -44,6 +45,14 @@ try {
         python (Join-Path $PSScriptRoot 'Test-CiSecurity.py') secrets $report --exit-code $scanExit `
             --output (Join-Path $repositoryRoot "SafeTestResults/secrets-$scope.json")
         if ($LASTEXITCODE -ne 0) { throw 'Secret scan did not pass; review private findings.' }
+    }
+    # Passing runs have already written sanitized summaries; remove the temporary download/source copy.
+    $resolved = (Resolve-Path -LiteralPath $privateRoot).Path
+    $parent = (Resolve-Path -LiteralPath $privateBase).Path
+    if ([IO.Path]::GetDirectoryName($resolved) -eq $parent -and [IO.Path]::GetFileName($resolved) -cmatch '^[0-9a-f]{32}$' -and
+        !((Get-Item -LiteralPath $resolved -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+        !(Get-ChildItem -LiteralPath $resolved -Recurse -Force -Attributes ReparsePoint | Select-Object -First 1)) {
+        Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction SilentlyContinue
     }
 } catch {
     # Tool/download exceptions may include URLs and machine paths.

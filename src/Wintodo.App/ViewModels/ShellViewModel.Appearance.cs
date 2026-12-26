@@ -1,7 +1,5 @@
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml;
 using Wintodo.Core.Models;
 using Wintodo.Core.Services;
 using Wintodo.Services;
@@ -10,6 +8,13 @@ namespace Wintodo.ViewModels;
 
 public sealed partial class ShellViewModel
 {
+    private readonly HashSet<string> _unsavedAppearancePreferences = new(StringComparer.Ordinal);
+
+    internal Task AppearancePreferenceWrites { get; private set; } = Task.CompletedTask;
+
+    [ObservableProperty]
+    public partial bool IsAppearanceSaveErrorOpen { get; set; }
+
     internal string? GetFixedCategoryBackgroundTheme(string navigationKey)
     {
         if (DefaultList?.NavigationKey == navigationKey)
@@ -51,91 +56,56 @@ public sealed partial class ShellViewModel
             : null;
     }
 
-    private void UpdateFixedCategoryIconBrushes()
+    private void UpdateFixedCategoryIconColors()
     {
-        MyDayIconBrush = ResolveAppearanceBrush(
-            ResolveFixedCategoryIconBrushKey(MyDayNavigationKey));
-        ImportantIconBrush = ResolveAppearanceBrush(
-            ResolveFixedCategoryIconBrushKey(ImportantNavigationKey));
-        PlannedIconBrush = ResolveAppearanceBrush(
-            ResolveFixedCategoryIconBrushKey(PlannedNavigationKey));
-        AllIconBrush = ResolveAppearanceBrush(
-            ResolveFixedCategoryIconBrushKey(AllNavigationKey));
-        CompletedIconBrush = ResolveAppearanceBrush(
-            ResolveFixedCategoryIconBrushKey(CompletedNavigationKey));
-        TasksIconBrush = ResolveAppearanceBrush(
-            ResolveFixedCategoryIconBrushKey(DefaultList?.NavigationKey));
-        TaskList.FixedHeaderIconBrush = ResolveAppearanceBrush(
-            ResolveFixedCategoryIconBrushKey(_selectedNavigationKey));
+        MyDayIconColor = GetFixedCategoryIconColor(MyDayNavigationKey);
+        ImportantIconColor = GetFixedCategoryIconColor(ImportantNavigationKey);
+        PlannedIconColor = GetFixedCategoryIconColor(PlannedNavigationKey);
+        AllIconColor = GetFixedCategoryIconColor(AllNavigationKey);
+        CompletedIconColor = GetFixedCategoryIconColor(CompletedNavigationKey);
+        TasksIconColor = GetFixedCategoryIconColor(DefaultList?.NavigationKey);
+        TaskList.FixedHeaderIconColor = GetFixedCategoryIconColor(_selectedNavigationKey);
     }
 
-    internal void RefreshFixedCategoryIconBrushes()
+    private ListColor? GetFixedCategoryIconColor(string? navigationKey)
     {
-        UpdateFixedCategoryIconBrushes();
-        OnPropertyChanged(nameof(MyDayIconBrush));
-        OnPropertyChanged(nameof(ImportantIconBrush));
-        OnPropertyChanged(nameof(PlannedIconBrush));
-        OnPropertyChanged(nameof(AllIconBrush));
-        OnPropertyChanged(nameof(CompletedIconBrush));
-        OnPropertyChanged(nameof(TasksIconBrush));
-        TaskList.RefreshFixedHeaderIconBrush();
-    }
-
-    private string ResolveFixedCategoryIconBrushKey(string? navigationKey)
-    {
-        if (!TintFixedCategoryIcons || !IsFixedCategoryNavigationKey(navigationKey))
+        if (!TintFixedCategoryIcons || navigationKey is null)
         {
-            return "TextFillColorPrimaryBrush";
+            return null;
         }
 
-        string? backgroundTheme =
-            GetFixedCategoryBackgroundTheme(navigationKey!);
+        string? backgroundTheme = GetFixedCategoryBackgroundTheme(navigationKey);
         if (backgroundTheme is not null)
         {
             return backgroundTheme switch
             {
-                "Coast" => "ListAccentBlueBrush",
-                "Forest" => "ListAccentGreenBrush",
-                "Mist" => "ListAccentTealBrush",
-                "Sunrise" => "ListAccentOrangeBrush",
-                "Indigo" => "ListAccentPurpleBrush",
-                "Petals" => "ListAccentPinkBrush",
-                "Graphite" => "ListAccentGraphiteBrush",
-                "Field" => "ListAccentLimeBrush",
-                _ => "ListAccentBlueBrush",
+                "Coast" => ListColor.Blue,
+                "Forest" => ListColor.Green,
+                "Mist" => ListColor.Teal,
+                "Sunrise" => ListColor.Orange,
+                "Indigo" => ListColor.Purple,
+                "Petals" => ListColor.Pink,
+                "Graphite" => ListColor.Graphite,
+                "Field" => ListColor.Lime,
+                _ => ListColor.Blue,
             };
         }
 
         if (DefaultList is { } defaultList
             && defaultList.NavigationKey == navigationKey)
         {
-            return defaultList.AccentResourceKey;
+            return defaultList.Color;
         }
 
         return navigationKey switch
         {
-            MyDayNavigationKey => "ListAccentYellowBrush",
-            ImportantNavigationKey => "ListAccentPinkBrush",
-            PlannedNavigationKey => "ListAccentBlueBrush",
-            AllNavigationKey => "ListAccentPurpleBrush",
-            CompletedNavigationKey => "ListAccentGreenBrush",
-            _ => "TextFillColorPrimaryBrush",
+            MyDayNavigationKey => ListColor.Yellow,
+            ImportantNavigationKey => ListColor.Pink,
+            PlannedNavigationKey => ListColor.Blue,
+            AllNavigationKey => ListColor.Purple,
+            CompletedNavigationKey => ListColor.Green,
+            _ => null,
         };
-    }
-
-    private bool IsFixedCategoryNavigationKey(string? navigationKey)
-    {
-        return navigationKey is MyDayNavigationKey
-            or ImportantNavigationKey
-            or PlannedNavigationKey
-            or AllNavigationKey
-            or CompletedNavigationKey
-            || DefaultList?.NavigationKey == navigationKey;
-    }
-
-    private static Brush ResolveAppearanceBrush(string resourceKey)
-    {
-        return (Brush)Application.Current.Resources[resourceKey];
     }
 
     private void OnBackgroundThemeChanged(string navigationKey, string? theme)
@@ -145,13 +115,15 @@ public sealed partial class ShellViewModel
             _fixedCategoryBackgrounds[navigationKey] = theme;
         }
 
-        UpdateFixedCategoryIconBrushes();
+        UpdateFixedCategoryIconColors();
         AppearanceSettingsChanged?.Invoke();
     }
 
+    internal static int ParseStartupTheme(string? setting) => ParseChoice(setting, maximum: 2);
+
     partial void OnAppearanceThemeIndexChanged(int value)
     {
-        SaveAppearanceSetting(AppearanceThemeSetting, value.ToString(
+        SaveAppearanceSetting(ShellStateService.AppearanceThemeSetting, value.ToString(
             System.Globalization.CultureInfo.InvariantCulture));
     }
 
@@ -169,7 +141,7 @@ public sealed partial class ShellViewModel
 
     partial void OnTintFixedCategoryIconsChanged(bool value)
     {
-        UpdateFixedCategoryIconBrushes();
+        UpdateFixedCategoryIconColors();
         SaveAppearanceSetting(TintFixedCategoryIconsSetting, value.ToString());
     }
 
@@ -224,39 +196,26 @@ public sealed partial class ShellViewModel
         _isApplyingStartupTaskState = false;
     }
 
-    partial void OnDetailPaneWidthChanged(double value)
-    {
-        if (!_areAppearanceSettingsLoaded)
-        {
-            return;
-        }
+    internal bool HasPendingDetailPaneWidth =>
+        (_areAppearanceSettingsLoaded && DetailPaneWidth != _queuedDetailPaneWidth)
+        || !_detailPaneWidthWrite.IsCompleted;
 
-        _detailPaneWidthDebounce?.Cancel();
-        _detailPaneWidthDebounce?.Dispose();
-        _detailPaneWidthDebounce = new CancellationTokenSource();
-        _ = PersistDetailPaneWidthAsync(value, _detailPaneWidthDebounce.Token);
+    internal Task FlushDetailPaneWidthAsync()
+    {
+        if (_areAppearanceSettingsLoaded && DetailPaneWidth != _queuedDetailPaneWidth)
+        {
+            _queuedDetailPaneWidth = DetailPaneWidth;
+            _detailPaneWidthWrite = PersistWidthAfterAsync(_detailPaneWidthWrite, DetailPaneWidth);
+        }
+        return _detailPaneWidthWrite;
     }
 
-    private async Task PersistDetailPaneWidthAsync(
-        double value,
-        CancellationToken cancellationToken)
+    private async Task PersistWidthAfterAsync(Task previous, double width)
     {
-        try
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
-            await _taskStore.SetSettingAsync(
-                DetailPaneWidthSetting,
-                value.ToString(
-                    System.Globalization.CultureInfo.InvariantCulture),
-                cancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception exception)
-        {
-            Trace.WriteLine($"WINTODO_DETAIL_WIDTH_SETTING_ERROR={DiagnosticException.Describe(exception)}");
-        }
+        // A slower earlier write must not replace the last gesture's width.
+        await previous;
+        await PersistAppearanceSettingAsync(
+            DetailPaneWidthSetting, width.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private static double ParseDetailPaneWidth(string? value)
@@ -265,7 +224,7 @@ public sealed partial class ShellViewModel
                 value,
                 System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture,
-                out double width)
+                out double width) && double.IsFinite(width)
             ? Math.Clamp(width, MinimumDetailPaneWidth, MaximumDetailPaneWidth)
             : DefaultDetailPaneWidth;
     }
@@ -275,19 +234,36 @@ public sealed partial class ShellViewModel
         AppearanceSettingsChanged?.Invoke();
         if (_areAppearanceSettingsLoaded)
         {
-            _ = PersistAppearanceSettingAsync(key, value);
+            AppearancePreferenceWrites = SavePreferenceAfterAsync(AppearancePreferenceWrites, key, value);
         }
     }
 
-    private async Task PersistAppearanceSettingAsync(string key, string value)
+    private async Task SavePreferenceAfterAsync(Task previous, string key, string value)
+    {
+        // Keep rapid selections in order, including the success or error shown for each write.
+        await previous;
+        if (!await PersistAppearanceSettingAsync(key, value))
+        {
+            _unsavedAppearancePreferences.Add(key);
+            IsAppearanceSaveErrorOpen = true;
+        }
+        else if (_unsavedAppearancePreferences.Remove(key) && _unsavedAppearancePreferences.Count == 0)
+        {
+            IsAppearanceSaveErrorOpen = false;
+        }
+    }
+
+    private async Task<bool> PersistAppearanceSettingAsync(string key, string value)
     {
         try
         {
             await _taskStore.SetSettingAsync(key, value);
+            return true;
         }
         catch (Exception exception)
         {
             Trace.WriteLine($"WINTODO_APPEARANCE_SETTING_ERROR={DiagnosticException.Describe(exception)}");
+            return false;
         }
     }
 

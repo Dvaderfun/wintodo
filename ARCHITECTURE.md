@@ -1,9 +1,27 @@
 # Architecture
 
-Packaged WinUI 3 desktop app (Windows App SDK 2.5.1, .NET 10 LTS, C# 14), shipped
+Windows is the shipping client. This repository also has an
+[offline-first mobile organizer with optional Android CalDAV (shared Kotlin, Compose and SwiftUI)](mobile/README.md) and project
+homes for [Linux (GTK 4)](desktop/linux/README.md) and
+[macOS (SwiftUI)](desktop/macos/README.md). Their common
+boundary is the [task and sync contract](contracts/README.md). [ADR-028](docs/adr/ADR-028-client-repository-topology.md)
+describes client ownership. Windows and Android each offer a custom CalDAV server or
+[Wintodo Cloud Sync](docs/guides/cloud-sync-pilot.md). A publisher registration enables
+browser sign-in to Cloud. Wintodo's account service handles Microsoft and Google
+sign-in; native clients use code with PKCE to obtain its short-lived account
+session. The private API checks access and issues a CalDAV password for each
+device; both choices then use that client's CalDAV engine. Windows and Android
+DEV builders verify the production registration before packaging. Windows
+additionally has a [restricted Store qualification build](docs/guides/windows-store-qualification.md):
+Microsoft handles checkout, and the Cloud service verifies the subscription
+before granting access. Ordinary Store and DEV builds cannot open checkout.
+The implementation below is the Windows app.
+
+Packaged WinUI 3 desktop app (Windows App SDK 2.7.0, .NET 10 LTS, C# 14), shipped
 as Native AOT, self-contained MSIX for x64 and ARM64. Plain MVVM with
 `CommunityToolkit.Mvvm`, a hand-written SQLite store, and iCalendar `VTODO` as
-the canonical task format. No server, no account system of our own.
+the canonical task format. Offline use requires no account; connecting a
+user's own CalDAV server does not require a Wintodo Cloud account.
 
 The original design rationale is `PLAN.md` §3 and §6; this file describes the
 code **as it is**. Where they disagree, this file wins and the gap is listed
@@ -13,7 +31,7 @@ under [Known divergences](#known-divergences-from-planmd).
 
 | Concern | Choice | Decision |
 |---|---|---|
-| UI | WinUI 3, Windows App SDK 2.5.1, Mica, `TitleBar`, `NavigationView` | `PLAN.md` §3 |
+| UI | WinUI 3, Windows App SDK 2.7.0, Mica, `TitleBar`, `NavigationView` | `PLAN.md` §3 |
 | Runtime | `net10.0-windows10.0.26100.0` (app), `net10.0` (libraries); SDK pinned in `global.json` | `PLAN.md` §3 |
 | Packaging | Packaged MSIX, x64 + ARM64, Native AOT + self-contained in Release | `PLAN.md` §3, M9 |
 | MVVM | `CommunityToolkit.Mvvm` 8.4, `[ObservableProperty]` on partial properties | `PLAN.md` §3 |
@@ -49,7 +67,8 @@ src/
     Mapping/           SqliteMapper (row <-> model)
     SqliteTaskStore*.cs  one partial per area: Tasks, Lists, Groups, Alarms, Ical, Import, Sync, Settings, Maintenance
   Wintodo.Sync/        net10.0, Core only, AOT-compatible
-                       CalDavClient (HTTP/XML), CalDavSyncService (push/pull/conflicts)
+                       CalDavClient (HTTP/XML), CalDavSyncService (push/pull/conflicts),
+                       CloudAccountClient (trial, account status and device credentials)
   Wintodo.Import/      net10.0, Core only, AOT-compatible (ADR-016)
                        MicrosoftTodo/: GraphTodoClient (read-only Graph, paging, retry),
                        MicrosoftTodoReader, GraphTodoMapper (Graph -> ImportSnapshot),
@@ -74,7 +93,7 @@ src/
     Strings/en-US/Resources.resw   every user-visible string
 tests/
   Wintodo.Core.Tests/  Wintodo.Data.Tests/  Wintodo.Sync.Tests/   xunit v3 (MTP executables)
-  fixtures/ical/       real exports (Nextcloud, Tasks.org, Thunderbird, Apple)
+  fixtures/ical/       examples based on public exports and client documentation
   fixtures/perf/       seeded perf databases
   ui/                  winapp ui gate scripts (run-*-gate.ps1) and per-area suites
 scripts/               Measure-Perf.ps1, Publish-Aot.ps1, Update-AgentSkills.ps1
@@ -101,7 +120,7 @@ UI types     ──X──► below Wintodo.App
 Core, Data, Sync and Import set `IsAotCompatible`. A new library project must too.
 
 The App explicitly selects `Microsoft.Windows.AI.MachineLearning 2.5.96`,
-within the range requested by Windows App SDK 2.5.1's ML module. The Data project
+within the range requested by Windows App SDK 2.7.0's ML module. The Data project
 also pins the native SQLite engine independently of the managed SQLitePCLRaw
 bundle. Review both architecture locks and supplier notices when servicing
 these components. See the [November dependency update](docs/plans/2026-11-21-dependency-servicing.md)
@@ -112,10 +131,21 @@ and the [earlier ML provenance review](docs/plans/dep02-vendor-provenance-resolu
 One `MainWindow`; its root `Frame` hosts one `ShellPage` for the app's lifetime.
 `ShellPage` is the three-pane layout from `PLAN.md` §6.1: `NavigationView` pane
 (smart lists, default "Tasks" list, user lists and groups, footer composer) →
-`TaskListView` → `TaskDetailView` (`x:Load`-deferred).
+`TaskListView` → `TaskDetailView` (`x:Load`-deferred). While a selection is
+being read, the shell can show its row title and state without constructing
+the editor. It exposes editable fields only for the verified task UID;
+superseding a selection cancels the read, never an outgoing draft write.
 
 - Switching lists swaps the bound data on the single `TaskListViewModel`;
   there is no page navigation between lists.
+- Normal launch opens SQLite while constructing the main window. One settings
+  snapshot supplies the saved bounds, presenter state and theme before the
+  window appears. Store builds construct the shell immediately. The
+  [private startup trial](docs/adr/ADR-026-branded-startup-preview.md) starts
+  with packaged artwork in that same window and defers the full page. The
+  selected local view can accept input after import recovery and initial
+  navigation, independently of network sync. Closing saves placement in one
+  transaction.
 - Settings is `SettingsView`, an `x:Load`-deferred control inside `ShellPage`
   toggled by `ShellViewModel.IsSettingsVisible` (the `NavigationView`'s built-in
   settings item is off).
@@ -148,6 +178,8 @@ One `MainWindow`; its root `Frame` hosts one `ShellPage` for the app's lifetime.
   then refreshes navigation and the open detail pane. The detail editor also
   drains pending title and note edits before replacing its model or closing the
   main window; a write already in progress finishes before newer text is saved.
+  Next-step drafts are scoped by task UID for the editor session. The submit
+  captures both the UID and draft revision before it writes a step.
   Remote StoreChanged events
   invalidate affected entries; local writes and push acknowledgements retain them.
   List deletion records task membership in migration 003; restore retains earlier
@@ -300,6 +332,15 @@ instance. Turning reminders off cancels scheduled toasts; stored alarms remain.
 Changing snooze rebuilds scheduled payloads with the selected default.
 `StartupTaskService` wraps the optional launch-at-login toggle. Credentials go
 to `PasswordVault` via `PasswordVaultCredentialStore` — never SQLite.
+
+Windows runs a full CalDAV sync every 15 minutes while an account is connected,
+including when minimized. With an active Cloud connection, an open window also
+checks the calendar home about every five seconds;
+a saved edit to a synced list schedules a check after half a second. It compares
+collection tokens, pulls changed or newly discovered lists and pushes pending
+edits through the same conflict checks as Sync now. Failures slow the checks down.
+The separate local-midnight timer updates the visible task list; it stops while
+minimized and checks the date when the window is restored.
 
 ## Known divergences from `PLAN.md`
 

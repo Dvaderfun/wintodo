@@ -30,6 +30,22 @@ public sealed partial class SqliteTaskStore
 
         return ExecuteWriteAsync((connection, transaction, context) =>
         {
+            if (action is TaskBatchAction.Delete or TaskBatchAction.Restore)
+            {
+                bool deleted = action == TaskBatchAction.Delete;
+                var selected = selection.Select(uid => ReadTaskByUid(connection, transaction, uid, includeDeleted: !deleted)
+                    ?? throw new KeyNotFoundException($"Task '{uid}' was not found.")).ToArray();
+                // Visit a selected root before its selected steps. Its family operation already
+                // journals those members, so overlapping selections produce one revision each.
+                foreach (TodoTask original in selected.OrderBy(t => t.ParentUid is not null))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    TodoTask current = original.ParentUid is null ? original
+                        : ReadTaskByUid(connection, transaction, original.Uid, includeDeleted: true)!;
+                    SetFamilyDeletion(connection, transaction, context, current, deleted);
+                }
+                return;
+            }
             if (action == TaskBatchAction.Move)
             {
                 foreach (string uid in selection) _ = GetTaskIdentity(connection, transaction, uid);
@@ -51,7 +67,6 @@ public sealed partial class SqliteTaskStore
                     || MyDaySuggestions.Classify(task, today, _clock) is null))
                     throw new InvalidOperationException("The task suggestion has changed.");
                 long sourceListId = task.ListId;
-                bool wasDeleted = task.IsDeleted;
                 DateOnly? previousPin = task.MyDayDate;
                 bool changed = true;
                 switch (action)
@@ -100,14 +115,6 @@ public sealed partial class SqliteTaskStore
                         task.DueIsDateOnly = true;
                         task.DueTzid = null;
                         break;
-                    case TaskBatchAction.Delete:
-                        task.IsDeleted = true;
-                        break;
-                    case TaskBatchAction.Restore:
-                        GetListUid(connection, transaction, task.ListId);
-                        changed = task.IsDeleted;
-                        task.IsDeleted = false;
-                        break;
                 }
                 if (!changed) continue;
                 bool syncChange = action is not (TaskBatchAction.AddToMyDay or TaskBatchAction.RemoveFromMyDay)
@@ -117,12 +124,9 @@ public sealed partial class SqliteTaskStore
                     task.LastModified = _clock.UtcNow;
                     task.Sequence++;
                     task.IsDirty = true;
-                    LogChange(connection, transaction, TaskEntityType, uid,
-                        action == TaskBatchAction.Delete ? ChangeOperation.Delete : ChangeOperation.Update);
+                    LogChange(connection, transaction, TaskEntityType, uid, ChangeOperation.Update);
                 }
                 UpdateTaskRow(connection, transaction, task);
-                if (action == TaskBatchAction.Restore && wasDeleted)
-                    QueueRestoredSteps(connection, transaction, context, uid);
                 context.AddTask(sourceListId, uid);
                 context.AddTask(task.ListId, uid);
             }

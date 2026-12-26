@@ -1,4 +1,4 @@
-param([switch]$Aot)
+param([switch]$Aot, [switch]$ExpectUnavailableCloud)
 # Local desktop input requires explicit owner permission for this session.
 if ($env:WINTODO_ALLOW_LOCAL_UI -ne '1') {
     throw 'Local UI automation is disabled on this main machine. Use an isolated VM/Sandbox, or obtain owner permission for this session before setting WINTODO_ALLOW_LOCAL_UI=1. See docs/guides/testing.md.'
@@ -21,6 +21,8 @@ $artifactDirectory = Join-Path $PSScriptRoot (
 $databasePath = Join-Path $artifactDirectory "m13-gate.db"
 $readyFile = Join-Path $artifactDirectory "server-ready.txt"
 $clockFile = Join-Path $artifactDirectory 'clock.txt'
+$traceArgs = @()
+if (-not $Aot) { $traceArgs = @('--trace-file', (Join-Path $artifactDirectory 'first.trace')) }
 New-Item -ItemType Directory -Force -Path $artifactDirectory | Out-Null
 [IO.File]::WriteAllText($clockFile, [DateTime]::new(2026, 11, 20, 12, 0, 0).ToUniversalTime().ToString('O'))
 
@@ -38,22 +40,23 @@ $server = Start-Process pwsh `
         "-ReadyFile",
         $readyFile
     ) `
+    -RedirectStandardError (Join-Path $artifactDirectory 'fixture-stderr.txt') `
     -WindowStyle Hidden `
     -PassThru
 
 try {
-    for ($attempt = 0; $attempt -lt 40 -and -not (Test-Path $readyFile); $attempt++) {
+    $startup = [Diagnostics.Stopwatch]::StartNew()
+    while (!(Test-Path -LiteralPath $readyFile)) {
+        if ($server.HasExited) { throw "The loopback fixture exited during startup ($($server.ExitCode)); see fixture-stderr.txt." }
+        if ($startup.Elapsed.TotalSeconds -ge 60) { throw 'The loopback fixture did not become ready within 60 seconds.' }
         Start-Sleep -Milliseconds 100
-    }
-    if (-not (Test-Path $readyFile)) {
-        throw "The loopback CalDAV server did not start."
     }
 
     $launch = winapp run $appDirectory `
         --detach `
         --json `
         -- `
-        --database-path $databasePath --clock-file $clockFile |
+        --database-path $databasePath --clock-file $clockFile @traceArgs |
         ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or -not $launch.ProcessId) {
         throw "Wintodo M13 gate launch failed."
@@ -61,12 +64,26 @@ try {
 
     $appPid = [int]$launch.ProcessId
     try {
+        if (!$Aot) {
+            # The shell can publish its window before the composer accepts focus. Wait for
+            # the observed interactive frame, not just the scheduled first paint.
+            $trace = Join-Path $artifactDirectory 'first.trace'
+            $deadline = [DateTime]::UtcNow.AddSeconds(120)
+            do {
+                if ((Test-Path -LiteralPath $trace) -and (Select-String -LiteralPath $trace -Pattern '^WINTODO_PERF_INTERACTIVE_MS=' -Quiet)) { break }
+                if (!(Get-Process -Id $appPid -ErrorAction SilentlyContinue)) { throw 'The guest app exited before its interactive frame.' }
+                if ([DateTime]::UtcNow -ge $deadline) { throw 'The guest app never reported an interactive frame.' }
+                Start-Sleep -Milliseconds 200
+            } while ($true)
+        }
         & (Join-Path $PSScriptRoot "m13-sync.ps1") `
             -AppPid $appPid `
             -ServerPort $port `
             -AppDirectory $appDirectory `
             -DatabasePath $databasePath `
             -ClockFile $clockFile `
+            -VerifyTimers:(-not $Aot) `
+            -ExpectUnavailableCloud:$ExpectUnavailableCloud `
             -ArtifactDirectory $artifactDirectory
         if ($LASTEXITCODE -ne 0) {
             throw "M13 UI gate failed."

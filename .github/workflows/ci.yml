@@ -95,6 +95,8 @@ jobs:
     needs: build-and-test
     runs-on: windows-2025
     timeout-minutes: 75
+    env:
+      STORE_CLOUD_RELEASE: ${{ github.event_name == 'push' && github.ref == 'refs/tags/v2.0.0' }}
     strategy:
       fail-fast: false
       matrix:
@@ -149,6 +151,16 @@ jobs:
             --private-root "$PWD" --output SafeTestResults/release-ref-policy-privacy.json
           if ($LASTEXITCODE -ne 0) { throw 'Release ref/version evidence privacy check failed.' }
 
+      - name: Verify Windows Cloud registration for the protected 2.0 release
+        if: env.STORE_CLOUD_RELEASE == 'true'
+        run: |
+          $registration = Join-Path $env:RUNNER_TEMP 'WintodoCloud.json'
+          python scripts/Prepare-CloudRegistration.py --production-dev windows --output $registration
+          if ($LASTEXITCODE -ne 0) { throw 'Production Windows registration failed.' }
+          # MSBuild imports these properties for restore, AOT publish and MSIX packaging.
+          "WintodoCloudRegistrationFile=$registration" | Add-Content -LiteralPath $env:GITHUB_ENV
+          'WintodoStoreRelease=true' | Add-Content -LiteralPath $env:GITHUB_ENV
+
       - name: Locked restore target AOT dependencies (all advisories, warnings as errors)
         run: >
           dotnet restore src/Wintodo.App/Wintodo.csproj -r win-${{ matrix.arch }}
@@ -161,7 +173,17 @@ jobs:
         run: ./scripts/Export-CiToolchain.ps1 -Architecture ${{ matrix.arch }} -RequireAot
 
       - name: Publish Native AOT (self-contained, warnings as errors)
-        run: ./scripts/Publish-Aot.ps1 -Platforms ${{ matrix.platform }}
+        run: |
+          if ($env:STORE_CLOUD_RELEASE -eq 'true') {
+            $symbols = (& dotnet msbuild src/Wintodo.App/Wintodo.csproj -p:Configuration=Release `
+              -p:Platform=${{ matrix.platform }} -getProperty:DefineConstants) -split ';'
+            if ($LASTEXITCODE -ne 0 -or 'WINTODO_STORE_RELEASE' -cnotin $symbols -or
+                'WINTODO_STORE_BILLING' -cnotin $symbols -or 'WINTODO_CLOUD_REGISTRATION' -cnotin $symbols -or
+                'WINTODO_STORE_QUALIFICATION' -cin $symbols -or 'WINTODO_PRIVATE_PREVIEW' -cin $symbols) {
+              throw 'Incorrect build mode for the Cloud Store release.'
+            }
+          }
+          ./scripts/Publish-Aot.ps1 -Platforms ${{ matrix.platform }}
 
       - name: Build unsigned MSIX with the restored WinApp CLI
         run: |
@@ -200,8 +222,12 @@ jobs:
         run: |
           [xml]$candidateManifest = Get-Content -LiteralPath src/Wintodo.App/Package.appxmanifest
           $candidateIdentity = $candidateManifest.Package.Identity
+          $cloudPolicy = @('--require-cloud-disabled')
+          if ($env:STORE_CLOUD_RELEASE -eq 'true') {
+            $cloudPolicy = @('--store-cloud-registration', $env:WintodoCloudRegistrationFile)
+          }
           python scripts/Test-ReleasePackage.py publish/msix/Wintodo-${{ matrix.arch }}.msix `
-            --architecture ${{ matrix.platform }} --output SafeTestResults/release-package.json `
+            --architecture ${{ matrix.platform }} --output SafeTestResults/release-package.json @cloudPolicy `
             --expected-identity $candidateIdentity.GetAttribute('Name') `
             --expected-publisher $candidateIdentity.GetAttribute('Publisher') `
             --expected-version $candidateIdentity.GetAttribute('Version')
@@ -211,10 +237,14 @@ jobs:
         run: |
           $candidatePath = 'publish/msix/Wintodo-${{ matrix.arch }}.msix'
           $candidateHash = (Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $cloudPolicy = @()
+          if ($env:STORE_CLOUD_RELEASE -eq 'true') {
+            $cloudPolicy = @('--store-cloud-registration', $env:WintodoCloudRegistrationFile)
+          }
           python scripts/Export-ReleaseSbom.py $candidatePath `
             --assets src/Wintodo.App/obj/project.assets.json --architecture ${{ matrix.platform }} `
             --source-commit $env:GITHUB_SHA --expected-package-sha256 $candidateHash `
-            --output SafeTestResults/release-sbom.json
+            --output SafeTestResults/release-sbom.json @cloudPolicy
           if ($LASTEXITCODE -ne 0) { throw 'Package dependency evidence export failed.' }
           python scripts/Test-ReleasePrivacy.py SafeTestResults/release-sbom.json `
             --private-root "$PWD" --output SafeTestResults/release-sbom-privacy.json

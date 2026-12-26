@@ -2,8 +2,6 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml;
 using Microsoft.Windows.ApplicationModel.Resources;
 using Wintodo.Core.Models;
 using Wintodo.Core.Queries;
@@ -21,7 +19,6 @@ public sealed partial class ShellViewModel : ObservableObject
     internal const string AllNavigationKey = "smart:all";
     internal const string CompletedNavigationKey = "smart:completed";
     private const string UserListNavigationPrefix = "list:";
-    private const string AppearanceThemeSetting = "appearance.theme";
     private const string DensitySetting = "appearance.density";
     private const string ShowListBackgroundsSetting = "appearance.show_list_backgrounds";
     private const string TintFixedCategoryIconsSetting =
@@ -30,7 +27,7 @@ public sealed partial class ShellViewModel : ObservableObject
         "appearance.fixed_category_background.";
     private const string DetailPaneWidthSetting = "appearance.detail_pane_width";
     private const double MinimumDetailPaneWidth = 320;
-    private const double MaximumDetailPaneWidth = 720;
+    internal const double MaximumDetailPaneWidth = 960;
     private const double DefaultDetailPaneWidth = 360;
     private readonly ITaskStore _taskStore;
     private readonly ShellStateService _stateService;
@@ -48,7 +45,8 @@ public sealed partial class ShellViewModel : ObservableObject
     private IReadOnlyList<TaskItemViewModel>? _pendingBulkDelete;
     private bool _isDetailDeletePending;
     private int _detailOpenVersion;
-    private CancellationTokenSource? _detailPaneWidthDebounce;
+    private double _queuedDetailPaneWidth = DefaultDetailPaneWidth;
+    private Task _detailPaneWidthWrite = Task.CompletedTask;
     private int _navigationCountRefreshVersion;
 
     internal ShellViewModel(
@@ -61,6 +59,7 @@ public sealed partial class ShellViewModel : ObservableObject
         ImportEnvironment importEnvironment)
     {
         _taskStore = taskStore;
+        _cloudClock = clock;
         _stateService = stateService;
         _startupTaskService = startupTaskService;
         Notifications = windowsIntegration.NotificationPreferences;
@@ -88,9 +87,10 @@ public sealed partial class ShellViewModel : ObservableObject
         Detail.TaskChanged += TaskList.ApplyDetailTaskUpdate;
         Detail.MyDayMembershipChanged += TaskList.ApplyDetailMyDayUpdateAsync;
         TaskList.TaskDatesChanged += Detail.RefreshTaskDatesAsync;
-        TaskList.PrepareRowCompletionAsync = uid => uid == Detail.Uid
+        TaskList.FlushDetailEditsAsync = uid => uid == Detail.Uid
             ? Detail.FlushPendingEditsAsync() : Task.FromResult(true);
         TaskList.RowCompletionSaved += Detail.ApplyRowCompletion;
+        TaskList.RowFieldsSaved += Detail.ApplyRowFields;
         Detail.TaskDeleted += TaskList.ApplyDetailTaskDeleted;
         Detail.DeleteRequested += OnDetailDeleteRequested;
         InitializeImport(taskStore, clock, importEnvironment);
@@ -240,28 +240,22 @@ public sealed partial class ShellViewModel : ObservableObject
     public partial int CompletedTaskCount { get; set; }
 
     [ObservableProperty]
-    public partial Brush MyDayIconBrush { get; set; } =
-        ResolveAppearanceBrush("TextFillColorPrimaryBrush");
+    public partial ListColor? MyDayIconColor { get; set; }
 
     [ObservableProperty]
-    public partial Brush ImportantIconBrush { get; set; } =
-        ResolveAppearanceBrush("TextFillColorPrimaryBrush");
+    public partial ListColor? ImportantIconColor { get; set; }
 
     [ObservableProperty]
-    public partial Brush PlannedIconBrush { get; set; } =
-        ResolveAppearanceBrush("TextFillColorPrimaryBrush");
+    public partial ListColor? PlannedIconColor { get; set; }
 
     [ObservableProperty]
-    public partial Brush AllIconBrush { get; set; } =
-        ResolveAppearanceBrush("TextFillColorPrimaryBrush");
+    public partial ListColor? AllIconColor { get; set; }
 
     [ObservableProperty]
-    public partial Brush CompletedIconBrush { get; set; } =
-        ResolveAppearanceBrush("TextFillColorPrimaryBrush");
+    public partial ListColor? CompletedIconColor { get; set; }
 
     [ObservableProperty]
-    public partial Brush TasksIconBrush { get; set; } =
-        ResolveAppearanceBrush("TextFillColorPrimaryBrush");
+    public partial ListColor? TasksIconColor { get; set; }
 
     [ObservableProperty]
     public partial bool LaunchAtLogin { get; set; }
@@ -278,92 +272,41 @@ public sealed partial class ShellViewModel : ObservableObject
 
     internal async Task<string> InitializeAsync(CancellationToken cancellationToken = default)
     {
-        await Preferences.LoadAsync(cancellationToken);
-        await _taskStore.EnsureDefaultListAsync(
-            _resources.GetString("DefaultList_Name"),
-            cancellationToken);
+        Task preferences = Preferences.LoadAsync(cancellationToken);
+        Task<IReadOnlyDictionary<string, string>> appearance = _taskStore.GetSettingsAsync(
+            [DensitySetting, ShowListBackgroundsSetting, TintFixedCategoryIconsSetting,
+             GetFixedBackgroundSettingKey(MyDayNavigationKey), GetFixedBackgroundSettingKey(ImportantNavigationKey),
+             GetFixedBackgroundSettingKey(PlannedNavigationKey), GetFixedBackgroundSettingKey(AllNavigationKey),
+             GetFixedBackgroundSettingKey(CompletedNavigationKey), DetailPaneWidthSetting,
+             ShellStateService.SelectedNavigationKey, OnboardingCompletedSetting], cancellationToken);
+        await _taskStore.EnsureDefaultListAsync(_resources.GetString("DefaultList_Name"), cancellationToken);
         Task<IReadOnlyList<TodoList>> listsTask = _taskStore.GetListsAsync(cancellationToken);
         Task<IReadOnlyList<ListGroup>> groupsTask = _taskStore.GetGroupsAsync(cancellationToken);
         Task<IReadOnlyDictionary<ListQueryKind, int>> smartCountsTask =
             _taskStore.GetSmartListTaskCountsAsync(cancellationToken);
-        Task<string?> themeTask = _taskStore.GetSettingAsync(
-            AppearanceThemeSetting,
-            cancellationToken);
-        Task<string?> densityTask = _taskStore.GetSettingAsync(
-            DensitySetting,
-            cancellationToken);
-        Task<string?> backgroundsTask = _taskStore.GetSettingAsync(
-            ShowListBackgroundsSetting,
-            cancellationToken);
-        Task<string?> tintFixedIconsTask = _taskStore.GetSettingAsync(
-            TintFixedCategoryIconsSetting,
-            cancellationToken);
-        Task<string?> myDayBackgroundTask = _taskStore.GetSettingAsync(
-            GetFixedBackgroundSettingKey(MyDayNavigationKey),
-            cancellationToken);
-        Task<string?> importantBackgroundTask = _taskStore.GetSettingAsync(
-            GetFixedBackgroundSettingKey(ImportantNavigationKey),
-            cancellationToken);
-        Task<string?> plannedBackgroundTask = _taskStore.GetSettingAsync(
-            GetFixedBackgroundSettingKey(PlannedNavigationKey),
-            cancellationToken);
-        Task<string?> allBackgroundTask = _taskStore.GetSettingAsync(
-            GetFixedBackgroundSettingKey(AllNavigationKey),
-            cancellationToken);
-        Task<string?> completedBackgroundTask = _taskStore.GetSettingAsync(
-            GetFixedBackgroundSettingKey(CompletedNavigationKey),
-            cancellationToken);
-        Task<string?> detailWidthTask = _taskStore.GetSettingAsync(
-            DetailPaneWidthSetting,
-            cancellationToken);
-        Task<string?> selectedNavigationTask =
-            _stateService.LoadSelectedNavigationAsync(cancellationToken);
-        Task<StartupTaskSettingState> startupTask = LoadStartupTaskStateAsync();
-        await Task.WhenAll(
-            listsTask,
-            groupsTask,
-            smartCountsTask,
-            themeTask,
-            densityTask,
-            backgroundsTask,
-            tintFixedIconsTask,
-            myDayBackgroundTask,
-            importantBackgroundTask,
-            plannedBackgroundTask,
-            allBackgroundTask,
-            completedBackgroundTask,
-            detailWidthTask,
-            selectedNavigationTask);
+        await Task.WhenAll(preferences, appearance, listsTask, groupsTask, smartCountsTask);
+        var settings = await appearance;
         LoadNavigationData(await listsTask, await groupsTask);
         ApplySmartListTaskCounts(await smartCountsTask);
-        _fixedCategoryBackgrounds[MyDayNavigationKey] =
-            NormalizeBackgroundTheme(await myDayBackgroundTask);
-        _fixedCategoryBackgrounds[ImportantNavigationKey] =
-            NormalizeBackgroundTheme(await importantBackgroundTask);
-        _fixedCategoryBackgrounds[PlannedNavigationKey] =
-            NormalizeBackgroundTheme(await plannedBackgroundTask);
-        _fixedCategoryBackgrounds[AllNavigationKey] =
-            NormalizeBackgroundTheme(await allBackgroundTask);
-        _fixedCategoryBackgrounds[CompletedNavigationKey] =
-            NormalizeBackgroundTheme(await completedBackgroundTask);
+        LoadSyncListOptions(await listsTask);
 
-        AppearanceThemeIndex = ParseChoice(await themeTask, maximum: 2);
-        DensityIndex = ParseChoice(await densityTask, maximum: 1);
-        ShowListBackgrounds = bool.TryParse(await backgroundsTask, out bool show)
-            && show;
-        TintFixedCategoryIcons =
-            !bool.TryParse(await tintFixedIconsTask, out bool tintFixedIcons)
-            || tintFixedIcons;
-        DetailPaneWidth = ParseDetailPaneWidth(await detailWidthTask);
+        foreach (string key in new[] { MyDayNavigationKey, ImportantNavigationKey, PlannedNavigationKey,
+            AllNavigationKey, CompletedNavigationKey })
+        {
+            _fixedCategoryBackgrounds[key] = NormalizeBackgroundTheme(settings.GetValueOrDefault(GetFixedBackgroundSettingKey(key)));
+        }
+        DensityIndex = ParseChoice(settings.GetValueOrDefault(DensitySetting), maximum: 1);
+        ShowListBackgrounds = bool.TryParse(settings.GetValueOrDefault(ShowListBackgroundsSetting), out bool show) && show;
+        TintFixedCategoryIcons = !bool.TryParse(settings.GetValueOrDefault(TintFixedCategoryIconsSetting), out bool tint) || tint;
+        _queuedDetailPaneWidth = DetailPaneWidth = ParseDetailPaneWidth(settings.GetValueOrDefault(DetailPaneWidthSetting));
         TaskList.IsCompactDensity = DensityIndex == 1;
         _areAppearanceSettingsLoaded = true;
         AppearanceSettingsChanged?.Invoke();
 
-        _ = ApplyStartupTaskStateWhenReadyAsync(startupTask);
+        _ = ApplyStartupTaskStateWhenReadyAsync(LoadStartupTaskStateAsync());
 
-        await InitializeOnboardingAsync(cancellationToken);
-        await InitializeSyncAsync(cancellationToken);
+        if (!settings.ContainsKey(OnboardingCompletedSetting)) await InitializeOnboardingAsync(cancellationToken);
 
-        return await selectedNavigationTask ?? MyDayNavigationKey;
+        return settings.GetValueOrDefault(ShellStateService.SelectedNavigationKey) ?? MyDayNavigationKey;
     }
 }

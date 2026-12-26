@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using Wintodo.Core.Recurrence;
+using Wintodo.Core.Services;
 using Wintodo.Services;
 
 namespace Wintodo.ViewModels;
@@ -48,19 +49,18 @@ public sealed partial class TaskDetailViewModel
     [RelayCommand]
     private async Task ClearRepeatAsync()
     {
-        if (_model is null)
+        if (_model is not { RRule: not null } owner) return;
+        var states = await CaptureUndoAsync(owner.Uid, Core.Services.TaskUndoFields.Repeat);
+        owner = CurrentVersionOf(owner);
+        owner.RRule = null;
+        if (ReferenceEquals(_model, owner))
         {
-            return;
+            _isLoading = true;
+            RepeatModeIndex = -1;
+            _isLoading = false;
+            UpdateActionLabels();
         }
-
-        if (_model.RRule is null) return;
-        var states = await CaptureUndoAsync(Core.Services.TaskUndoFields.Repeat);
-        _isLoading = true;
-        _model.RRule = null;
-        RepeatModeIndex = -1;
-        _isLoading = false;
-        UpdateActionLabels();
-        if (await PersistModelAsync()) RecordUndo(states, "Undo_RepeatCleared");
+        if (await PersistFieldsAsync(owner, TaskDetailFields.Repeat)) RecordUndo(states, "Undo_RepeatCleared");
     }
 
     private void ConfigureRepeatEditor(string? rrule)
@@ -139,7 +139,7 @@ public sealed partial class TaskDetailViewModel
             RefreshPendingDueDate(_model);
         }
         UpdateActionLabels();
-        ScheduleSave(TimeSpan.FromMilliseconds(200), writesWholeTask: true);
+        ScheduleSave(TimeSpan.FromMilliseconds(200), TaskDetailFields.Repeat);
     }
 
     private string BuildCustomRepeatRule()

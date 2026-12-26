@@ -33,7 +33,7 @@ public sealed partial class TaskListViewModel
     {
         await Task.Yield();
         ShellListItemViewModel? list = _selectedList;
-        if (list is null)
+        if (list is null or { IsDefault: true })
         {
             return;
         }
@@ -240,7 +240,7 @@ public sealed partial class TaskListViewModel
         query.SortDescending = descending;
         // Navigation may finish while the user-list setting is being saved.
         if (!ReferenceEquals(query, _currentQuery)) return;
-        CanReorderTasks = list is not null && mode == SortMode.Manual;
+        CanReorderTasks = list is { IncludedPublishedListId: null } && mode == SortMode.Manual;
         UpdateSortIndicator(query);
         await ReloadAsync();
     }

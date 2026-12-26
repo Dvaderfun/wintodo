@@ -55,6 +55,8 @@ public sealed partial class ShellViewModel
         CancellationToken cancellationToken)
     {
         string navigationKey = _selectedNavigationKey;
+        // Publish the tint with the new glyph, before the list query can yield.
+        TaskList.FixedHeaderIconColor = GetFixedCategoryIconColor(navigationKey);
         if (navigationKey.StartsWith(UserListNavigationPrefix, StringComparison.Ordinal))
         {
             string uid = navigationKey[UserListNavigationPrefix.Length..];
@@ -83,8 +85,6 @@ public sealed partial class ShellViewModel
                 GetFixedCategoryBackgroundTheme(navigationKey),
                 cancellationToken);
         }
-
-        UpdateFixedCategoryIconBrushes();
     }
 
     internal void SelectSettings()
@@ -107,7 +107,7 @@ public sealed partial class ShellViewModel
         await Task.WhenAll(listsTask, groupsTask, smartCountsTask);
         LoadNavigationData(await listsTask, await groupsTask);
         ApplySmartListTaskCounts(await smartCountsTask);
-        await RefreshSyncOptionsAsync(cancellationToken);
+        LoadSyncListOptions(await listsTask);
         NavigationStructureChanged?.Invoke();
     }
 
@@ -313,7 +313,9 @@ public sealed partial class ShellViewModel
         UserLists.Clear();
         foreach (TodoList list in lists)
         {
-            UserLists.Add(new ShellListItemViewModel(list));
+            if (list.IncludedInCloudDefault) continue;
+            var original = list.IncludedPublishedListId is long id ? lists.First(l => l.Id == id) : null;
+            UserLists.Add(new ShellListItemViewModel(list, original));
         }
 
         DefaultList = UserLists.FirstOrDefault(list => list.IsDefault);
@@ -325,7 +327,7 @@ public sealed partial class ShellViewModel
 
         RebuildGroups();
         TaskList.SetLists(UserLists);
-        UpdateFixedCategoryIconBrushes();
+        UpdateFixedCategoryIconColors();
     }
 
     private void ApplySmartListTaskCounts(
@@ -361,7 +363,7 @@ public sealed partial class ShellViewModel
     private ShellListItemViewModel? FindList(string uid)
     {
         return UserLists.FirstOrDefault(
-            list => string.Equals(list.Uid, uid, StringComparison.Ordinal));
+            list => list.ContainsList(uid));
     }
 
     private async void OnNavigationDataChanged()
@@ -388,7 +390,8 @@ public sealed partial class ShellViewModel
             IReadOnlyDictionary<long, int> listCounts = await listCountsTask;
             foreach (ShellListItemViewModel list in UserLists)
             {
-                list.IncompleteTaskCount = listCounts.GetValueOrDefault(list.Id);
+                list.IncompleteTaskCount = listCounts.GetValueOrDefault(list.Id) +
+                    (list.IncludedPublishedListId is long original ? listCounts.GetValueOrDefault(original) : 0);
             }
 
             ApplySmartListTaskCounts(await smartCountsTask);
@@ -407,7 +410,7 @@ public sealed partial class ShellViewModel
             return;
         }
 
-        UpdateFixedCategoryIconBrushes();
+        UpdateFixedCategoryIconColors();
         RebuildGroups();
         NavigationStructureChanged?.Invoke();
     }

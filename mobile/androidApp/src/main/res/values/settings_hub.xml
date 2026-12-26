@@ -1,0 +1,14 @@
+<resources>
+    <string name="settings_sync_off">Sync is off · Tasks stay on this phone</string>
+    <string name="settings_sync_setup">Account added · Choose lists to start syncing</string>
+    <string name="settings_sync_check">Check accounts and connected lists</string>
+    <plurals name="settings_synced_lists">
+        <item quantity="one">%1$d list connected to sync</item>
+        <item quantity="other">%1$d lists connected to sync</item>
+    </plurals>
+    <string name="settings_personalization">Personalization</string>
+    <string name="settings_data">Data &amp; information</string>
+    <string name="settings_calendar_hint">Import or export a task list</string>
+    <string name="settings_licenses">Licenses</string>
+    <string name="settings_system_week">System default · %1$s</string>
+</resources>

@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
@@ -15,6 +16,13 @@ namespace Wintodo.Pages;
 
 public sealed partial class ShellPage
 {
+    private const int ResizeSettleMilliseconds = 500;
+    private string? _displayedBackgroundAsset;
+    private bool _isDraggingDetailSizer;
+    private bool _waitingForPaneResize;
+    private bool _stoppedPaneResize;
+    private long _paneResizeDue;
+
     public static Visibility BoolToVisibility(bool value)
     {
         return value ? Visibility.Visible : Visibility.Collapsed;
@@ -79,43 +87,41 @@ public sealed partial class ShellPage
 
     private void OnActualThemeChanged(FrameworkElement sender, object args)
     {
-        string? selectedKey =
-            (ShellNavigation.SelectedItem as NavigationViewItem)?.Tag as string;
-        PopulateUserListNavigationItems();
-        _selectedList = ViewModel.UserLists.FirstOrDefault(
-            list => list.NavigationKey == selectedKey);
-        ApplyListAccent(_selectedList);
-        ApplyListBackground();
-        ViewModel.RefreshFixedCategoryIconBrushes();
+        // Let WinUI finish updating the tree before changing its scoped resources.
+        DispatcherQueue.TryEnqueue(RefreshListTheme);
     }
 
     private void OnColorValuesChanged(UISettings sender, object args)
     {
-        bool isHighContrast = IsSystemHighContrastEnabled();
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            _isHighContrast = isHighContrast;
-            ApplyListAccent(_selectedList, isHighContrast);
-            RefreshUserListAccentBrushes(isHighContrast);
-            ApplyListBackground(isHighContrast);
-            ViewModel.RefreshFixedCategoryIconBrushes();
-        });
+        DispatcherQueue.TryEnqueue(RefreshListTheme);
     }
 
-    private void ApplyListAccent(
-        ShellListItemViewModel? list,
-        bool? isHighContrast = null)
+    private void RefreshListTheme()
     {
-        string resourceKey = list?.AccentResourceKey ?? "ListAccentBrush";
-        Brush brush = (isHighContrast ?? _isHighContrast)
-            ? ResolveBrush("SystemColorHighlightColorBrush")
-            : ResolveBrush(resourceKey);
-        TaskList.Resources["ListAccentBrush"] = brush;
-        TaskList.SetHeaderPlaceholderBrush((isHighContrast ?? _isHighContrast)
-            ? ResolveBrush("SystemColorWindowTextColorBrush")
-            : ResolveHeaderPlaceholderBrush(list));
-        DetailPane.Resources["ListAccentBrush"] = brush;
-        ShellNavigation.Resources["NavigationViewSelectionIndicatorForeground"] = brush;
+        if (_timersStopped) return;
+        IsHighContrast = IsSystemHighContrastEnabled();
+        ApplyListAccent(_selectedList);
+        RefreshUserListAccentBrushes(IsHighContrast);
+        ApplyListBackground();
+    }
+
+    private void ApplyListAccent(ShellListItemViewModel? list)
+    {
+        string key = list?.AccentResourceKey ?? "ListAccentBrush";
+        // A realized control retains its brush. Update both palettes' colors
+        // in place; replacing a dictionary entry would leave old rows behind.
+        SetListAccentColor("Light", key);
+        SetListAccentColor("Dark", key);
+    }
+
+    private void SetListAccentColor(string theme, string resourceKey)
+    {
+        var palette = (ResourceDictionary)Resources.ThemeDictionaries[theme];
+        var accent = (SolidColorBrush)palette["ListAccentBrush"];
+        var source = (SolidColorBrush)ResolveBrush(resourceKey, theme);
+        var color = source.Color;
+        if (!accent.Color.Equals(color))
+            accent.Color = color;
     }
 
     private void UpdateFixedCategoryNavigationAccessibility()
@@ -169,7 +175,7 @@ public sealed partial class ShellPage
             && ViewModel.UserLists.FirstOrDefault(list => list.NavigationKey == navigationKey)
                 is { } list)
         {
-            RefreshUserListAccentBrush(item, list, _isHighContrast);
+            RefreshUserListAccentBrush(item, list, IsHighContrast);
         }
     }
 
@@ -194,6 +200,7 @@ public sealed partial class ShellPage
     {
         DispatcherQueue.TryEnqueue(() =>
         {
+            if (_timersStopped) return;
             ThemeChanged?.Invoke(ThemeForIndex(ViewModel.AppearanceThemeIndex));
             ApplyListBackground();
         });
@@ -204,37 +211,81 @@ public sealed partial class ShellPage
     private void OnContentGridSizeChanged(object sender, SizeChangedEventArgs args)
     {
         const double listReserve = 320;
-        const double hardMaximum = 960;
         DetailHost.MaxWidth = Math.Clamp(
             args.NewSize.Width - listReserve,
             DetailHost.MinWidth,
-            hardMaximum);
+            ShellViewModel.MaximumDetailPaneWidth);
+    }
+
+    private void OnDetailResizeStarted(object sender, ManipulationStartedRoutedEventArgs args)
+    {
+        _isDraggingDetailSizer = true;
+    }
+
+    private void OnDetailResizeCompleted(object sender, ManipulationCompletedRoutedEventArgs args)
+    {
+        _isDraggingDetailSizer = false;
+        _ = ViewModel.FlushDetailPaneWidthAsync();
+        // The final list layout may not have been arranged yet.
+        QueueSettledPaneResize();
+    }
+
+    private void OnDetailHostSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        // Width is the user's preference; a change in ActualWidth from a narrower
+        // window must not overwrite it. Keyboard resizing also comes through here.
+        if (args.PreviousSize.Width != args.NewSize.Width && ViewModel.HasPendingDetailPaneWidth)
+            QueueSettledPaneResize();
     }
 
     private void OnListPaneSizeChanged(object sender, SizeChangedEventArgs args)
     {
-        int decodeWidth = GetBackgroundDecodeWidth();
-        if (ListBackgroundImage.Source is not null
-            && Math.Abs(decodeWidth - _backgroundDecodeWidth) >= 64)
-        {
-            ApplyListBackground();
-        }
+        if (!_isDraggingDetailSizer && args.PreviousSize.Width != args.NewSize.Width
+            && ViewModel.ShowListBackgrounds && !IsHighContrast
+            && ResolveBackgroundAsset(ViewModel.TaskList.BackgroundTheme) is not null)
+            QueueSettledPaneResize();
     }
 
-    private void ApplyListBackground(bool? isHighContrast = null)
+    private void QueueSettledPaneResize()
     {
-        ListBackgroundImage.Source = null;
-        _backgroundDecodeWidth = 0;
+        if (_isDraggingDetailSizer || _stoppedPaneResize) return;
+        _paneResizeDue = Environment.TickCount64 + ResizeSettleMilliseconds;
+        if (_waitingForPaneResize) return;
+        _waitingForPaneResize = true;
+        _ = FinishPaneResizeWhenIdleAsync();
+    }
+
+    private async Task FinishPaneResizeWhenIdleAsync()
+    {
+        // One delay for each burst, with at most one outstanding wait. Subsequent
+        // size notifications only move the deadline; no cancellation source per pixel.
+        long remaining;
+        while (!_stoppedPaneResize && !_isDraggingDetailSizer
+            && (remaining = _paneResizeDue - Environment.TickCount64) > 0)
+            await Task.Delay(TimeSpan.FromMilliseconds(remaining));
+
+        _waitingForPaneResize = false;
+        if (_stoppedPaneResize || _isDraggingDetailSizer) return;
+        ApplyListBackground();
+        await ViewModel.FlushDetailPaneWidthAsync();
+    }
+
+    private void ApplyListBackground()
+    {
         string? assetName = ResolveBackgroundAsset(ViewModel.TaskList.BackgroundTheme);
         if (!ViewModel.ShowListBackgrounds
             || assetName is null
-            || (isHighContrast ?? _isHighContrast))
+            || IsHighContrast)
         {
+            ListBackgroundImage.Source = null;
+            _displayedBackgroundAsset = null;
+            _backgroundDecodeWidth = 0;
             return;
         }
 
         int decodeWidth = GetBackgroundDecodeWidth();
-        if (decodeWidth <= 0)
+        if (decodeWidth <= 0 || (_displayedBackgroundAsset == assetName
+            && (_isDraggingDetailSizer || Math.Abs(decodeWidth - _backgroundDecodeWidth) < 64)))
         {
             return;
         }
@@ -244,6 +295,7 @@ public sealed partial class ShellPage
             DecodePixelWidth = decodeWidth,
             UriSource = new Uri($"ms-appx:///Assets/ListBackgrounds/{assetName}.jpg"),
         };
+        _displayedBackgroundAsset = assetName;
         _backgroundDecodeWidth = decodeWidth;
         ListBackgroundImage.Source = bitmap;
     }
@@ -268,20 +320,17 @@ public sealed partial class ShellPage
             : null;
     }
 
-    private Brush ResolveBrush(string resourceKey)
-    {
-        return (Brush)Application.Current.Resources[resourceKey];
-    }
+    private Brush ResolveBrush(string resourceKey) => ResolveBrush(resourceKey,
+        IsHighContrast ? "HighContrast" : ShellRoot.ActualTheme == ElementTheme.Dark ? "Dark" : "Light");
 
-    private Brush ResolveHeaderPlaceholderBrush(ShellListItemViewModel? list)
+    private static Brush ResolveBrush(string resourceKey, string themeKey)
     {
-        // Application-level lookup follows the system theme, not the app override.
-        // Resolve the selected palette explicitly and update the shape immediately;
-        // replacing a local resource does not invalidate an existing ThemeResource.
-        string themeKey = ShellRoot.ActualTheme == ElementTheme.Dark ? "Dark" : "Light";
-        string resourceKey = list?.AccentResourceKey ?? "ListHeaderPlaceholderBrush";
-        foreach (ResourceDictionary merged in Application.Current.Resources.MergedDictionaries)
+        // A lookup against Application.Resources alone follows the system theme,
+        // even when this window explicitly requests a different palette.
+        var dictionaries = Application.Current.Resources.MergedDictionaries;
+        for (int index = dictionaries.Count - 1; index >= 0; index--)
         {
+            ResourceDictionary merged = dictionaries[index];
             if (merged.ThemeDictionaries.TryGetValue(themeKey, out object? theme)
                 && theme is ResourceDictionary palette
                 && palette.TryGetValue(resourceKey, out object? value)
@@ -291,7 +340,7 @@ public sealed partial class ShellPage
             }
         }
 
-        return ResolveBrush(resourceKey);
+        return (Brush)Application.Current.Resources[resourceKey];
     }
 
 }

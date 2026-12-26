@@ -1,0 +1,12 @@
+{
+  "fixture": "ical/tasks-org.ics",
+  "rename": {
+    "uid": "tasks-org-parent",
+    "summary": "Plan the autumn trip"
+  },
+  "expected": {
+    "allDayDue": "2026-08-08",
+    "stepUid": "tasks-org-child",
+    "parentProperty": { "name": "X-TASKS-ORG-ORDER", "value": "7" }
+  }
+}

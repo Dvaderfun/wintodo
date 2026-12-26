@@ -54,6 +54,15 @@ python -B scripts/Test-ReleaseCandidate.py artifacts/release-candidate/inputs.js
 python -B -m unittest discover -s tests/scripts -p test_release_candidate.py
 ```
 
+For the Windows 2.0 Cloud release, append
+`--store-cloud-registration <verified-Windows-JSON>` to the handoff command.
+Obtain the registration independently from the live service using
+`Prepare-CloudRegistration.py --production-dev windows --output <new-file>`.
+Both packages must match those bytes and their structural reports must use
+`STORE_RELEASE`. The checker records the registration SHA-256 and rechecks
+the input before writing the result. Without the flag, Cloud assets are
+rejected. A private 1.x qualification package cannot pass as a public release.
+
 Use the app-only, target-specific `dependencies.json` produced by
 `Invoke-CiDependencyAudit.ps1 -AppOnly -Architecture x64` (or `arm64`), with
 `AssetsSha256` in the matching new toolchain export. The checker now rejects
@@ -164,3 +173,24 @@ artifact attestation or a replacement for protected GitHub artifacts, reviewed
 source ancestry, signing approval or DEP-18's end-to-end negative tests. Those
 future stages must validate their own trusted event/source/provenance and compute
 new checksums after signing; an unsigned consistency `PASS` cannot authorize them.
+
+## Windows 2.0 local rehearsal on 2026-12-26
+
+An isolated checkout of `9ce5270b615b` changed only the manifest version to
+`2.0.0.0` for this rehearsal. Both unsigned Native AOT packages passed the
+release layout, privacy and pair checks. The public registration matched the
+independently retrieved value and both app-only audit reports matched the
+observed assets hashes. The version on `dev` stayed unchanged.
+
+| Architecture | Package entries | Privacy inputs | Inventory components |
+| --- | ---: | ---: | ---: |
+| x64 | 336 | 680 | 65 |
+| ARM64 | 331 | 670 | 64 |
+
+Both reports still mark full dependency closure `INCOMPLETE`. The
+[native evidence](dep02-native-closure-followup.md) and
+[SBOM review](dep16-sbom-evidence.md) remain open. The pair passed with
+nine outstanding requirements and `release_authorized: false`. There was no
+protected tag build, signing or native ARM64 execution. The local receipts
+are `artifacts/2.0-rehearsal-9ce5270/verified-rehearsal.json` and
+`handoff.json`. The temporary packages were discarded.

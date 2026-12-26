@@ -115,7 +115,7 @@ def check_toolchain(report, commit, architecture, ordinal):
     return packages
 
 
-def inspect_candidate(document, base):
+def inspect_candidate(document, base, store_registration=None):
     require(isinstance(document, dict) and set(document) == {"source_commit", "packages"}, "invalid_descriptor")
     commit = document["source_commit"]
     require(isinstance(commit, str) and re.fullmatch(r"[a-f0-9]{40}", commit) is not None and commit != "0" * 40,
@@ -153,13 +153,14 @@ def inspect_candidate(document, base):
             paths[kind] = path
             evidence[kind] = digest
 
-        fresh = inspector.inspect_package(paths["package"], architecture)
+        fresh = inspector.inspect_package(paths["package"], architecture, store_registration=store_registration)
         passing(fresh, ordinal, "fresh_structural_privacy")
         require(fresh.get("package_sha256") == evidence["package"], "package_changed_during_inspection", ordinal)
         structural = reports["structural"]
         passing(structural, ordinal, "structural")
         require(structural.get("architecture") == architecture, "evidence_architecture_mismatch", ordinal, "structural")
         require(structural.get("package_sha256") == evidence["package"]
+                and structural.get("cloud_registration_policy", "ABSENT") == fresh["cloud_registration_policy"]
                 and structural.get("manifest_sha256") == fresh.get("manifest_sha256")
                 and structural.get("privacy_status") == "PASS"
                 and integer(structural.get("payload_files"), 1)
@@ -286,15 +287,18 @@ def write_report(path, result):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("descriptor", help="Local JSON with one source commit and exact input paths/SHA-256 values.")
+    parser.add_argument("--store-cloud-registration", type=Path, help="Exact verified public Windows registration for both packages.")
     parser.add_argument("--output", required=True)
     args = parser.parse_args(argv)
     descriptor = Path(args.descriptor)
     output = Path(args.output)
     safe_output = False
     try:
-        # First protect the descriptor even if it cannot be parsed.
-        require(output.resolve() != descriptor.resolve()
-                and not (output.exists() and descriptor.exists() and output.samefile(descriptor)), "output_aliases_input")
+        # Protect policy inputs even if the descriptor cannot be parsed.
+        for path in (descriptor, args.store_cloud_registration):
+            if path is not None:
+                require(output.resolve() != path.resolve()
+                        and not (output.exists() and path.exists() and output.samefile(path)), "output_aliases_input")
         safe_output = True
         document, descriptor_hash = read_json(descriptor)
         safe_output = False
@@ -302,7 +306,11 @@ def main(argv=None):
         require(not any(output.resolve() == p.resolve() or (output.exists() and p.exists() and output.samefile(p)) for p in inputs),
                 "output_aliases_input")
         safe_output = True
-        result = inspect_candidate(document, descriptor.parent)
+        registration = inspector.read_cloud_registration(args.store_cloud_registration) if args.store_cloud_registration else None
+        result = inspect_candidate(document, descriptor.parent, registration)
+        if registration is not None:
+            result["store_registration_sha256"] = hashlib.sha256(registration).hexdigest()
+            require(file_hash(args.store_cloud_registration) == result["store_registration_sha256"], "input_changed_during_verification")
         require(file_hash(descriptor) == descriptor_hash, "descriptor_changed_during_verification")
         result["descriptor_sha256"] = descriptor_hash
         write_report(output, result)

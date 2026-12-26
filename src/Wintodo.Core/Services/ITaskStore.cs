@@ -11,6 +11,8 @@ public interface ITaskStore : ISettingsStore, ISyncStore, IImportStore, IAsyncDi
 
     Task InitializeAsync(CancellationToken cancellationToken = default);
 
+    Task<bool> HasPendingTaskMovesAsync(CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<TodoList>> GetListsAsync(CancellationToken cancellationToken = default);
 
     Task<IReadOnlyDictionary<long, int>> GetIncompleteTaskCountsAsync(
@@ -85,6 +87,11 @@ public interface ITaskStore : ISettingsStore, ISyncStore, IImportStore, IAsyncDi
 
     Task UpdateTaskAsync(TodoTask task, CancellationToken cancellationToken = default, bool moveStarredToTop = false);
 
+    /// <summary>Applies only the selected edits to the current task and returns its committed details.</summary>
+    Task<TodoTask> UpdateTaskDetailAsync(
+        TodoTask edits, TaskDetailFields fields, bool moveStarredToTop = false,
+        long? removedAttachmentId = null, CancellationToken cancellationToken = default);
+
     Task RenameTaskAsync(string uid, string summary, CancellationToken cancellationToken = default);
 
     Task SetTaskTextAsync(string uid, string summary, string? description, CancellationToken cancellationToken = default);
@@ -144,6 +151,9 @@ public interface ITaskStore : ISettingsStore, ISyncStore, IImportStore, IAsyncDi
 
     Task<IReadOnlyList<TodoTask>> GetTasksForExportAsync(
         long listId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<TodoTask>> GetTasksForExportAsync(long listId, bool includeGroupedCalendar,
         CancellationToken cancellationToken = default);
 
     Task<IcalImportPreview> PreviewIcalImportAsync(

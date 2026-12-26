@@ -28,7 +28,14 @@ internal static class MicrosoftSignInService
         string completePageText,
         string failedPageText,
         string pageTitle,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        (await RequestTokenAsync(clientId, new Uri(Authority + "authorize"), new Uri(Authority + "token"), Scopes,
+            completePageText, failedPageText, pageTitle, cancellationToken)).AccessToken;
+
+    // Cloud uses its own registered public client, broker and delegated API scope.
+    // Only the native browser/PKCE and redirect handling are shared with To Do import.
+    internal static async Task<TokenResponse> RequestTokenAsync(string clientId, Uri authorize, Uri tokenEndpoint, string scope,
+        string completePageText, string failedPageText, string pageTitle, CancellationToken cancellationToken)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -36,7 +43,7 @@ internal static class MicrosoftSignInService
         var redirectUri = new Uri($"http://localhost:{port}/");
 
         AuthRequestParams authParams = AuthRequestParams.CreateForAuthorizationCodeRequest(clientId, redirectUri);
-        authParams.Scope = Scopes;
+        authParams.Scope = scope;
         authParams.AdditionalParams["prompt"] = "select_account";
 
         using var listenerCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -46,8 +53,8 @@ internal static class MicrosoftSignInService
         {
             authResult = await OAuth2Manager.RequestAuthWithParamsAsync(
                 App.WindowId,
-                new Uri(Authority + "authorize"),
-                authParams).AsTask(cancellationToken);
+                authorize,
+                authParams).AsTask(cancellationToken).WaitAsync(cancellationToken);
         }
         finally
         {
@@ -73,17 +80,17 @@ internal static class MicrosoftSignInService
 
         TokenRequestParams tokenParams = TokenRequestParams.CreateForAuthorizationCodeRequest(authResult.Response);
         tokenParams.ClientId = clientId;
-        tokenParams.Scope = Scopes;
+        tokenParams.Scope = scope;
         TokenRequestResult tokenResult = await OAuth2Manager.RequestTokenAsync(
-            new Uri(Authority + "token"),
-            tokenParams).AsTask(cancellationToken);
+            tokenEndpoint,
+            tokenParams).AsTask(cancellationToken).WaitAsync(cancellationToken);
         string? accessToken = tokenResult.Response?.AccessToken;
         if (string.IsNullOrWhiteSpace(accessToken))
         {
             throw new MicrosoftSignInException(MicrosoftSignInFailure.Failed);
         }
 
-        return accessToken;
+        return tokenResult.Response!;
     }
 
     private static async Task AcceptRedirectAsync(
@@ -112,7 +119,7 @@ internal static class MicrosoftSignInService
                         || target.Contains("error=", StringComparison.Ordinal));
                 string body = isRedirect
                     ? SignInResponsePage.Build(target!.Contains("error=", StringComparison.Ordinal),
-                        pageTitle, completePageText, failedPageText)
+                        pageTitle, completePageText, failedPageText, DisplayCulture.Current.Name)
                     : string.Empty;
                 await WriteResponseAsync(stream, isRedirect, body, requestTimeout.Token);
                 if (isRedirect)

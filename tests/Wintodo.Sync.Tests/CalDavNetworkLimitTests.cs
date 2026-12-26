@@ -12,6 +12,26 @@ public sealed class CalDavNetworkLimitTests
     private const int XmlLimit = 16 * 1024 * 1024;
 
     [Theory]
+    [InlineData("<c:valid-calendar-data/>", CalendarWriteRejection.InvalidData)]
+    [InlineData("<c:no-uid-conflict><d:href>/dav/private.ics</d:href></c:no-uid-conflict>", CalendarWriteRejection.UidConflict)]
+    [InlineData("<d:need-privileges/>", null)]
+    [InlineData("<d:valid-calendar-data/>", null)]
+    [InlineData("<c:valid-calendar-data", null)]
+    public async Task ForbiddenTaskWriteDistinguishesCalendarDataFromAccess(string precondition, CalendarWriteRejection? expected)
+    {
+        using var http = new HttpClient(new Handler(_ => new HttpResponseMessage(HttpStatusCode.Forbidden)
+        {
+            Content = new StringContent($"<d:error xmlns:d='DAV:' xmlns:c='urn:ietf:params:xml:ns:caldav'>{precondition}</d:error>",
+                Encoding.UTF8, "application/xml"),
+        }));
+        var result = await new CalDavClient(http).PutTaskAsync(Account(), "synthetic", new Uri("https://dav.example/task.ics"),
+            [1], null, TestContext.Current.CancellationToken);
+        Assert.False(result.IsSuccess);
+        Assert.Equal(HttpStatusCode.Forbidden, result.StatusCode);
+        Assert.Equal(expected, result.WriteRejection);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData(1L)]
     [InlineData(33554433L)]

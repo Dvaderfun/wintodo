@@ -306,6 +306,17 @@ to retain earlier task deletions; restores append list/task change-log rows.
 Undo is session-only, capped at 20 actions; task restore updates only captured
 fields and retains current sync identity, unknown properties and unrelated edits.
 
+Migration `008_task_delete_steps.sql` records the direct steps soft-deleted with
+a task, including each step's deletion sequence. Each gets its own conditional
+CalDAV deletion. Undo restores only those same steps still at the recorded
+deletion; an independently deleted step stays deleted. Membership is local.
+
+An older Windows database can contain a pending deletion for the parent
+while its steps are still live. That record does not say whether to delete
+the steps. Sync shows a conflict before sending the deletion. Keeping the
+local deletion includes the reviewed steps and checks each server revision;
+keeping the server task preserves the steps. If the parent is also gone on
+the server, **Keep both** can save the surviving steps under a new task.
 
 ```sql
 CREATE INDEX ix_tasks_list_status_sort ON tasks(list_id, status, sort_order) WHERE is_deleted = 0;
@@ -371,6 +382,7 @@ in-memory index competing for the working-set budget.
 - `003_list_delete_membership.sql` records which tasks a list delete removed (§3.2).
 - `004_import_links.sql` adds `import_sources` and `import_links` (§3.6).
 - `005_task_move_outbox.sql` adds durable conditional move/recovery intent (§3.7).
+- Migration 009 adds `disconnected_calendars` (list ID, username, principal, home, exact remote URL and prior deletion state). A display name is never an identity. Only the same user, discovered principal, home and calendar can reclaim that list and its task hrefs/ETags. `calendar_publications` reserves an exact destination and a separate random marker for an explicit upload before issuing MKCALENDAR. Retrying after restart accepts an existing resource only if its URL, task calendar type and stored description prove the same creation attempt. A mismatch keeps the list private. Neither table contains credentials. The marker is a calendar property, never a task property. A deliberate upload to another account starts fresh resource bindings.
 
 ### 3.6 Import links (migration 004, ADR-016)
 
@@ -507,6 +519,12 @@ The wire format. `VCALENDAR` wrapper with `PRODID:-//Wintodo//Wintodo 1.0//EN`,
 `VERSION:2.0`, one `VTODO` per task (steps are separate `VTODO`s linked by
 `RELATED-TO`).
 
+When Windows sends a locally edited task over CalDAV, its new revision includes
+fields the user has set since import. For example, completing a task that arrived
+without a status publishes `STATUS:COMPLETED`, `PERCENT-COMPLETE:100` and its
+completion time. An unedited import/export round trip retains the original
+property presence.
+
 | iCalendar property | Column | Notes |
 |---|---|---|
 | `UID` | `uid` | UUIDv4, immutable |
@@ -535,6 +553,15 @@ The wire format. `VCALENDAR` wrapper with `PRODID:-//Wintodo//Wintodo 1.0//EN`,
 | `X-WINTODO-LIST-COLOR` | `lists.color` | Only on export of a whole list |
 | `X-WINTODO-LIST-ICON` | `lists.icon_emoji` | One emoji grapheme; only on export of a whole list |
 | **anything else** | `ical_unknown` | Verbatim, re-emitted in original order |
+
+Imported titles and notes can contain characters that iCalendar TEXT or CalDAV XML cannot
+carry literally. In `SUMMARY` and `DESCRIPTION` (including a reminder description),
+Windows and mobile use the property parameter `X-WINTODO-CONTROLS=1` when encoding
+them. Within a marked value, `␛` (U+241B) followed by four hexadecimal digits stands
+for U+0000–001F except tab, CR and LF, or U+007F, U+FFFE or U+FFFF. A literal `␛` is
+doubled. Normal iCalendar escaping and line folding still apply. Unmarked values are
+ordinary text. A client that ignores the parameter sees printable text; there is no
+second copy of the note that could override an edit made by another client.
 
 Microsoft To Do imports (ADR-016) keep Graph values Wintodo doesn't model as
 extension properties in `ical_unknown`:
@@ -654,7 +681,7 @@ Lists:  GetListsAsync · GetIncompleteTaskCountsAsync · GetSmartListTaskCountsA
         · ReorderListAsync · MoveListToGroupAsync · DeleteListAsync · RestoreListAsync
 Groups: GetGroupsAsync · CreateGroupAsync · RenameGroupAsync · DeleteGroupAsync
 Tasks:  GetTasksAsync(ListQuery) · GetTaskAsync(uid) · CreateTaskAsync
-        · UpdateTaskAsync · RenameTaskAsync · SetTaskTextAsync · SetTaskImportanceAsync
+        · UpdateTaskAsync · UpdateTaskDetailAsync · RenameTaskAsync · SetTaskTextAsync · SetTaskImportanceAsync
         · TryAddTaskAttachmentAsync · CompleteTaskAsync · UncompleteTaskAsync
         · DeleteTaskAsync · RestoreTaskAsync · ReorderTaskAsync · MoveTaskAsync
         · ApplyTaskBatchAsync(uids, action)
@@ -669,8 +696,10 @@ Maint:  VacuumAsync · GetStatsAsync
 mode, include-completed, optional filter) rather than a set of boolean
 parameters. M12's query language compiles into the same descriptor, so the
 filter path is built once. List results do not include owned collections.
-Row rename, importance and detail text edits read the current row in the writer
-transaction and leave the owned collections in place. Adding a local attachment
+Row rename, importance and detail edits read the current row in the writer
+transaction. Detail edits return the committed task and change only the fields
+the user edited. Reminder changes replace only that task's alarms; removing a
+file matches both the task and the attachment ID. Adding a local attachment
 checks the task's remaining space in that same transaction and inserts only the
 new reference. These writes preserve unknown properties and use the normal
 sequence, dirty flag and change log for sync.

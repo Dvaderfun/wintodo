@@ -150,7 +150,7 @@ try {
         Invoke-Ui @('scroll','Todo.Settings.ScrollViewer','--wheel','-30')
         Invoke-Ui @('wait-for','Todo.Settings.Data.ShowInExplorer','-t','3000')
         Invoke-Ui @('wait-for','Todo.Settings.Data.DatabasePath','--value',$databasePath,'-t','3000')
-        Invoke-Ui @('wait-for','Todo.Settings.Data.DatabaseSize','--value','KB','--contains','-t','3000')
+        Invoke-Ui @('wait-for','Todo.Settings.Data.DatabaseSize','--value',' MB','--contains','-t','3000')
         Invoke-Ui @('wait-for','Todo.Settings.About.Repository','-t','3000')
         Save-Screenshot '03-data-about.png'
         Invoke-Ui @('click','Todo.Settings.About.Licences.Toggle')

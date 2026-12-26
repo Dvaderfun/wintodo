@@ -30,6 +30,20 @@ function Element([string]$Id) {
     if (-not $element -or $element.isOffscreen) { throw "Visible element missing: $Id" }
     $element
 }
+function Center-Y($element) { $element.y + $element.height / 2.0 }
+function Toolbar-CenterDeltas([double]$headingCenter) {
+    @{
+        sort = (Center-Y (Element 'Todo.List.SortButton')) - $headingCenter
+        menu = (Center-Y (Element 'Todo.List.MenuButton')) - $headingCenter
+    }
+}
+function Assert-Toolbar-Centered($deltas) {
+    foreach ($command in $deltas.Keys) {
+        if ([Math]::Abs($deltas[$command]) -gt 1) {
+            throw "$command center differs from the heading by $($deltas[$command]) px"
+        }
+    }
+}
 function Ink-Bounds($bitmap, $element, $windowRect) {
     $left = [int]($element.x - $windowRect.Left)
     $top = [int]($element.y - $windowRect.Top)
@@ -77,7 +91,9 @@ try {
                 $title = Element 'Todo.Shell.PageTitle'
                 # The XAML fixes this decorative slot at 44 px with 8 px spacing.
                 # FontIcon has no UIA peer; derive its crop from the adjacent title.
-                $icon = @{ x=$title.x - 52; y=$title.y + $title.height / 2.0 - 22; width=44; height=44 }
+                $headingCenter = Center-Y $title
+                $icon = @{ x=$title.x - 52; y=$headingCenter - 22; width=44; height=44 }
+                $toolbar = Toolbar-CenterDeltas $headingCenter
                 $screenshot = Join-Path $artifactDirectory "$name.png"
                 $mainWindow = (Get-Process -Id $appPid).MainWindowHandle
                 # A plain CLI capture is a labeled multi-window composite.
@@ -92,8 +108,9 @@ try {
                 } finally { $bitmap.Dispose() }
                 $inkDelta = $iconInk.center - $titleInk.center
                 $measurements.Add(@{ name=$name; icon=$icon; title=$title; iconInk=$iconInk;
-                    titleInk=$titleInk; inkCenterDelta=$inkDelta })
+                    titleInk=$titleInk; inkCenterDelta=$inkDelta; toolbarCenterDeltas=$toolbar })
                 if ([Math]::Abs($inkDelta) -gt 1) { throw "Visible ink centers differ: $inkDelta px" }
+                Assert-Toolbar-Centered $toolbar
                 $results.Add(@{ name=$name; status='PASS'; inkCenterDelta=$inkDelta })
             } catch { $results.Add(@{ name=$name; status='FAIL'; detail="$_" }) }
         }
@@ -112,6 +129,7 @@ try {
                 Start-Sleep -Milliseconds 300
                 $icon = Element 'Todo.List.IconPickerButton'
                 $title = Element 'Todo.List.TitleButton'
+                $toolbar = Toolbar-CenterDeltas (Center-Y $icon)
                 $mainWindow = (Get-Process -Id $appPid).MainWindowHandle
                 $screenshot = Join-Path $artifactDirectory "$name.png"
                 Ui @('screenshot', '-w', "$mainWindow", '--capture-screen', '-o', $screenshot) | Out-Null
@@ -126,11 +144,14 @@ try {
                 $descent = $titleInk.bottom - $baseline
                 # Align on the cap-to-baseline band so descenders do not move the center.
                 $inkDelta = $iconInk.center - ($titleInk.top + $baseline) / 2.0
-                $measurements.Add(@{name=$name;icon=$icon;title=$title;iconInk=$iconInk;titleInk=$titleInk;baseline=$baseline;descent=$descent;inkCenterDelta=$inkDelta})
+                $measurements.Add(@{ name=$name; icon=$icon; title=$title; iconInk=$iconInk;
+                    titleInk=$titleInk; baseline=$baseline; descent=$descent;
+                    inkCenterDelta=$inkDelta; toolbarCenterDeltas=$toolbar })
                 if ($listName -ne 'adwawd' -and $descent -lt 5) { throw "Title descenders clipped: $descent px below baseline" }
                 # Owner-requested optical alignment places only the dot 2 px
                 # below the title's geometric ink center. Emoji stay unchanged.
                 if ([Math]::Abs($inkDelta - 2) -gt 1) { throw "Placeholder optical offset differs: $inkDelta px" }
+                Assert-Toolbar-Centered $toolbar
                 $results.Add(@{name=$name;status='PASS';inkCenterDelta=$inkDelta;descent=$descent})
             } catch { $results.Add(@{name=$name;status='FAIL';detail="$_"}) }
         }

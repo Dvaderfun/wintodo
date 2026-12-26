@@ -103,3 +103,55 @@ document, the opening row remains failed/pending with the actual reason.
 Solution builds, both fresh AOT publishes, the existing import gate and this
 focused guest gate are owned by integration. No guest or final-package PASS
 is claimed by the focused library tests or API lookup alone.
+
+### WintodoTest on 2026-12-16
+
+**4/5 passed.** The guest ran the provenance regressions, imported the
+synthetic file with its Internet marker, removed it across restart and
+cleaned up the failed import. After restart the harness now checks both
+attachment commands against a populated detail pane. A search for a missing
+command alone exits nonzero with WinApp 0.8.
+
+Opening the text file still failed after both UI Automation invocation and
+a foreground click. Both sets of screenshots show “Windows could not open
+this attachment.” The guest reported Notepad installed and a saved `.txt`
+user choice. Neither run observed a document window or handled a warning.
+The cause remains open. Keep the Windows warning, file associations and
+Internet marker intact while diagnosing the launch. All four screenshots
+from each run were reviewed. The guest logs are
+`run-attachment-provenance-gate-20261216-210923.log` and
+`run-attachment-provenance-gate-20261216-212331.log`.
+
+**17 December evidence review.** The screenshot shows the open-error text.
+The missing-file message is different. Both opening and removal use
+`TryResolveAttachmentPath`, and removal deleted this same file. That makes a
+false return from [`LaunchFileAsync`](https://learn.microsoft.com/uwp/api/windows.system.launcher.launchfileasync)
+the likeliest explanation. The saved results cannot distinguish a rejected
+path from a declined launch. For the next diagnostic run, capture which
+branch ran, whether Wintodo was in the foreground at the call, and whether
+the call was on the UI thread. Keep paths and document contents out of the
+trace. The existing 4/5 result stands.
+
+### WintodoTest on 2026-12-26
+
+The diagnostic run confirmed that Wintodo was in the foreground, on the
+UI thread and had an available handler. `LaunchFileAsync` returned false.
+Initializing `LauncherOptions` with the main window handle made the Windows
+confirmation visible. The app still sets `TreatAsUntrusted` and preserves the
+Internet marker and Windows file restrictions.
+
+**4/5 passed.** The guest identified the new “Did you mean to switch apps?”
+window, verified that Wintodo requested Notepad and captured the prompt.
+WinApp 0.8 supplied the button name without a slug. The invocation failed
+before the document opened. The test now selects the uniquely identified
+button by name and type in that specific dialog. Recheck Notepad opening
+and preservation of the Internet marker before closing this row.
+The diagnostic and prompt runs are recorded in
+`run-attachment-provenance-gate-20261225-232026.log`,
+`run-attachment-provenance-gate-20261225-233547.log` and
+`run-attachment-provenance-gate-20261225-234206.log` (UTC).
+
+The full import wizard passed 25/25 in `WintodoTest`, including duplicate
+prevention, expired sign-in and retry. All 13 captures were reviewed.
+See `run-import-gate-20261226-000130.log`. The wizard uses synthetic data
+and does not exercise opening the attachment in a separate app.

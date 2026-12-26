@@ -1,6 +1,7 @@
 # Performance log
 
-Every row is a real measurement from `scripts/Measure-Perf.ps1`. No estimates.
+The Windows milestone table uses measurements from `scripts/Measure-Perf.ps1`.
+Other experiments below identify their harness and device. No estimates.
 Budgets live in `PLAN.md` §7, as re-baselined by
 [ADR-008](adr/ADR-008-perf-budget-rebaseline.md).
 
@@ -546,3 +547,462 @@ warm reads, each within the 5 ms limit:
 The query merges disjoint index lookups for pins and live deadlines; a task
 that matches both is returned only once. The highest warm FTS read was
 5.553 ms (60 ms limit).
+
+### 2026-11-24 — Task detail opening and resizing on signed DEV
+
+Diagnostic, not a release gate. WintodoTest, signed x64 Native AOT DEV
+`1.0.1.241` (`041880a3`), one launch, fresh My Day with two local tasks,
+maximized wide window at 100% scale. A persistent external UI Automation
+client timed the row's native `SelectionItem.Select` call until the exact
+incoming title was observable in an onscreen editor with nonempty bounds.
+Finding the row and allowing earlier transitions to settle were outside the
+timer; the provider call, title lookup and polling were inside. The original
+physical-click attempt could not validate its hit point, produced no samples,
+and is excluded. These are neither first-paint nor first-keystroke timings.
+
+| Selection | Samples | Median | Range |
+|---|---:|---:|---:|
+| First open in process | 1 | 488.65 ms | single observation |
+| Reopen after closing Details | 8 | 306.47 ms | 280.19–342.52 ms |
+| Switch while Details is open | 8 | 63.29 ms | 50.15–77.34 ms |
+| Switch immediately after changing the outgoing note | 5 | 77.82 ms | 65.20–92.67 ms |
+
+Both tasks retained their own edited note on reopening. Whether each write
+had begun before switching wasn't instrumented. In a separate test an
+*unsubmitted step draft* from Alpha was still in the field on Bravo.
+
+Two one-second drags of the native sizer requested 100 DIPs in opposite
+directions in the inline layout; the detail header moved 98 DIPs each way.
+Intermediate UIA samples showed movement during both drags. This records
+geometry, not presented frames or pointer-to-paint latency. The overlay,
+photo/no-photo comparison, and larger task lists are unmeasured.
+Local raw evidence: `tests/ui/artifacts/detail-pane-study/{open,drag,run}.json`.
+See the [proposal and follow-up measurements](plans/2026-11-24-task-detail-responsiveness.md).
+
+### 2026-11-24 — Task detail candidate versus signed DEV baseline
+
+Signed x64 Native AOT DEV `1.0.1.245` (`486482f5`) used the same
+WintodoTest setup and selection-to-title measurement as `1.0.1.241` above:
+one fresh app process per build, two My Day tasks, a maximized window and
+100% scale. Each time includes the UI Automation selection call and polling
+until the exact incoming title is present with onscreen bounds.
+
+| Action | Samples per build | .241 median (range), ms | .245 median (range), ms |
+|---|---:|---:|---:|
+| First open in process | 1 | 488.65 | 236.26 |
+| Reopen after closing Details | 8 | 306.47 (280.19–342.52) | 70.77 (63.67–104.59) |
+| Switch while Details is open | 8 | 63.29 (50.15–77.34) | 61.79 (52.72–91.02) |
+| Switch immediately after changing the outgoing note | 5 | 77.82 (65.20–92.67) | 131.41 (74.20–161.45) |
+
+Every candidate reopen took less time than the fastest baseline reopen.
+Clean switches had similar medians. **Switches after a note edit were slower
+in this run:** the median increased by 53.59 ms, and four of five candidate
+samples exceeded the baseline maximum. Both tasks retained their own note on
+reopening. The probe did not time the save separately or determine whether
+it had begun when selection changed. Repeat that case before attributing the
+difference to the save or the UI. Neither first paint nor time to the first
+accepted keystroke was measured; the first-open figures are single observations.
+
+At a window width of 1,936 DIPs, the candidate completed two one-second
+inline divider drags on My Day without a photo and two on a list with the
+Coast photo. In **both** cases the header moved −98 and +98 DIPs for a
+requested −100 and +100. The no-photo baseline reached the same endpoints.
+Intermediate UI Automation readings showed movement, but did not measure
+frame intervals or pointer-to-paint latency. There was no baseline photo
+run, and these small lists do not establish smoothness on a large list.
+
+Local raw evidence: `tests/ui/artifacts/detail-pane-candidate/open.json`,
+`drag.json` and `drag-photo-inline.json`; the corresponding baseline is in
+`tests/ui/artifacts/detail-pane-study/`.
+
+The signed update gate separately widened the pane by keyboard to 759 DIPs
+between the divider and close button and restored that distance within 3
+DIPs after restarting at the same maximized window size. The first test sent
+all keystrokes in one burst and did not reach the old 720-DIP limit.
+
+**Narrow-window drag remains unverified.** At 960 DIPs with the Coast photo,
+the header did not move on a requested 100-DIP outward drag. Follow-up probes
+attempted to measure available travel first: keyboard input produced no
+observed divider movement at 960 DIPs (expanded navigation) or 880 DIPs
+(compact navigation); the foreground check stopped the test at 1,080 DIPs.
+The layout reserves 320 DIPs for the list even in overlay mode. The probe
+did not distinguish a layout limit from input that failed to move the
+divider. The screenshots show the resting layout only. Local evidence:
+`tests/ui/artifacts/detail-pane-candidate/drag-photo-overlay.json` and
+`tests/ui/artifacts/detail-pane-overlay/`.
+
+### 2026-11-24 — Startup and minimized idle on signed DEV
+
+WintodoTest, Windows 11 build 26300, 4 vCPUs, signed x64 Native AOT DEV
+`1.0.1.245` (`486482f5`). Clean private DEV profile, onboarding completed,
+one local task and no CalDAV account. See the [startup and idle investigation](plans/2026-11-24-startup-and-minimized-work.md)
+for the launch sequence and proposed changes. These are observations of the
+installed preview, not Store or ARM64 measurements or a new M9 gate.
+
+**Startup with known saved placement.** Each row is a fresh process launched
+as from Start after the setup run, with warm OS file caches. Before launch
+the observer wrote and verified a normal rectangle of (120, 96), 1432 × 912,
+and the requested maximized flag in the stopped synthetic fixture. Times in
+milliseconds start immediately before AppsFolder activation. A separate thread
+sampled the package process's native main window (visibility, rectangle and
+`IsZoomed`), while UI Automation waited for the exact task row with positive
+onscreen bounds. These are observed HWND/UIA states, not compositor frames
+or time to the first accepted keystroke. The probe itself has scheduling and
+provider overhead; the VM figures are not a comparison with the Store or M9.
+
+| Saved state | First visible (1180 × 820) | First observed at 1432 × 912 | Task row observable | Maximized by 2 s after row? |
+|---|---:|---:|---:|---|
+| Normal | 411 | 726 | 786 | No, as expected |
+| Maximized, run 1 | 372 | 747 | 816 | No |
+| Maximized, run 2 | 408 | 750 | 840 | No |
+| Maximized, run 3 | 343 | 664 | 758 | No |
+
+All four showed the default size, then the saved *normal* size 315–375 ms
+later, then the row another 61–94 ms later. The normal-size assertion passed;
+all three maximization assertions **failed**. Local JSON: `normal-1.json`,
+`max-{1,2,3}.json` and `summary.json` under
+`tests/ui/artifacts/startup-idle-study/4789cc75fa004e72869eda5904fe4db0/`.
+
+Two independent fixture setups also found a persistence problem. With native
+maximization verified before an ordinary close request, the initial run did
+not reopen maximized; the fixture DB read `shell.window.maximized=False`.
+The next setup used the system maximize command, verified `IsZoomed`, sent
+Alt+F4 and checked the DB **before** relaunch: it also read `False`. Seeding
+the verified flag for the table above isolates restoration from that close
+behavior. A fourth seeded-maximized process was still at the saved *normal*
+size 35 seconds after the row appeared. In the same process a subsequent
+system maximize command changed `IsZoomed` from false to true; normal close
+again persisted `False`. This extended maximization assertion also failed.
+Local JSON: `max-extended.json` and `summary.json` under
+`tests/ui/artifacts/startup-idle-study/ef4edb167a42430c828bd728091847d3/`.
+
+**Binary check, same installed build.** `Wintodo.exe` extracted from the signed
+DEV MSIX and the retained native link output both have SHA-256
+`b807bd381687672f9368a760b196f0158075fa4aa09a028c185e61c37eb2b1e6`.
+Disassembly with the retained Native AOT object's symbols identified
+`MainWindow.ApplyDeferredPresenterState` at executable RVA `0x46f6f0`: the
+saved-true branch gets the presenter and returns without calling `Maximize`.
+`ConfigurePresenter` at `0x46f730` likewise has no minimum-size setters. The
+`OnClosed` state machine writes zero to the placement's `IsMaximized` byte at
+RVA `0x4cbc79`, then calls the save method. The corresponding bytes matched
+the signed executable. This confirms the managed presenter type tests in
+those paths did not survive AOT compilation as intended. It does not establish
+the behavior of every WinUI app or untested Wintodo release.
+
+**Idle process counters.** One process, one interval per state, in the order
+shown. The observer verified the HWND's owner and actual foreground/minimized
+state before and after each interval. Each sample started five seconds after
+the transition; the observer made no UI calls during the 30-second interval.
+
+| Window state | Process CPU delta | Process read/write bytes | Working set at end | Private bytes at end |
+|---|---:|---:|---:|---:|
+| Visible, foreground | 0 ms | 0 / 0 | 126.39 MiB | 44.59 MiB |
+| Minimized | 0 ms | 0 / 0 | 121.65 MiB | 44.34 MiB |
+| Restored, foreground | 0 ms | 0 / 0 | 116.82 MiB | 44.51 MiB |
+
+Zero means no increment at process-counter resolution. The samples exclude
+the transitions, did not span the 15-minute sync timer or local midnight,
+and do not measure wakeups, system/compositor CPU, battery use or restore
+latency. Working set continued to fall after restore; this does not isolate
+a memory saving caused by minimizing. No priority or power policy was changed.
+Local evidence: `tests/ui/artifacts/startup-idle-study/2b47419f23df45f7bb7472911e56c307/idle.json`.
+
+### 2026-11-25 — First visible placement and task row after the startup fix
+
+The signed x64 Native AOT DEV gate uses the same WintodoTest display, one
+local task, no account, warm OS caches and fresh AppsFolder launches as the
+[.245 observations](#2026-11-24--startup-and-minimized-idle-on-signed-dev).
+Placement now comes from an ordinary user resize/maximize and close. The
+probe samples the native window separately from the exact on-screen UI
+Automation row and keeps sampling for two seconds after the row is found.
+It does not time pixels rendered by the compositor, a cold disk, or the first
+accepted keystroke.
+
+Intermediate signed build `.248` (`a02c6b3b`): all four first-visible
+placement checks passed, as did Restore Down to (120, 96), 1432 × 912.
+Launch-to-window/row times (ms) were 596/1170 for normal and 543/883,
+460/830, 402/712 for maximized. Host build activity overlapped this run;
+these figures are diagnostic. Local results:
+`tests/ui/artifacts/startup-placement/194f7226cd0e4f74b1bc7a04eb37c133/`.
+
+**Signed .249** (`f94416fa`, Windows build 26300, no concurrent Wintodo
+build). Times in ms from AppsFolder activation; one normal restart and
+three maximized restarts. All observed visible rectangles already matched
+the saved state, including during the two seconds after the row appeared.
+
+| Saved state | First visible, already at saved size | Task row observable | .245 task row, same fixture |
+|---|---:|---:|---:|
+| Normal | 346 | 613 | 786 |
+| Maximized, run 1 | 321 | 582 | 816 |
+| Maximized, run 2 | 329 | 573 | 840 |
+| Maximized, run 3 | 335 | 582 | 758 |
+
+The normal window measured 1432 × 912 at (120, 96). All three maximized
+windows matched the native maximized reference; Restore Down returned to
+that same normal rectangle. The earlier build didn't maximize, so it drew
+a smaller viewport in those three baseline trials. The first visible window
+and the first row are different milestones: the row became observable
+243–267 ms after the window on .249. This includes UI scheduling, layout and
+one or two accessibility queries. It does not isolate database work. This
+small fixture does not predict cold-cache or large-list launch times.
+Local results: `tests/ui/artifacts/startup-placement/730ea23f919d4c188a1ede0dbab1ce04/`.
+
+A repeat on the same signed .249 package in the guest retained after a Debug
+gate also passed all four placement checks and Restore Down. Window/row
+times were 941/1090 ms (normal), then 343/566, 410/753 and 338/627 ms
+(maximized). The longer normal launch shows why the timing comparison above
+cannot establish a general speedup. Local results:
+`tests/ui/artifacts/startup-placement/0b6156ab325043e6859851560e40d439/`.
+
+The final clean-guest signed gate also passed. Window/row times were
+454/840 ms (normal), then 513/812, 365/606 and 360/633 ms (maximized).
+Across all 12 launches of .249 the first visible window was correctly
+placed **12/12**; the median time to observe the task row was **620 ms**
+(range 566–1090 ms), versus **801 ms** across the four .245 launches.
+This is a descriptive median of the runs above, not a general startup budget.
+Local results: `tests/ui/artifacts/startup-placement/d9d1964458e143f8a9caac0de8aaaf40/`.
+
+The Debug timer trace on the same source showed no sync timer or startup
+attempt on a local-only launch. It recorded a live timer after connecting,
+kept it on minimize, and recorded its removal on disconnect. In local-only
+mode the date timer stopped on minimize and restarted on restore. These are
+observations of which timers were running, not measurements of battery
+savings or CPU wakeups: `tests/ui/artifacts/m13/run-20261124-221557/` and
+`tests/ui/artifacts/my-day/789b6fd8-891c-431e-a8e8-19e07a88fd5d/unfocused.trace`.
+
+### 2026-11-25 — What the installed app actually paints during launch
+
+WintodoTest, signed x64 Native AOT private DEV. The opt-in desktop recorder
+starts before AppsFolder activation. It samples the composited guest desktop
+at quarter resolution, timestamps samples, and retains each changed image.
+The placement and task-row checks run independently. The times below are
+observations of sampled pixels, not exact DWM presentation timestamps.
+Screen capture itself adds overhead. A desktop that is still visible before
+the first app window is not counted as time spent looking at a blank app.
+
+**Baseline .249** (`f94416fa`). The Light-theme normal restart showed
+four plain white client samples at 718, 791, 859 and 942 ms; the selected
+list and task were visible at 1,019 ms. A fresh install also showed a white
+client at 15,612 ms before Welcome appeared at 16,171 ms. Most of that
+fresh-install time was spent on the desktop before any app window appeared.
+All three maximized restarts included a plain client; the saved Dark run
+did not reproduce a solid black screen in the captured samples. This
+reproduces the empty-window symptom, not its exact color on the owner's PC.
+Local captures and sheets: `tests/ui/artifacts/startup-placement/024bd9de8c224ae6bd0091a3b35c1941/`.
+
+**Intermediate .251** (`6a5ca0bf`). An opaque XAML layer and packaged PNG
+alone passed placement, Restore Down and activation checks but **failed the
+visual check**: none of the six recordings contained a recognizable centered
+Glide mark. On maximized run 2 the client was still flat at 571 and 635 ms
+and the shell appeared at 698 ms. A saved Dark launch showed a light client
+at 592 ms before switching to the dark shell. The first-install capture went
+from a flat client at 20,011 ms to Welcome at 20,182 ms. A WinUI window can
+be composed before the first XAML frame is committed; [a WinUI reproduction](https://github.com/microsoft/microsoft-ui-xaml/issues/10259#issuecomment-5850103403)
+documents this distinction. Local captures:
+`tests/ui/artifacts/startup-placement/301eef7bfaf64f2eab79f07dcc3e2810/`.
+
+**Intermediate .252** (`4d8ab2eb`). The recorder now saw the centered Glide
+on the saved-size window in Light, Dark and Windows Desert High Contrast.
+In the Dark run the branded background was already `#202020` at 514 and
+558 ms. A second problem became visible after the logo: the navigation/list
+backgrounds rose to RGB gray 216/169 at 626 ms and fell to 32/39 by 878 ms.
+The task list was present throughout that fade. This fails the smooth Dark
+handoff despite passing geometry and Restore Down. The 2,048-file diagnostic
+overlapped an uncloaked window by only 26 ms, too short to establish a logo
+in that interval. The subsequent activation test restored Completed but could
+not verify the executable returned for New Task. Local captures:
+`tests/ui/artifacts/startup-placement/62c73ab18b9f4ff9ade7c6413b32ddab/`.
+
+**Signed .253** (`ca32f963`, Windows build 26300). In all eight recordings
+the first sampled app surface contained the package's Glide artwork, followed
+by Welcome or the populated list. No empty client or intermediate resize was
+observed. The ordinary saved-size launches had one task and warm OS caches.
+Times below are milliseconds from requesting AppsFolder activation:
+
+| Launch | First logo pixels | First frame sampled after the logo |
+|---|---:|---|
+| First install | 22,697 | Welcome at 23,049 |
+| Saved normal, system Light | 537 | Light list at 668 |
+| Saved normal, explicit Dark | 523 | Dark list at 667 |
+| Windows Desert High Contrast | 505 | Desert list at 632 |
+| Interrupted import, 16,384 staged files | 518 | Populated list at 2,526 |
+
+The three maximized restarts first showed the logo at 493, 523 and 427 ms;
+Restore Down returned to the saved 1432 × 912 rectangle. In Dark, navigation
+and list backgrounds were already RGB gray 32/39 at the first post-logo sample
+and stayed there. In Desert the window remained `#FFFAEF` across the handoff.
+During import recovery the recorded logo and independently checked staging
+directory overlapped; the directory was still present at 2,213 ms. No delay
+was added to the app to obtain these samples. On the clean first-install run,
+Windows showed the desktop until the app appeared; the long pre-window
+interval is not a blank app screen. These measurements do not establish a
+general speedup, battery savings, or the deferred M9 budgets. Local captures,
+including `startup-handoff.png`:
+`tests/ui/artifacts/startup-placement/c105ee6be0c64a6fb724b851e477b447/`.
+
+**Fade trial .255** (`8e02e57e`). In .253 the normal-size recording went
+from the opaque logo to the finished list in adjacent samples 64 ms apart.
+In the first .255 normal-size recording, two separate regions of each image
+showed the blend: at 658, 718 and 772 ms the logo region was 16%, 55% and
+91% of the way to its final appearance, and the list controls were 16%, 56%
+and 91% visible. This measures displayed pixels, not input latency. The full
+first run did not pass: the window observer had a 546 ms gap on the second
+maximized restart and missed the hidden-to-visible boundary. Local captures:
+`tests/ui/artifacts/startup-placement/48f6d8ab188b4d11a1a71b17c7eceb11/`.
+
+The repeat on the same signed .255 package passed placement, Restore Down,
+New Task focus and entry, and saved-theme restoration. Two fresh processes
+used the same saved Dark window, list and task, changing only the verified
+Windows client-animation setting. With animations **on**, the logo/list
+regions progressed together: 17%/16% at 683 ms, 45%/45% at 732 ms and
+84%/83% at 795 ms. With animations **off**, the last opaque logo and first
+settled list were adjacent samples, 65 ms apart. Windows' original setting
+was restored. The dark handoff and real interrupted-import pixel checks also
+passed. Capture directory and natural-speed `startup-fade.gif`:
+`tests/ui/artifacts/startup-placement/c9f619a3fe0842819618a3ebe107b955/`.
+
+### Signed DEV task-list visibility during fast wheel scrolling (2026-11-25)
+
+WintodoTest, 1,000 numbered tasks, signed x64 Native AOT installers and the same
+wheel sequence (48 pulses down, 28 up, 64 down). The numbers below count actual
+samples inside the input interval, excluding settling. A blank means that none
+of the calibrated titles appeared in the central 90% of the list height. A
+repeated image can occur at several sample times. Frame cadence is not app FPS.
+
+| Signed build | Notches per pulse | First fully visible task, before → after | Samples during input | Samples with no titles | Longest sample gap during input |
+|---|---:|---|---:|---:|---:|
+| .263 | 1 | 1 → 146 | 110 | 0 | 110 ms |
+| .265 | 1 | 1 → 146 | 89 | 0 | 104 ms |
+| .270 | 1 | 1 → 146 | 89 | 0 | 92 ms |
+| .263 | 8 | 1 → 989 | 43 | 38 | 1,575 ms |
+| .265 | 8 | 1 → 989 | 72 | 5 | 60 ms |
+| .270 (first video) | 8 | 1 → 989 | 99 | 0 | 304 ms |
+| .270 (repeat video) | 8 | 1 → 989 | 102 | 0 | 96 ms |
+
+The .263 and .265 one-notch recordings exceeded the 100 ms coverage limit. Their eight-notch
+recordings directly show a blank viewport with the scrollbar still visible.
+On .265, rows 518–529 are visible at 2,423 ms. Five samples from 2,456 to
+2,613 ms have no cards, titles or checkboxes. At 2,645 ms only four rows are
+visible; at 2,676 ms the bottom of the list is populated. The long gap on .263
+does not erase its observed blank frames, but prevents a duration or speedup
+comparison. On .265, F2 focused the editor after scrolling, Escape discarded
+the draft, and Enter and moving focus saved it against the expected task UID.
+
+Recordings and UI trees: `tests/ui/artifacts/rapid-scroll/` (`ae59ecce6d6d450c9ded37ae3b0c5b88`
+and `da08b969751f45f38f5e6180721ca5ab` for one notch; `cc13a80ce28a44cf8989feb75255566b`
+and `94cde993f86441bb81a2d01764aa087b` for eight). Side-by-side frames:
+`artifacts/rapid-scroll-comparison/fast/contact-sheet.png`.
+
+On the self-contained Debug layout the same eight-notch input also exposed
+missing rows with twice the default cache (46 affected samples), scroll
+inertia off (62), and a flat collection with native input (15). Forcing layout
+after a native offset change still lost rows in 43 samples with a 62 ms maximum
+sample gap. In a matched instrumented run, some wheel events hit the internal
+scroll viewer's template grid between cards and did not route through the
+content presenter. Applying the combined vertical distance on that grid,
+without animation, then laying out the destination before painting produced
+zero missing rows in 81 samples through settling (44 distinct title patterns;
+64 ms maximum gap; tasks 1 → 989). Debug experiment ID:
+`b2ea9d90f2354982804de8b209e33a19`. The sample counts are observations from
+individual runs, not frame-rate or relative-speed measurements.
+
+With signed .270 (`650849df`), eight-notch input again took the first fully
+visible task from 1 to 989. The first full-list video had no missing rows in
+107 samples through settling, but its 304 ms maximum gap exceeded the 100 ms
+limit, so that recording alone is inconclusive. An independent run sampled
+the displayed title column without encoding video during input. It passed:
+83 samples through settling, 55 distinct title images, at least 11 title bands
+in every sample, no missing rows and an 81.53 ms maximum capture gap. The two
+run IDs are `dde453912e5344bc9b435c8df58ff69f` and `6e13981051374aa784152617d6d7194d`.
+The inputs here are mouse-wheel packets; no physical touchpad was measured.
+
+Ordinary one-notch input on .270 passed: tasks 1 → 146, 106 samples through
+settling with no missing rows and a maximum gap of 92 ms (`f95f03e6cf8e46d3b2c8fcd8c2e340d8`).
+With a 620 px viewport and the guest's three-line wheel setting, four eight-notch
+packets moved exactly 2,976 px down and two moved 1,488 px back up, both away
+from the list ends. A native one-notch step then moved 93 px down. F2, Escape,
+Enter and the focus-loss save passed for the expected task in both the fast video
+and the distance run (`375e7757b1204931a243cd33ef6686c2`).
+
+On a fresh restore, the tracked gate combined the full fast-wheel recording,
+inline edits and the short-distance regression on the same signed package.
+All passed: 110 samples through settling (49 distinct title patterns), zero
+missing rows, maximum gap 96 ms. The three measured distances repeated exactly.
+Video, frame bundle and report: `tests/ui/artifacts/rapid-scroll/b6cd5db4b14149e9b5d8d81b8debbad1/`.
+Frames from .265 and this passing recording are compared in
+`artifacts/rapid-scroll-comparison/dev265-vs-dev270-verified/contact-sheet.png`.
+
+### CPU and memory cost of the fast-wheel correction (signed DEV .265 and .270)
+
+The visibility recordings above contain no resource counters. For this comparison,
+WintodoTest (4 virtual CPUs, 8 GiB RAM) installs each signed x64 Native AOT package
+from the same clean checkpoint and loads 1,000 numbered tasks. Before recording
+counters, the app completes one ordinary and one fast wheel gesture. Each measured
+gesture starts at task 1 and sends 140 pulses (48 down, 28 up, 64 down); ordinary
+pulses are one notch and fast pulses are eight. Sampling starts before the first
+pulse and ends after the last pulse plus 1.5 s of settling. There is no video
+recording or UI Automation inspection inside the measured interval. Idle samples
+measure the visible, warmed list without input for 10 s.
+
+CPU time is the change in Wintodo's `TotalProcessorTime`, summed across threads;
+dividing by elapsed time and four gives the app's share of total guest CPU.
+`GetSystemTimes` separately counts all guest CPU activity, including Windows
+and the input sender. The working set is resident process memory including
+shared pages. Private bytes measure committed private memory. Both are read at
+interval boundaries; neither is a per-gesture peak. This is a short foreground
+test; it does not measure GPU work, battery use, physical frame latency or a
+long-term memory trend.
+
+Three measured repetitions per condition in one warmed process per build;
+ordinary and fast execution order alternated between repetitions. Times are
+medians [minimum, maximum]. Every ordinary gesture ended at task 146; every
+fast gesture ended at task 989, with both builds starting at task 1.
+
+| Condition | .265 app CPU seconds | .270 app CPU seconds | App share of all four vCPUs, .265 → .270 (median) | End working set, MiB, .265 → .270 (median) | End private bytes, MiB, .265 → .270 (median) |
+|---|---:|---:|---:|---:|---:|
+| Foreground idle, 10 s | 0 [0, 0] | 0 [0, 0] | 0% → 0% | 201.1 → 204.5 | 123.7 → 130.4 |
+| Ordinary wheel, 140 pulses | 1.563 [1.547, 1.750] | 1.625 [1.594, 1.828] | 10.4% → 10.8% | 203.4 → 205.6 | 125.3 → 129.6 |
+| Fast wheel, 140 pulses | 2.359 [2.047, 2.703] | 3.078 [2.906, 3.172] | 14.8% → 20.5% | 202.1 → 205.6 | 123.6 → 130.2 |
+
+The fast run used 0.719 more CPU seconds per sequence on .270 (+30.5%);
+all three .270 values exceeded all three .265 values. With the quiet tail, the
+median observation windows were 3.98 s and 3.76 s respectively; those are
+not timings of rendered frames. This is a cost for rendering the destination
+rows consistently: .265 showed blank viewports on this input in the separate
+visibility test. Ordinary CPU ranges overlap. No foreground idle sample showed
+a change in the process CPU counter. The median change in resident memory *within*
+a fast gesture was +1.6 MiB on .265 and +2.2 MiB on .270; absolute endpoint
+differences across processes are not evidence of a permanent allocation.
+
+Whole-guest CPU varied even at idle (8.5–42.5% on .265, 7.0–36.5% on .270).
+Fast-window ranges were 23.2–56.8% and 29.4–56.4%, respectively. The test
+supports a difference in Wintodo process work, not a causal estimate of total
+physical-machine CPU. Raw reports and UI trees: `tests/ui/artifacts/scroll-cost/`
+(`1f97c005ccba4dc3aa8c5ff0c4e97e9d` for .265; `102671c6946241419eab23bb92f72149`
+for .270). The ignored `artifacts/rapid-scroll-comparison/Invoke-ScrollCostPair.ps1`
+reruns the two clean installations; its generated guest script and the aggregated
+`scroll-cost-summary.json` are in the same local evidence directory. A preliminary
+setup run that opened the detail pane and changed the viewport width was excluded
+before collecting any measured trials.
+
+## Android Lists: cost of reading badges (2026-11-29)
+
+The Android Lists screen used to count matching tasks separately for each
+visible badge. The shared repository now builds those counts when it creates
+the immutable board on its worker thread. A UI read looks up the result.
+
+| Median time, host JVM | Before | After |
+|---|---:|---:|
+| Construct one board (worker) | 0.594 ms | 1.715 ms |
+| Read five smart-list and five personal-list counts (UI path) | 1.161 ms | 0.004 ms |
+
+The [fixture](../mobile/shared/src/jvmTest/kotlin/com/univera/wintodo/shared/BoardCountMeasurement.kt)
+has 10,000 top-level tasks, 1,000 steps and 100 lists. On an i7-11370H with
+JBR 25.0.4 x64, six fresh JVMs ran in before/after/after/before/before/after
+order. Each process warmed up for 60 iterations, then measured 51; the table
+shows the median of the three process medians for each version. All produced
+the same count checksum (18,856). The baseline JVM jar matched a clean build
+of `42ed316` byte for byte. From `mobile/`, run
+`.\gradlew.bat :shared:measureBoardCounts` to repeat the current version.
+This measures the cost shifted away from rendering; it does not measure SQLite
+write latency, Android frame times or dropped frames.

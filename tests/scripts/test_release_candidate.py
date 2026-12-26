@@ -12,7 +12,7 @@ from unittest.mock import patch
 import xml.etree.ElementTree as ET
 import zipfile
 
-from test_release_package import payload
+from test_release_package import payload, store_payload
 
 ROOT = Path(__file__).parents[2]
 spec = importlib.util.spec_from_file_location("release_candidate", ROOT / "scripts" / "Test-ReleaseCandidate.py")
@@ -54,13 +54,13 @@ class ReleaseCandidateTests(unittest.TestCase):
             self.write_input(record, "dependencies", dependencies(architecture))
         self.save_descriptor()
 
-    def make_package(self, record, files):
+    def make_package(self, record, files, **policy):
         path = self.root / record["package"]["path"]
         with zipfile.ZipFile(path, "w") as package:
             for name, content in files.items():
                 package.writestr(name, content)
         record["package"]["sha256"] = candidate.file_hash(path)
-        structural = candidate.inspector.inspect_package(path, record["architecture"])
+        structural = candidate.inspector.inspect_package(path, record["architecture"], **policy)
         self.assertEqual("PASS", structural["status"])
         self.write_input(record, "structural", structural)
         self.write_input(record, "privacy", candidate.inspector.privacy.scan_inputs([path], required_architectures=[record["architecture"]]))
@@ -81,11 +81,32 @@ class ReleaseCandidateTests(unittest.TestCase):
     def save_descriptor(self):
         self.descriptor.write_text(json.dumps(self.document), encoding="utf-8")
 
-    def run_gate(self, output=None):
+    def run_gate(self, output=None, registration=None):
         stream = io.StringIO()
+        args = [str(self.descriptor), "--output", str(output or self.output)]
+        if registration:
+            args.extend(("--store-cloud-registration", str(registration)))
         with contextlib.redirect_stdout(stream):
-            code = candidate.main([str(self.descriptor), "--output", str(output or self.output)])
+            code = candidate.main(args)
         return code, stream.getvalue()
+
+    def test_store_pair_requires_independent_exact_registration_and_matching_reports(self):
+        registration = self.root / "registration.json"
+        raw = json.dumps(candidate.inspector.PRODUCTION_WINDOWS).encode()
+        registration.write_bytes(raw)
+        for record in self.document["packages"]:
+            self.make_package(record, store_payload(record["architecture"], raw), store_registration=raw)
+        self.save_descriptor()
+        self.assert_rejected()
+        self.assertEqual(0, self.run_gate(registration=registration)[0])
+        self.assertFalse(json.loads(self.output.read_text())["release_authorized"])
+        self.assertEqual(1, self.run_gate(output=registration, registration=registration)[0])
+        self.assertEqual(raw, registration.read_bytes())
+        registration.write_bytes(raw + b"\n")
+        self.assertEqual(1, self.run_gate(registration=registration)[0])
+        registration.write_bytes(raw)
+        self.change_report("structural", lambda report: report.update(cloud_registration_policy="STORE_QUALIFICATION"), 1)
+        self.assertEqual(1, self.run_gate(registration=registration)[0])
 
     def assert_rejected(self, category=None):
         code, stdout = self.run_gate()

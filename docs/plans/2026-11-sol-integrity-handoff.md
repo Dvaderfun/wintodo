@@ -1,6 +1,6 @@
 # Wintodo data integrity: implementation handoff for GPT 6.1 Sol
 
-**Completed:** All four cases are included in DEV 1.0.1.188. See the [prioritized project review](2026-11-project-health-and-release.md) and the [verification record](../PROGRESS.md#m10--signed-dev-update-with-data-integrity-fixes-2026-11-21). The original assignment below is kept for its acceptance criteria. The original fix branch is preserved at `refs/archive/branches/fix/nov21-integrity`.
+**Completed:** All four cases are included in DEV 1.0.1.188. See the [prioritized project review](2026-11-project-health-and-release.md) and the [verification record](../PROGRESS-ARCHIVE.md#m10--signed-dev-update-with-data-integrity-fixes-2026-11-21). The original assignment below is kept for its acceptance criteria; its progress-log references are historical. The original fix branch is preserved at `refs/archive/branches/fix/nov21-integrity`.
 
 **Starting prompt**
 

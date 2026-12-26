@@ -1,0 +1,9 @@
+<resources>
+    <string name="calendar_import_hint">Open an .ics file as a new list.</string>
+    <string name="calendar_export_hint">Save a copy of a list as an .ics file.</string>
+    <string name="calendar_format_title">About calendar files</string>
+    <string name="calendar_format_contents">A file is a one-time copy. It can include tasks, notes, steps, all-day due dates, simple repeats and one reminder per task.</string>
+    <string name="calendar_format_limits">Import accepts task files up to 4 MiB. Calendar events, timed due dates and attachments aren’t supported.</string>
+    <string name="calendar_choose_export">Choose a list to export</string>
+    <string name="calendar_file_problem">File transfer failed</string>
+</resources>

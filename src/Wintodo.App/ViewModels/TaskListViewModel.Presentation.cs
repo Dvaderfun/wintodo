@@ -18,7 +18,7 @@ public sealed partial class TaskListViewModel
             _searchText,
             _clock,
             _preferences.FirstDayOfWeek,
-            _lists.Select(list => new TaskGroupList(list.Id, list.Uid, list.SortOrder)).ToArray(),
+            _lists.Select(list => new TaskGroupList(list.Id, list.Uid, list.SortOrder, list.IncludedPublishedListId)).ToArray(),
             _completedExpanded);
         if (!viewportAlreadyCaptured) VisibleItemsUpdating?.Invoke(preserveViewport);
         try
@@ -54,7 +54,7 @@ public sealed partial class TaskListViewModel
             int activeCount = _activeTasks.Count;
             bool activeCountChanged = ActiveCount != activeCount;
             ActiveCount = activeCount;
-            IsEmpty = _activeTasks.Count == 0 && _completedTasks.Count == 0;
+            IsEmpty = _hasLoadedRows && _activeTasks.Count == 0 && _completedTasks.Count == 0;
             SetSelection(preserveViewport ? SelectedTasks.Where(VisibleItems.Contains).ToArray() : []);
             if (activeCountChanged) NavigationDataChanged?.Invoke();
         }
@@ -223,7 +223,7 @@ public sealed partial class TaskListViewModel
     {
         foreach (ShellListItemViewModel list in _lists)
         {
-            if (list.Id == listId)
+            if (list.ContainsList(listId))
             {
                 return list.DisplayName;
             }
