@@ -55,6 +55,24 @@ Store products and full lifecycle tests are outstanding. See [ADR-031](../adr/AD
 
 ## Implementation evidence
 
+### Windows account deletion and cross-device checks — 2026-12-26
+
+The Windows client verifies the confirmed account ID using the new browser
+session before sending DELETE. It keeps the verified ID and optional name of
+an unconnected registration in memory, allowing deletion after declining a
+trial. No session token is saved. A missing account, changed identity or
+invalid status leaves the local link intact.
+
+In `WintodoTest`, the configured browser fixture passed cancellation, deletion
+without a trial or a device, rejection of a different ID with the same name,
+and verified deletion with local tasks retained. The ordinary M13 suite passed
+19 checks in the same run (`run-sync-sign-in-gate-20261225-232829.log`).
+The [two-library handoff](../../mobile/tools/caldav-gate/README.md) also
+passed against the disposable in-memory service on Windows. It covered
+selected lists, task and step IDs, offline restart, conflicts, resubscription
+and interrupted creates. Repeat the [hosted checks](../guides/cloud-sync-pilot.md)
+with disposable accounts before public access.
+
 ### Large-library restart and recovery — 2026-12-07
 
 In disposable fixtures, both client libraries converged after restart and

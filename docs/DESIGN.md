@@ -985,6 +985,14 @@ sizes. Disconnect names the account, explains what stays on each device, and
 defaults to **Keep syncing**. Single actions on other settings cards share a
 152 DIP minimum width.
 
+Offer **Delete Cloud account** on the connected Cloud card, including while
+access is paused. After a verified sign-in without a connection, show the same
+action on the Cloud sign-in card so the user can decline a trial and still
+erase the registration. The confirmation names the account when possible,
+defaults to **Cancel**, explains local retention and links to Microsoft
+subscription management. Require a new sign-in to the same Cloud identity.
+Keep the local connection intact if verification or deletion fails.
+
 After connection, **Lists to sync** shows local and server lists together. Each
 row identifies where its list lives, gives its open-task count, and has a
 **Sync On** or **Sync Off** switch. Switching a private list on opens an

@@ -30,6 +30,7 @@ public sealed class CloudSignInFixture : IDisposable
     readonly HttpClient davPeer = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false });
     string redirect, challenge, heldState, heldChallenge;
     public volatile bool HoldRedirect = true;
+    public volatile bool DifferentStatusOwner;
     public int HeldAuthorizations, Authorizations, VerifiedExchanges, Registrations, StatusReads, TrialStarts, DeviceRequests, AccountDeletes, ApiRequests;
     public string LastFailure { get; private set; } = "none";
 
@@ -118,7 +119,9 @@ public sealed class CloudSignInFixture : IDisposable
                 Interlocked.Increment(ref StatusReads);
                 string access = DavFixturePort==0 ? "\"state\":\"trial_available\"" :
                     "\"state\":\"trial_active\",\"access_until\":\"" + DateTime.UtcNow.AddDays(7).ToString("O") + "\"";
-                Reply(stream,"200 OK","{\"account_id\":\""+Account+"\","+access+"}"); return;
+                // The display name can be identical after a browser account switch.
+                string owner = DifferentStatusOwner ? "acc_1123456789abcdef0123456789abcdef" : Account;
+                Reply(stream,"200 OK","{\"account_id\":\""+owner+"\","+access+"}"); return;
             }
             if (url.AbsolutePath=="/v1/account/trial") Interlocked.Increment(ref TrialStarts);
             if (url.AbsolutePath=="/v1/account/devices") {

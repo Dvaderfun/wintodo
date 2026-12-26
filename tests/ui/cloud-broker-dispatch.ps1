@@ -62,6 +62,7 @@ try {
     Ui @('wait-for','Todo.Settings.Cloud.Hint','-p','Name','--value','Sign in to check your access or review a free trial. You choose which lists on this PC to upload.')
     Ui @('wait-for','Todo.Settings.Cloud.CancelSignIn','--gone','-t','3000')
     Ui @('wait-for','Todo.Settings.Cloud.Status','--gone','-t','3000')
+    Ui @('wait-for','Todo.Settings.Cloud.DeleteAccount','--gone','-t','3000')
     $hwnd = (Get-Process -Id $appPid).MainWindowHandle
     Show-SyncSignInOptions $appPid $hwnd (Join-Path $directory 'configured-sync-options.png') $true
     Pass 'Configured Settings offers both usable sign-in methods.'
@@ -115,6 +116,21 @@ try {
     Ui @('wait-for','Todo.Settings.Cloud.Connect','-p','IsEnabled','--value','True','-t','5000')
     if ($server.TrialStarts -ne 0 -or $server.DeviceRequests -ne 0) { throw 'Declining the trial activated Cloud.' }
     Pass 'The trial requires a separate choice. Cancel creates no trial or device.'
+
+    Ui @('wait-for','Todo.Settings.Cloud.DeleteAccount','-p','IsEnabled','--value','True','-t','5000')
+    Ui @('invoke','Todo.Settings.Cloud.DeleteAccount')
+    Ui @('wait-for','Todo.Dialog.Cloud.DeleteAccount.Confirm','-t','10000')
+    Ui @('wait-for','Todo.Dialog.Cloud.DeleteAccount.Body','-p','Name','--value','Sign in again as Jamie Example','--contains','-t','5000')
+    & winapp ui screenshot -w $hwnd -o (Join-Path $directory 'delete-after-trial-declined.png') | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to capture the deletion dialog.' }
+    Ui @('invoke','Todo.Dialog.Cloud.DeleteAccount.Confirm')
+    Ui @('wait-for','Todo.Settings.Cloud.Status','-p','Name','--value','deleted from the server','--contains','-t','75000')
+    Ui @('wait-for','Todo.Settings.Cloud.DeleteAccount','--gone','-t','5000')
+    if ($server.VerifiedExchanges -ne 2 -or $server.StatusReads -ne 2 -or $server.AccountDeletes -ne 1 -or
+        $server.Registrations -ne 1 -or $server.TrialStarts -ne 0 -or $server.DeviceRequests -ne 0) {
+        throw 'Expected one verified deletion without another registration, trial or device.'
+    }
+    Pass 'A person who declined the trial can delete their registration without connecting this PC.'
 
     # Reopen the same scratch store as a returning PC. The fixture has one linked
     # list and has previously verified access; its fixed clock is now past expiry.
@@ -181,7 +197,7 @@ COMMIT;
     Ui @('wait-for','Todo.Settings.Sync.Account','-p','Name','--value','Jamie Example','-t','75000')
     Ui @('wait-for','Todo.Settings.Cloud.Connect','-p','IsEnabled','--value','True','-t','10000')
     $profileMatches = Invoke-SuggestionsFixtureSql $database "SELECT COUNT(*) FROM accounts WHERE display_name='Jamie Example' AND username='acc_0123456789abcdef0123456789abcdef'"
-    if ($server.VerifiedExchanges -ne 2 -or $server.StatusReads -ne 2 -or $profileMatches -ne 1 -or
+    if ($server.VerifiedExchanges -ne 3 -or $server.StatusReads -ne 3 -or $profileMatches -ne 1 -or
         $server.DeviceRequests -ne 0 -or $server.TrialStarts -ne 0) { throw 'Rechecking the bound account did not save its verified label independently of identity and access.' }
     Pass 'The Windows OAuth SDK delivered the profile on recheck; the connection shows the provider name, keeps its DAV login and grants no access.'
 
@@ -191,7 +207,20 @@ COMMIT;
     Ui @('wait-for','Todo.Dialog.Cloud.DeleteAccount.ManageSubscription')
     Ui @('invoke','Todo.Dialog.Cloud.DeleteAccount.Cancel')
     Ui @('wait-for','Todo.Dialog.Cloud.DeleteAccount.Cancel','--gone','-t','5000')
-    if ($server.AccountDeletes -ne 0) { throw 'Cancelling Cloud account deletion contacted the delete endpoint.' }
+    if ($server.AccountDeletes -ne 1 -or $server.VerifiedExchanges -ne 3) { throw 'Cancelling Cloud account deletion contacted the service.' }
+
+    $server.DifferentStatusOwner = $true
+    Ui @('invoke','Todo.Settings.Cloud.DeleteAccount')
+    Ui @('wait-for','Todo.Dialog.Cloud.DeleteAccount.Confirm','-t','10000')
+    Ui @('invoke','Todo.Dialog.Cloud.DeleteAccount.Confirm')
+    Ui @('wait-for','Todo.Settings.Cloud.Status','-p','Name','--value','verify this Cloud account','--contains','-t','75000')
+    Ui @('wait-for','Todo.Settings.Cloud.DeleteAccount','-p','IsEnabled','--value','True','-t','10000')
+    $links = Invoke-SuggestionsFixtureSql $database "SELECT COUNT(*) FROM lists l JOIN accounts a ON a.id=l.account_id WHERE l.uid='fixture-linked-list' AND a.username='acc_0123456789abcdef0123456789abcdef'"
+    if ($server.VerifiedExchanges -ne 4 -or $server.StatusReads -ne 4 -or $server.AccountDeletes -ne 1 -or $links -ne 1) {
+        throw 'A different browser identity must not delete or disconnect the linked account.'
+    }
+    Pass 'Switching to another Cloud identity with the same name leaves both accounts and the local link intact.'
+    $server.DifferentStatusOwner = $false
 
     Ui @('invoke','Todo.Settings.Cloud.DeleteAccount')
     Ui @('wait-for','Todo.Dialog.Cloud.DeleteAccount.Confirm','-t','10000')
@@ -203,7 +232,8 @@ COMMIT;
     $accountsLeft = Invoke-SuggestionsFixtureSql $database "SELECT COUNT(*) FROM accounts"
     $tasksLeft = Invoke-SuggestionsFixtureSql $database "SELECT COUNT(*) FROM tasks WHERE uid='fixture-kept-task' AND is_deleted=0"
     $listsLeft = Invoke-SuggestionsFixtureSql $database "SELECT COUNT(*) FROM lists WHERE uid='fixture-linked-list' AND account_id IS NULL AND is_deleted=0"
-    if ($server.VerifiedExchanges -ne 3 -or $server.AccountDeletes -ne 1 -or $accountsLeft -ne 0 -or $tasksLeft -ne 1 -or $listsLeft -ne 1) {
+    if ($server.VerifiedExchanges -ne 5 -or $server.StatusReads -ne 5 -or $server.AccountDeletes -ne 2 -or
+        $accountsLeft -ne 0 -or $tasksLeft -ne 1 -or $listsLeft -ne 1) {
         throw "Unexpected Cloud delete outcome: exchanges=$($server.VerifiedExchanges) deletes=$($server.AccountDeletes) accounts=$accountsLeft tasks=$tasksLeft lists=$listsLeft"
     }
     Pass 'In-app Cloud account deletion calls DELETE /v1/account after browser verification and preserves local tasks and lists.'

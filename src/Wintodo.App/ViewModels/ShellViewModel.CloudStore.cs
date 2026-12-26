@@ -37,12 +37,14 @@ public sealed partial class ShellViewModel
         IsSyncBusy = true;
         try
         {
+            SetUnconnectedCloud(null);
             var signIn = await GetCloudSignInAsync(cfg, ct);
             if (signIn is null) return;
             string token = signIn.AccessToken;
             using var api = new CloudAccountClient(cfg.ApiOrigin!);
             string account = _syncAccount?.Username ?? await api.RegisterAsync(token, ct);
             var access = await api.GetStatusAsync(account, token, ct);
+            if (_syncAccount is null) SetUnconnectedCloud((account, CloudSignInName(signIn)));
             if (IsManagedCloud && access.State is not (CloudAccessState.PaidActive or CloudAccessState.TrialActive))
             {
                 _cloudUntil = null;

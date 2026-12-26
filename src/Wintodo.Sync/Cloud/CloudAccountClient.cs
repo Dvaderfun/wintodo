@@ -73,8 +73,12 @@ public sealed partial class CloudAccountClient : IDisposable
             token, HttpStatusCode.NoContent, ct);
     }
 
-    public async Task DeleteAccountAsync(string token, CancellationToken ct = default)
+    public async Task DeleteAccountAsync(string account, string token, CancellationToken ct = default)
     {
+        // The browser can return a different Microsoft account. DELETE targets only the
+        // token owner, so bind this same session to the confirmed Cloud ID before erasure.
+        await GetStatusAsync(RequireAccountId(account), token, ct);
+        ct.ThrowIfCancellationRequested();
         using HttpResponseMessage response = await SendAsync(HttpMethod.Delete, "v1/account",
             token, HttpStatusCode.NoContent, ct);
     }

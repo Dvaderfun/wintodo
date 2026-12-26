@@ -25,6 +25,7 @@ authorize using credentials from a previous origin.
 | `POST /v1/account/devices` | Requires active access. Returns `account_id`, `device_id`, and a one-time device password. Store only the password in the OS credential store. Use the account ID as the DAV username at `/dav/`. |
 | `GET /v1/account/devices` | Lists device IDs and creation dates without returning passwords. At the device limit, the owner chooses which device to revoke; none is selected automatically. |
 | `DELETE /v1/account/devices/{device_id}` | Revoke that device only. Does not remove any tasks or calendars. |
+| `DELETE /v1/account` | Erase the signed-in account and its server data. On Windows, reauthenticate and check the status response against the confirmed account ID with the same token before sending DELETE. Only HTTP 204 confirms deletion. |
 
 States: `trial_available`, `trial_active`, `paid_active`, `expired`. The app must check the account returned on every call, stop on unknown or inconsistent states, and not upload if access is unavailable. A DAV 401 can mean expiry or revocation: sign in and check account status before replacing a device credential. No OAuth tokens or store receipts belong in SQLite.
 
@@ -99,6 +100,17 @@ can update the name. The display name never selects or authorizes a calendar. Pe
 and calendar home are verified. An offline server is not a reason to
 issue a replacement password. Configured Android DEV builds
 use the same account endpoints; see the [Android registration and test instructions](../../mobile/androidApp/README.md#wintodo-cloud-sync).
+
+**Deleting a test account on Windows.** Use a disposable account. After
+declining the trial, choose **Delete Cloud account** on the Cloud card.
+After restarting without a connection, sign in again to see the action.
+Cancel once and verify no browser opens. Confirm and sign in to a different
+test account, even one with the same display name. Both accounts should
+remain intact. Repeat with the original identity and confirm the server
+removed the account without starting a trial or registering a device.
+Separately repeat with a connected test account and verify its local lists
+and tasks remain usable after restart. Manage any Microsoft Store
+subscription separately. Deleting the Cloud account does not stop renewal.
 
 After setup, Windows Settings shows the current sync status, Cloud access
 and how many lists are selected. The upload confirmation names the destination

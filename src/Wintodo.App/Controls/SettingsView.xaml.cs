@@ -184,11 +184,16 @@ public sealed partial class SettingsView : UserControl
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
-    private async Task<bool> ConfirmDeleteCloudAccountAsync()
+    private async Task<bool> ConfirmDeleteCloudAccountAsync(string account)
     {
         if (!IsLoaded || XamlRoot is null) return false;
         var r = new ResourceLoader();
-        var body = new TextBlock { Text = r.GetString("Cloud_DeleteBody"), TextWrapping = TextWrapping.Wrap };
+        var body = new TextBlock
+        {
+            Text = string.Format(DisplayCulture.Current, r.GetString("Cloud_DeleteBody"), account),
+            TextWrapping = TextWrapping.Wrap,
+        };
+        AutomationProperties.SetAutomationId(body, "Todo.Dialog.Cloud.DeleteAccount.Body");
         var manage = new HyperlinkButton
         {
             Content = r.GetString("Cloud_DeleteManageSubscription"),

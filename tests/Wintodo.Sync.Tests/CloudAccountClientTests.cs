@@ -108,13 +108,53 @@ public sealed class CloudAccountClientTests
         Assert.Equal(1, handler.Calls);
     }
 
-    [Fact]
-    public async Task DeleteAccountUsesBearerAuthAndAcceptsNoContent()
+    [Theory]
+    [InlineData("trial_available")]
+    [InlineData("expired")]
+    public async Task DeleteAccountVerifiesTheSameOwnerWithoutStartingATrial(string state)
     {
         using var handler = new Handler();
         using var api = new CloudAccountClient(new Uri("https://cloud.example/"), handler);
+        handler.Next(HttpMethod.Get, "/v1/account/status", HttpStatusCode.OK,
+            $$"""{"account_id":"{{Account}}","state":"{{state}}"}""");
         handler.Next(HttpMethod.Delete, "/v1/account", HttpStatusCode.NoContent, "");
-        await api.DeleteAccountAsync(Token, TestContext.Current.CancellationToken);
+        await api.DeleteAccountAsync(Account, Token, TestContext.Current.CancellationToken);
+        Assert.Equal(2, handler.Calls);
+    }
+
+    [Theory]
+    [InlineData("""{"account_id":"acc_1123456789abcdef0123456789abcdef","state":"expired"}""")]
+    [InlineData("""{"state":"trial_available"}""")]
+    [InlineData("""{"account_id":"acc_0123456789abcdef0123456789abcdef","state":"paid_active"}""")]
+    public async Task DeleteAccountDoesNotSendDeleteForAnotherOwnerOrInvalidStatus(string body)
+    {
+        using var handler = new Handler();
+        using var api = new CloudAccountClient(new Uri("https://cloud.example/"), handler);
+        handler.Next(HttpMethod.Get, "/v1/account/status", HttpStatusCode.OK, body);
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            api.DeleteAccountAsync(Account, Token, TestContext.Current.CancellationToken));
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task DeleteAccountRejectsADisplayNameBeforeContactingTheService()
+    {
+        using var handler = new Handler();
+        using var api = new CloudAccountClient(new Uri("https://cloud.example/"), handler);
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            api.DeleteAccountAsync("Jamie Example", Token, TestContext.Current.CancellationToken));
+        Assert.Equal(0, handler.Calls);
+    }
+
+    [Fact]
+    public async Task MissingAccountDuringVerificationIsNotProofOfDeletion()
+    {
+        using var handler = new Handler();
+        using var api = new CloudAccountClient(new Uri("https://cloud.example/"), handler);
+        handler.Next(HttpMethod.Get, "/v1/account/status", HttpStatusCode.NotFound, "");
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            api.DeleteAccountAsync(Account, Token, TestContext.Current.CancellationToken));
+        Assert.Equal(HttpStatusCode.NotFound, ex.StatusCode);
         Assert.Equal(1, handler.Calls);
     }
 
@@ -127,22 +167,23 @@ public sealed class CloudAccountClientTests
     {
         using var handler = new Handler();
         using var api = new CloudAccountClient(new Uri("https://cloud.example/"), handler);
+        handler.Next(HttpMethod.Get, "/v1/account/status", HttpStatusCode.OK,
+            $$"""{"account_id":"{{Account}}","state":"paid_active","access_until":"2027-02-01T00:00:00Z"}""");
         handler.Next(HttpMethod.Delete, "/v1/account", status, "");
-        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => api.DeleteAccountAsync(Token, TestContext.Current.CancellationToken));
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => api.DeleteAccountAsync(Account, Token, TestContext.Current.CancellationToken));
         Assert.Equal(status, ex.StatusCode);
-        Assert.Equal(1, handler.Calls);
+        Assert.Equal(2, handler.Calls);
     }
 
     private sealed class Handler : HttpMessageHandler
     {
-        private (HttpMethod Method, string Path, HttpStatusCode Code, string Json)? _next;
+        private readonly Queue<(HttpMethod Method, string Path, HttpStatusCode Code, string Json)> _requests = new();
         internal int Calls { get; private set; }
         internal string? ExpectedStoreKey { get; set; }
-        internal void Next(HttpMethod method, string path, HttpStatusCode code, string json) => _next = (method, path, code, json);
+        internal void Next(HttpMethod method, string path, HttpStatusCode code, string json) => _requests.Enqueue((method, path, code, json));
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            var item = _next ?? throw new InvalidOperationException("Unexpected network request.");
-            _next = null;
+            var item = _requests.Dequeue();
             Calls++;
             Assert.Equal(item.Method, request.Method);
             Assert.Equal("https://cloud.example" + item.Path, request.RequestUri!.AbsoluteUri);
