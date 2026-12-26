@@ -11,8 +11,8 @@ M9 performance remains owner-deferred.
 |---|---|---|
 | App display name | Wintodo and the Glide icon selected; all eight list backgrounds replaced with verified CC0 1.0 photographs (`src/Wintodo.App/Assets/ListBackgrounds/PROVENANCE.md`, ADR-027) | Next Store submission updates backgrounds |
 | Package identity / publisher | Partner Center reservation for Wintodo / Univera LLC is in the manifest | Verify actual Store-delivered package family |
-| Distribution | Store-first selected (ADR-019); public source after review selected; actual protection/visibility/submission pending | Store certification and release CI |
-| Release version | Manifest `1.0.0.0` on the reserved family; first tag is `v1.0.0` when authorized | Keep the test family separate and verify a staged higher-version update |
+| Distribution | Wintodo ships through the Microsoft Store (ADR-019). The client source is public. | Verify the effective [release rules](ci.md#repository-rules) again for the reviewed commit before tagging. |
+| Release version | The last verified Store install and the tracked manifest are `1.0.1.0`. The public 2.0 version change awaits qualification. | Keep the test family separate and verify a higher-version update with retained data. |
 | Production overrides | DEP-12 A selected: retain/document established local database/clock controls | Default-storage/time, precedence and final installed-package gates |
 | Source licence / contact | [MPL-2.0](../../LICENSE) for code + [TRADEMARKS.md](../../TRADEMARKS.md) for reserved brand/visuals ([ADR-027](../adr/ADR-027-mpl-2-0-open-source-license.md)); official publisher Univera LLC; support@univera.app | External contributor consent recorded in #14; preserve third-party rights and Store terms |
 
@@ -138,10 +138,11 @@ For each server:
   edit a modeled field, sync out and inspect the server resource to confirm
   the unknown property survived.
 
-The conflict-dialog UI Automation row remains pending until the actual dialog
-has been exercised and its result captured. Any automation for this session
-must run wholly in the guest. A manual screenshot alone does not close that
-automation row.
+The December 26 Debug x64 [guest run](testing.md) exercised all three choices
+against the loopback fixture. The app and fixture agreed on the retained
+versions, and the original resource kept an unknown calendar property.
+Keep the real-server and installed-package checks separate. Run automation
+wholly in the guest and verify the resulting server resources for each choice.
 
 ## M10: package and release
 
@@ -212,7 +213,7 @@ Use one row per observation when the owner reports results:
 | M8 Narrator | PENDING | | | |
 | M13 Radicale convergence/unknown properties | PENDING | | | |
 | M13 Nextcloud convergence/unknown properties | PENDING | | | |
-| M13 conflict chooser / UI Automation | PENDING | | | |
+| M13 conflict chooser / UI Automation on the final package | PENDING | | | Debug x64 loopback passed 22/22 on December 26. Guest log `run-m13-gate-20261225-235035.log` (UTC). |
 | M10 clean install / launch | PENDING | | | |
 | M10 uninstall cleanup | PENDING | | | |
 

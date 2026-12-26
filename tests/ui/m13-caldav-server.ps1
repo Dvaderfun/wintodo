@@ -16,6 +16,7 @@ $collections = @{ '/cal/tasks/' = 'Tasks' }
 $createCount = 0
 $discoveryLog = Join-Path (Split-Path -Parent $ReadyFile) 'fixture-discovery.log'
 $holdRead = Join-Path (Split-Path -Parent $ReadyFile) 'hold-tasks-read'
+$offline = Join-Path (Split-Path -Parent $ReadyFile) 'tasks-offline'
 
 function Get-MultiStatus {
     param([string]$Inner)
@@ -48,6 +49,14 @@ try {
         $response = $context.Response
         $path = $request.Url.AbsolutePath
         $method = $request.HttpMethod
+        # Only the synthetic second client can reach this calendar while
+        # Wintodo makes a competing local edit. Other lists stay reachable.
+        if ($path.StartsWith('/cal/tasks/', [StringComparison]::Ordinal) -and
+            [IO.File]::Exists($offline) -and $request.Headers['X-Wintodo-Fixture-Peer'] -cne '1') {
+            $response.StatusCode = 503
+            $response.Close()
+            continue
+        }
         if ($path -eq '/cal/tasks/' -and $method -in @('REPORT', 'PROPFIND') -and [IO.File]::Exists($holdRead)) {
             # This guest gate holds a real list read until the test confirms the other row.
             $wait = [Diagnostics.Stopwatch]::StartNew()
@@ -106,7 +115,12 @@ try {
         } elseif ($path -match '^(/cal/[A-Za-z0-9_-]+/)[A-Za-z0-9_-]+\.ics$' -and $method -eq 'PUT' -and $collections.ContainsKey($Matches[1])) {
             $reader = [IO.StreamReader]::new($request.InputStream)
             try { $calendar = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            if ($calendar -match '(?m)^SUMMARY:Capacity fixture task\r?$') {
+            if ($request.Headers['If-Match'] -and (!$resources.ContainsKey($path) -or
+                $request.Headers['If-Match'] -cne ('"v' + $resources[$path].Version + '"'))) {
+                $status = 412
+            } elseif ($request.Headers['If-None-Match'] -eq '*' -and $resources.ContainsKey($path)) {
+                $status = 412
+            } elseif ($calendar -match '(?m)^SUMMARY:Capacity fixture task\r?$') {
                 $status = 507
             } else {
                 $status = if ($resources.ContainsKey($path)) { 204 } else { 201 }

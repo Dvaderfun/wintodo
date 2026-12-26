@@ -100,14 +100,15 @@ function Take-Screenshot {
         Out-Null
 }
 
-function Set-RemoteSuggestion([string]$Uid, [switch]$Completed) {
+function Set-FixtureTask([string]$Uid, [string]$Title = $Uid, [switch]$Completed, [switch]$Revised) {
     $status = if ($Completed) { 'COMPLETED' } else { 'NEEDS-ACTION' }
-    $sequence = if ($Completed) { 2 } else { 1 }
+    $sequence = if ($Completed -or $Revised) { 2 } else { 1 }
     $calendar = @('BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Wintodo//M13 Fixture//EN',
-        'BEGIN:VTODO', "UID:$Uid", 'DTSTAMP:20261120T120000Z', "SUMMARY:$Uid", "SEQUENCE:$sequence",
+        'BEGIN:VTODO', "UID:$Uid", 'DTSTAMP:20261120T120000Z', "SUMMARY:$Title", "SEQUENCE:$sequence",
+        'X-M13-UNMODELED:preserve-me',
         "STATUS:$status", 'END:VTODO', 'END:VCALENDAR', '') -join "`r`n"
     Invoke-RestMethod -Method Put -Uri "http://127.0.0.1:$ServerPort/cal/tasks/$Uid.ics" `
-        -ContentType 'text/calendar; charset=utf-8' -Body $calendar | Out-Null
+        -Headers @{ 'X-Wintodo-Fixture-Peer' = '1' } -ContentType 'text/calendar; charset=utf-8' -Body $calendar | Out-Null
 }
 
 function Get-SyncToggle([string]$Name, [string]$ExpectedId) {
@@ -366,7 +367,7 @@ Test-UI 'A same-named local list can be reviewed and queued during a server list
     winapp ui wait-for "Todo.Settings.Sync.Progress.$localUid" -w $mainHwnd --gone -t 3000
 }
 Test-UI "Manual Sync now succeeds" {
-    Set-RemoteSuggestion 'suggestion-original'
+    Set-FixtureTask 'suggestion-original'
     winapp ui invoke "Todo.Settings.Sync.Now" -w $mainHwnd
     winapp ui wait-for "Todo.Settings.Sync.Status" -w $mainHwnd --value "Up to date" -t 10000
 }
@@ -377,8 +378,8 @@ Test-UI 'Open Suggestions reflects a remote add and completion after background 
     winapp ui wait-for 'Todo.Suggestions.Add.suggestion-original' -w $mainHwnd -t 10000
     winapp ui wait-for 'Todo.Suggestions.Add.suggestion-new' -w $mainHwnd --gone -t 3000
 
-    Set-RemoteSuggestion 'suggestion-original' -Completed
-    Set-RemoteSuggestion 'suggestion-new'
+    Set-FixtureTask 'suggestion-original' -Completed
+    Set-FixtureTask 'suggestion-new'
     # Activation syncs after one minute; advance only the app's clock within the same day.
     # The gate makes no SQLite writes and leaves the same My Day pane open throughout.
     [SyncGateWindow]::ShowWindowAsync($handle, 6) | Out-Null
@@ -442,6 +443,75 @@ Test-UI "New sync controls expose AutomationIds" {
     foreach ($automationId in $required) {
         winapp ui wait-for $automationId -w $mainHwnd -t 3000 | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "$automationId was not found." }
+    }
+}
+foreach ($choice in 'Mine', 'Theirs', 'Both') {
+    Test-UI "Conflict chooser keeps $choice and converges on the server and this PC" {
+        $uid = 'conflict-' + $choice.ToLowerInvariant()
+        $initial = "Plan $choice"
+        $mine = "PC edit $choice"
+        $theirs = "Peer edit $choice"
+        $serverUid = $remoteToggle.Substring('Todo.Settings.Sync.List.'.Length)
+        $offline = Join-Path $ArtifactDirectory 'tasks-offline'
+        Set-FixtureTask $uid $initial
+        winapp ui wait-for 'Todo.Settings.Sync.Now' -w $mainHwnd -p IsEnabled --value True -t 10000
+        winapp ui invoke 'Todo.Settings.Sync.Now' -w $mainHwnd
+        winapp ui wait-for 'Todo.Settings.Sync.Status' -w $mainHwnd --value 'Up to date' -t 15000
+        winapp ui invoke "Todo.Nav.UserList.$serverUid" -w $mainHwnd
+        winapp ui wait-for "Todo.Row.$uid" -w $mainHwnd -p Name --value $initial --contains -t 10000
+        winapp ui invoke "Todo.Row.$uid" -w $mainHwnd
+        winapp ui wait-for 'Todo.Detail.Title' -w $mainHwnd --value $initial -t 5000
+
+        # Two edits of the same base revision, without writing the app database.
+        [IO.File]::WriteAllText($offline, 'offline')
+        try {
+            Set-FixtureTask $uid $theirs -Revised
+            winapp ui set-value 'Todo.Detail.Title' $mine -w $mainHwnd
+            winapp ui invoke 'Todo.Detail.Close' -w $mainHwnd
+            winapp ui wait-for "Todo.Row.$uid" -w $mainHwnd -p Name --value $mine --contains -t 10000
+            winapp ui invoke 'Todo.Nav.Settings' -w $mainHwnd
+            winapp ui wait-for 'Todo.Settings.Sync.Now' -w $mainHwnd -p IsEnabled --value True -t 10000
+        } finally {
+            [IO.File]::Delete($offline)
+        }
+        winapp ui invoke 'Todo.Settings.Sync.Now' -w $mainHwnd
+        foreach ($button in 'Mine', 'Theirs', 'Both') {
+            winapp ui wait-for "Todo.Dialog.SyncConflict.Keep$button" -w $mainHwnd -p Name --value "Keep $($button.ToLowerInvariant())" -t 15000
+        }
+        winapp ui wait-for $mine --type Text -w $mainHwnd -t 5000
+        Take-Screenshot "02c-conflict-$choice.png"
+        winapp ui invoke "Todo.Dialog.SyncConflict.Keep$choice" -w $mainHwnd
+        winapp ui wait-for 'Todo.Dialog.SyncConflict.KeepBoth' -w $mainHwnd --gone -t 10000
+        winapp ui wait-for 'Todo.Settings.Sync.Status' -w $mainHwnd --value 'Up to date' -t 15000
+
+        # Keep both preserves the server UID and publishes the local edit under a fresh UID.
+        $expected = if ($choice -eq 'Mine') { $mine } else { $theirs }
+        $rows = @((Get-FixtureState).resources | Where-Object {
+            $_.calendar -cmatch "(?m)^SUMMARY:(Plan|PC edit|Peer edit) $choice\r?$"
+        })
+        $original = @($rows | Where-Object { $_.path -ceq "/cal/tasks/$uid.ics" })
+        $count = if ($choice -eq 'Both') { 2 } else { 1 }
+        if ($rows.Count -ne $count -or $original.Count -ne 1 -or
+            $original[0].calendar -cnotmatch "(?m)^UID:$uid\r?$" -or
+            $original[0].calendar -cnotmatch "(?m)^SUMMARY:$expected\r?$" -or
+            $original[0].calendar -cnotmatch '(?m)^X-M13-UNMODELED:preserve-me\r?$') {
+            throw "Unexpected server version or lost calendar property after Keep $choice."
+        }
+        winapp ui invoke "Todo.Nav.UserList.$serverUid" -w $mainHwnd
+        winapp ui wait-for "Todo.Row.$uid" -w $mainHwnd -p Name --value $expected --contains -t 10000
+        if ($choice -eq 'Both') {
+            $copy = $rows | Where-Object { $_.path -cne "/cal/tasks/$uid.ics" }
+            if ($copy.calendar -cnotmatch "(?m)^SUMMARY:$mine\r?$" -or
+                $copy.calendar -cnotmatch '(?m)^UID:([0-9a-f-]{36})\r?$') { throw 'Missing local copy.' }
+            $copyUid = $Matches[1]
+            if ($copy.path -cne "/cal/tasks/$copyUid.ics") { throw 'Unexpected copy resource.' }
+            winapp ui wait-for "Todo.Row.$copyUid" -w $mainHwnd -p Name --value $mine --contains -t 10000
+        } else {
+            $discarded = if ($choice -eq 'Mine') { $theirs } else { $mine }
+            winapp ui wait-for $discarded -w $mainHwnd --gone -t 5000
+        }
+        Take-Screenshot "02d-resolved-$choice.png"
+        winapp ui invoke 'Todo.Nav.Settings' -w $mainHwnd
     }
 }
 Test-UI 'A server capacity rejection explains partial sync and keeps the local task' {
